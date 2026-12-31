@@ -6,15 +6,23 @@ export function Component({
   linkTarget = "_self",
   cart,
   language,
+  multipleOffers,
   empty,
   longValues,
   unavailable,
 }: IComponentProps = {}) {
   return (
     <DepositPreview
-      key={JSON.stringify([language, empty, longValues, unavailable])}
+      key={JSON.stringify([
+        language,
+        multipleOffers,
+        empty,
+        longValues,
+        unavailable,
+      ])}
       cart={cart}
       language={language}
+      multipleOffers={multipleOffers}
       empty={empty}
       longValues={longValues}
       unavailable={unavailable}

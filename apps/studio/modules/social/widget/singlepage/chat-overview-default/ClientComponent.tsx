@@ -1,5 +1,10 @@
 "use client";
 
+import { OpenAIWorkModelPicker } from "@sps/ui-adapter/openai-work-model-picker";
+import {
+  type IOpenAIWorkModelSelection,
+  providerModelDisplayName,
+} from "@sps/shared-utils/provider-models";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import type {
   IComponentProps,
@@ -69,6 +74,40 @@ function Icon(props: {
   return <SharedIcon {...props} variant="phosphor" />;
 }
 
+interface IThreadDraft {
+  text: string;
+  attachments: SocialPreviewAttachment[];
+  model?: IOpenAIWorkModelSelection;
+}
+const threadLabels: Record<string, string> = {
+  "q1-goals": "Планы на квартал",
+  "team-lunch": "Встреча в пятницу",
+  "office-wifi": "Сеть в офисе",
+};
+const localMessages: SocialMessageBubbleDefaultProps[] = [
+  {
+    author: "Сара Ким",
+    role: "Руководитель продукта",
+    body: "В четверг обсуждаем планы на квартал. Какие вопросы добавить в повестку?",
+    side: "incoming",
+    time: "10:14",
+  },
+  {
+    author: "Вы",
+    role: "Вы",
+    body: "Предлагаю начать с запуска нового кабинета и отзывов первых клиентов.",
+    side: "outgoing",
+    time: "10:18",
+  },
+  {
+    author: "Сара Ким",
+    role: "Руководитель продукта",
+    body: "Договорились. Соберу отзывы к встрече.",
+    side: "incoming",
+    time: "10:21",
+  },
+];
+
 export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
   const [localChat, setLocalChat] = useState<
     SocialWidgetChatListDefaultProps["chats"][number]
@@ -86,7 +125,17 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
   >(() =>
     props.conversation
       ? { [chat.id]: [props.conversation.thread] }
-      : { general: defaultSocialThreadListDefaultProps.threads },
+      : {
+          general:
+            props.language === "ru"
+              ? defaultSocialThreadListDefaultProps.threads.map((thread) => ({
+                  ...thread,
+                  title: threadLabels[thread.id] ?? thread.title,
+                  excerpt: "",
+                  date: "",
+                }))
+              : defaultSocialThreadListDefaultProps.threads,
+        },
   );
   const [selectedByChat, setSelectedByChat] = useState<Record<string, string>>({
     general: "q1-goals",
@@ -128,8 +177,17 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
   const [query, setQuery] = useState("");
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   const [preview, setPreview] = useState<SocialMessageAttachment | null>(null);
-  const [draft, setDraft] = useState("");
-  const [attachments, setAttachments] = useState<SocialPreviewAttachment[]>([]);
+  const draftKey = JSON.stringify([chat.id, selectedId]);
+  const [drafts, setDrafts] = useState<Record<string, IThreadDraft>>({});
+  const current = drafts[draftKey] ?? { text: "", attachments: [] };
+  const { text: draft, attachments, model } = current;
+  function editDraft(changes: Partial<IThreadDraft>) {
+    setDrafts((previous) => ({
+      ...previous,
+      [draftKey]: { ...(previous[draftKey] ?? current), ...changes },
+    }));
+  }
+  const timeline = useRef<HTMLDivElement>(null);
   const [store] = useState(() => createPreviewAttachmentStore());
   const [localChatImage, setLocalChatImage] =
     useState<SocialPreviewAttachment>();
@@ -148,26 +206,25 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
   const [sent, setSent] = useState<
     Array<{
       id: string;
-      threadId: string;
+      draftKey: string;
+      modelName?: string;
       body: string;
       attachments: SocialPreviewAttachment[];
     }>
   >([]);
   const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => () => store.dispose(), [store]);
-  // Drafts never leak into a different chat or thread; sent files remain owned by the store.
+  // The attachment store owns both draft and sent files until the view closes.
   useEffect(() => {
-    setDraft("");
-    setAttachments((current) => {
-      current.forEach((file) => store.remove(file.id));
-      return [];
-    });
     setQuery("");
-  }, [chat.id, selectedId, store]);
+    setSearchOpen(false);
+  }, [draftKey]);
   const selectThread = useCallback(
-    (id: string) =>
-      setSelectedByChat((current) => ({ ...current, [chat.id]: id })),
-    [chat.id],
+    (id: string) => {
+      setSelectedByChat((current) => ({ ...current, [chat.id]: id }));
+      props.onThreadSelect?.();
+    },
+    [chat.id, props.onThreadSelect],
   );
   function changeChat(next: typeof chat) {
     if (props.onChatChange) props.onChatChange(next);
@@ -186,7 +243,13 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
     } else
       setSent((current) => [
         ...current,
-        { id: crypto.randomUUID(), threadId: thread.id, body, attachments },
+        {
+          id: crypto.randomUUID(),
+          draftKey,
+          body,
+          attachments,
+          modelName: model && providerModelDisplayName(model.modelId),
+        },
       ]);
     changeThreads(
       threads.map((t) =>
@@ -200,12 +263,16 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
           : t,
       ),
     );
-    setDraft("");
-    setAttachments([]);
+    editDraft({ text: "", attachments: [] });
+    setQuery("");
+    requestAnimationFrame(() => {
+      if (timeline.current)
+        timeline.current.scrollTop = timeline.current.scrollHeight;
+    });
   }
   const visibleSent = sent.filter(
     (message) =>
-      message.threadId === thread?.id &&
+      message.draftKey === draftKey &&
       `${message.body} ${message.attachments.map((f) => f.name).join(" ")}`
         .toLowerCase()
         .includes(query.toLowerCase()),
@@ -216,7 +283,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
       : undefined;
   const messages =
     conversation?.messages ??
-    (thread?.id === "q1-goals" ? initialMessages : []);
+    (thread?.id === "q1-goals" ? (ru ? localMessages : initialMessages) : []);
   const visibleInitial = messages.filter((message) =>
     `${message.author} ${message.body}`
       .toLowerCase()
@@ -255,7 +322,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
         )}
         <div className="flex min-h-0 min-w-0 flex-col">
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <div className="min-w-0 basis-36 flex-1 [overflow-wrap:anywhere]">
               <h2 className="text-lg font-semibold text-foreground">
                 {props.embedded
                   ? chat.name
@@ -300,35 +367,39 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                   label: "Thread settings",
                   name: "Настройки чата",
                 },
-              ].map(({ Icon, label, name }) => (
-                <button
-                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-border focus-visible:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
-                  key={label}
-                  onClick={() =>
-                    label === "Search messages"
-                      ? setSearchOpen((current) => !current)
-                      : openSettings({
-                          tab:
-                            label === "Thread members"
-                              ? "members"
-                              : props.embedded
-                                ? "general"
-                                : "threads",
-                          threadId:
-                            label === "Thread settings" && !props.embedded
-                              ? thread?.id
-                              : undefined,
-                        })
-                  }
-                  aria-expanded={
-                    label === "Search messages" ? searchOpen : undefined
-                  }
-                  aria-label={ru ? name : label}
-                  type="button"
-                >
-                  <Icon className="h-5 w-5" />
-                </button>
-              ))}
+              ]
+                .filter(
+                  (item) => !conversation || item.label === "Search messages",
+                )
+                .map(({ Icon, label, name }) => (
+                  <button
+                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-border focus-visible:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
+                    key={label}
+                    onClick={() =>
+                      label === "Search messages"
+                        ? setSearchOpen((current) => !current)
+                        : openSettings({
+                            tab:
+                              label === "Thread members"
+                                ? "members"
+                                : props.embedded
+                                  ? "general"
+                                  : "threads",
+                            threadId:
+                              label === "Thread settings" && !props.embedded
+                                ? thread?.id
+                                : undefined,
+                          })
+                    }
+                    aria-expanded={
+                      label === "Search messages" ? searchOpen : undefined
+                    }
+                    aria-label={ru ? name : label}
+                    type="button"
+                  >
+                    <Icon className="h-5 w-5" />
+                  </button>
+                ))}
             </div>
           </header>
           {searchOpen && (
@@ -344,13 +415,16 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
               />
             </label>
           )}
-          <div className="max-h-[640px] min-h-0 flex-1 space-y-6 overflow-y-auto bg-card px-4 py-6 sm:px-7 md:max-h-none">
+          <div
+            ref={timeline}
+            className="max-h-[640px] min-h-0 flex-1 space-y-6 overflow-y-auto bg-card px-4 py-6 sm:px-7 md:max-h-none"
+          >
             {visibleInitial.map((message, index) => (
               <Message
                 key={"id" in message ? String(message.id) : `initial-${index}`}
                 {...message}
                 variant="bubble-default"
-                display="timeline"
+                display={props.embedded ? "bubble" : "timeline"}
                 onPreviewAttachment={openPreview}
               />
             ))}
@@ -374,7 +448,9 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                 role={ru ? "Вы" : "You"}
                 body={message.body}
                 side="outgoing"
-                time={ru ? "Сейчас" : "Now"}
+                time={[ru ? "Сейчас" : "Now", message.modelName]
+                  .filter(Boolean)
+                  .join(" · ")}
                 attachments={message.attachments}
                 onPreviewAttachment={openPreview}
                 reactions={[]}
@@ -382,23 +458,23 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
             ))}
             {conversation?.timelineFooter}
           </div>
-          <footer className="border-t border-border bg-card px-5 py-4">
+          <footer className="@container/composer max-h-[75%] min-w-0 shrink-0 overflow-y-auto border-t border-border bg-card p-4">
             <input
               ref={fileInput}
               type="file"
               multiple
               className="sr-only"
               tabIndex={-1}
-              aria-label="Choose attachments"
+              aria-label={ru ? "Выбрать файлы" : "Choose attachments"}
               onChange={(event) => {
                 const selected = store.add(
                   Array.from(event.target.files ?? []),
                 );
-                setAttachments((current) => [...current, ...selected]);
+                editDraft({ attachments: [...attachments, ...selected] });
                 event.target.value = "";
               }}
             />
-            <div className="rounded-2xl border border-border bg-muted p-3">
+            <div className="min-w-0 rounded-2xl border border-border p-3">
               {attachments.length > 0 ? (
                 <ul className="mb-3 grid gap-2">
                   {attachments.map((file) => (
@@ -408,14 +484,16 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                         onPreview={openPreview}
                       />
                       <button
-                        aria-label={`Remove ${file.name}`}
+                        aria-label={(ru ? "Удалить " : "Remove ") + file.name}
                         className={`${settingsFormStyles.danger} mt-1`}
                         type="button"
                         onClick={() => {
                           store.remove(file.id);
-                          setAttachments((current) =>
-                            current.filter((item) => item.id !== file.id),
-                          );
+                          editDraft({
+                            attachments: attachments.filter(
+                              (item) => item.id !== file.id,
+                            ),
+                          });
                         }}
                       >
                         Remove
@@ -428,7 +506,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                 aria-label={ru ? "Сообщение" : "Message"}
                 placeholder={ru ? "Напишите сообщение…" : "Write a message..."}
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => editDraft({ text: event.target.value })}
                 onKeyDown={(event) => {
                   if (
                     event.key === "Enter" &&
@@ -439,27 +517,49 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                     sendMessage();
                   }
                 }}
-                className="min-h-24 w-full resize-y rounded-xl bg-card p-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+                rows={props.conversation ? 2 : 4}
+                className="field-sizing-content min-h-16 max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               />
-              <div className="mt-2 flex items-center justify-between gap-3">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <button
                   aria-label={ru ? "Прикрепить файлы" : "Attach files"}
-                  className="grid h-11 w-11 place-items-center rounded-xl text-muted-foreground hover:bg-card hover:text-foreground active:bg-border focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground active:bg-border focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   onClick={() => fileInput.current?.click()}
                   type="button"
                 >
-                  <Paperclip className="h-5 w-5" />
+                  <Paperclip className="size-4" aria-hidden />
+                  <span className="hidden @[36rem]/composer:inline">
+                    {ru ? "Прикрепить файлы" : "Attach files"}
+                  </span>
                 </button>
+                {!conversation && (
+                  <OpenAIWorkModelPicker
+                    key={draftKey}
+                    language={ru ? "ru" : "en"}
+                    modelLabel={ru ? "Выбрать модель" : "Select model"}
+                    kind="text"
+                    value={model}
+                    modelTriggerClassName="min-h-10 max-w-36 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                    reasoningTriggerClassName="min-h-10 max-w-32 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                    onChange={(choice) => editDraft({ model: choice })}
+                  />
+                )}
                 <button
-                  className={twMerge(settingsFormStyles.primary, "px-4")}
+                  className={twMerge(
+                    settingsFormStyles.primary,
+                    "ms-auto min-h-10 px-3",
+                  )}
+                  aria-label={ru ? "Отправить сообщение" : "Send message"}
                   onClick={sendMessage}
                   disabled={
                     !thread || (!draft.trim() && attachments.length === 0)
                   }
                   type="button"
                 >
-                  <Send className="h-5 w-5" />
-                  {ru ? "Отправить" : "Send message"}
+                  <Send className="size-4" aria-hidden />
+                  <span className="hidden @[25rem]/composer:inline">
+                    {ru ? "Отправить" : "Send message"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -523,13 +623,13 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                 </Dialog.Title>
                 <Dialog.Close
                   className="grid size-11 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-foreground/8 hover:text-foreground active:bg-foreground/15 focus-visible:bg-foreground/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  aria-label="Close image preview"
+                  aria-label={ru ? "Закрыть просмотр" : "Close image preview"}
                 >
                   <X className="h-5 w-5" />
                 </Dialog.Close>
               </div>
               <Dialog.Description className={`mt-2 text-sm ${kit.muted}`}>
-                Attached image · {preview?.size}
+                {ru ? "Изображение" : "Attached image"} · {preview?.size}
               </Dialog.Description>
               {preview?.url && (
                 <>
@@ -543,7 +643,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
                     download={preview.name}
                     className={`${settingsFormStyles.secondary} mt-4`}
                   >
-                    Download image
+                    {ru ? "Скачать изображение" : "Download image"}
                   </a>
                 </>
               )}

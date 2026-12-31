@@ -29,3 +29,39 @@ test("the publication list has a page-level creation action, published and draft
   expect(empty).toContain("New article");
   expect(empty).toContain("No publications yet");
 });
+
+test("creation and editing are directly addressable without a second profile picker", () => {
+  for (const screen of ["new", "edit"] as const) {
+    const html = renderToStaticMarkup(
+      <Page variant={variant} screen={screen} />,
+    );
+    const path =
+      "/rbac/subjects/publications/[social.profiles.id]/" +
+      (screen === "new" ? "new" : "edit/[blog.articles.id]");
+    expect(html).toContain('data-ds-route="' + path + '"');
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toContain("Мои публикации");
+    expect(html).toContain("Настройки статьи");
+    expect(html).toContain("Предпросмотр");
+    expect(html).toContain("Заголовок для поиска");
+    expect(html).toContain("Метаописание");
+    expect(html).toContain("Статус статьи");
+    expect(html).toContain("Доступ к статье");
+    expect(html).toContain('data-slot="content-with-sidebar"');
+    expect(html).toContain("Платные блоки");
+    expect(html).toContain(
+      screen === "new" ? "Опубликовать статью" : "Сохранить черновик",
+    );
+    expect(html).not.toContain("Профиль автора");
+  }
+  const denied = renderToStaticMarkup(
+    <Page variant={variant} screen="edit" access="denied" />,
+  );
+  expect(denied).toContain("Статья недоступна.");
+  expect(denied).not.toContain("Заметки к следующему выпуску");
+  const oldProducts = renderToStaticMarkup(
+    <Page variant={variant} screen="products" />,
+  );
+  expect(oldProducts).toContain('data-redirect-to="/crm/workspace"');
+  expect(oldProducts).toContain("Создать компанию");
+});

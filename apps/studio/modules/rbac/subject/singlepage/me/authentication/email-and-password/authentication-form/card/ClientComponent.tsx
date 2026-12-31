@@ -24,7 +24,7 @@ import {
 import type IconGlyphs from "../../../../../../../../shared/icon/singlepage/phosphor/icons.json";
 import { useStudioAccount } from "../../../../account/Account";
 import defaultCopy from "./content.json";
-function TextField({
+export function TextField({
   label,
   hint,
   error,
@@ -65,10 +65,12 @@ function TextField({
 }
 interface ITextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
+  english?: boolean;
   hint?: string;
   error?: string;
 }
-function PasswordField({
+export function PasswordField({
+  english,
   label,
   hint,
   error,
@@ -99,7 +101,7 @@ function PasswordField({
         <Button
           variant="plain"
           onClick={() => setVisible(!visible)}
-          aria-label={`${visible ? "Скрыть" : "Показать"} ${label.toLowerCase()}`}
+          aria-label={`${visible ? (english ? "Hide" : "Скрыть") : english ? "Show" : "Показать"} ${label.toLowerCase()}`}
           aria-pressed={visible}
           className="absolute top-0.5 right-1 min-h-11 w-11 px-2"
         >
@@ -123,7 +125,7 @@ interface IFeedbackProps {
   children: ReactNode;
   kind?: "success" | "error" | "info";
 }
-function Feedback({ children, kind = "success" }: IFeedbackProps) {
+export function Feedback({ children, kind = "success" }: IFeedbackProps) {
   return (
     <div
       role={kind === "error" ? "alert" : "status"}
@@ -155,6 +157,8 @@ function Icon(props: {
 export function Component({
   variant = "me-authentication-email-and-password-authentication-form-card",
   copy = defaultCopy,
+  language,
+  alternatives,
   onSuccess,
 }: IComponentProps = {}) {
   const { signIn } = useStudioAccount();
@@ -194,13 +198,13 @@ export function Component({
       data-model="subject"
       data-variant={variant}
       aria-labelledby={`${id}-title`}
-      className="min-w-0 rounded-2xl border border-border bg-card p-5 @[640px]:p-6"
+      className="min-w-0 rounded-2xl border border-border bg-card p-5 @[640px]:p-8"
     >
       <h2
         id={`${id}-title`}
         className="flex items-center gap-3 text-xl font-semibold"
       >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+        <span className="flex shrink-0 items-center text-muted-foreground">
           <Icon name="sign-in" />
         </span>
         {copy.title}
@@ -232,6 +236,7 @@ export function Component({
           }}
         />
         <PasswordField
+          english={language === "en"}
           id={`${id}-password`}
           name="password"
           autoComplete="current-password"
@@ -255,16 +260,17 @@ export function Component({
           {label.submit}
           <Icon name="arrow-right" />
         </Button>
-        <p className="text-center text-sm leading-6 text-muted-foreground">
-          {label["no-account"]}{" "}
-          <a
-            className={`font-semibold text-foreground underline underline-offset-4 ${kit.focus}`}
-            href={label["register-href"]}
-          >
-            {label["register-label"]}
-          </a>
-        </p>
       </form>
+      {!submitted && alternatives}
+      <p className="mt-5 text-center text-sm leading-6 text-muted-foreground">
+        {label["no-account"]}{" "}
+        <a
+          className={`font-semibold text-foreground underline underline-offset-4 ${kit.focus}`}
+          href={label["register-href"]}
+        >
+          {label["register-label"]}
+        </a>
+      </p>
       {submitted ? (
         <div className="mt-6 grid gap-4">
           <Feedback kind="success">{label["success-message"]}</Feedback>
@@ -281,18 +287,18 @@ export function Component({
   );
 }
 const focus =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const buttonBase =
   "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 const kit = {
   secondary: `${buttonBase} border border-border bg-card text-foreground enabled:hover:bg-muted ${focus}`,
   field:
-    "min-h-12 w-full min-w-0 rounded-xl border border-border bg-card px-4 py-2 text-base text-foreground outline-none transition motion-reduce:transition-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 [&[readonly]]:bg-muted aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
+    "min-h-12 w-full min-w-0 rounded-xl border border-border bg-card px-4 py-2 text-base text-foreground outline-none transition motion-reduce:transition-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 [&[readonly]]:bg-muted aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
   muted: "text-muted-foreground",
   label: "text-sm font-semibold text-foreground",
   focus: focus,
 };
-function Button({
+export function Button({
   variant = "primary",
   type = "button",
   className,
@@ -315,7 +321,7 @@ function Button({
       type={type}
       className={mergeButtonClass(
         "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
-        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
+        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         appearances[variant],
         className,
       )}

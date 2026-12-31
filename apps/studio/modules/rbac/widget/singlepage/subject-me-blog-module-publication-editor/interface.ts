@@ -12,12 +12,17 @@ export interface ISection extends IText {
   kind: "text" | "slider" | "features" | "buttons" | "media" | "logotype";
   items: string[];
   removed?: boolean;
+  protected?: boolean;
 }
 
 export interface IPublication {
   draft: Record<"ru" | "en", IText>;
   access: "public" | "private" | "paid";
   published: boolean;
+  bodyLocked?: boolean;
+  slug?: string;
+  coverId?: string;
+  seo?: Partial<Record<"ru" | "en", { title?: string; description?: string }>>;
   sections?: ISection[];
   selected?: ISearchSelectOption[];
   files?: { id: string; name: string }[];
@@ -32,6 +37,8 @@ export interface IComponentProps {
   photos?: Map<string, string>;
   products?: ISearchSelectOption[];
   onSave?: (value: IPublication) => void;
+  saveError?: boolean;
+  onDelete?: () => void;
   onBack?: () => void;
   language?: "en" | "ru";
 }

@@ -4,6 +4,8 @@ import { Component as ClientComponent } from "./ClientComponent";
 export function Component(props: IComponentProps) {
   return (
     <ClientComponent
+      onDelete={props.onDelete}
+      saveError={props.saveError}
       variant={props.variant}
       empty={props.empty}
       author={props.author}

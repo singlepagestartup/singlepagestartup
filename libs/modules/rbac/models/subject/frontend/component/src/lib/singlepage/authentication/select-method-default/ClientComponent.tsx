@@ -8,10 +8,8 @@ import { Button } from "@sps/shared-ui-shadcn";
 import { cn, getLocalizedHref } from "@sps/shared-frontend-client-utils";
 import { userStories } from "@sps/shared-configuration";
 import { IComponentPropsExtended } from "./interface";
-import { Component as AuthenticationEmailAndPasswordAuthenticationFormDefault } from "../email-and-password/authentication-form-default";
+import { Component as EmailForm } from "../email-and-password/form-default";
 import { Component as AuthenticationEthereumVirtualMachineDefault } from "../ethereum-virtual-machine-default";
-
-type TAuthProvider = "email" | "evm";
 
 const oauthErrors: Record<string, string> = {
   oauth_provider_error: "OAuth provider returned an error.",
@@ -44,7 +42,9 @@ export function Component(props: IComponentPropsExtended) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const processedExchangeRef = useRef<string | null>(null);
-  const [provider, setProvider] = useState<TAuthProvider>("email");
+  const [walletOpen, setWalletOpen] = useState(false);
+  const ru =
+    props.language === "ru" || (!props.language && pathname.startsWith("/ru/"));
   const [localError, setLocalError] = useState("");
   const oauthError = searchParams.get("oauthError");
   const existingAccount =
@@ -114,88 +114,96 @@ export function Component(props: IComponentPropsExtended) {
 
   const errorText = getOAuthErrorText(oauthError) || localError;
 
+  const pending = oauthStart.isPending || oauthExchange.isPending;
   return (
     <div
       data-variant={props.variant}
-      className={cn("flex w-full flex-col gap-4", props.className)}
+      className={cn("min-w-0 w-full", props.className)}
     >
-      <div className="grid grid-cols-1 gap-2">
-        <Button
-          variant={provider === "email" ? "default" : "outline"}
-          onClick={() => setProvider("email")}
-          disabled={oauthStart.isPending || oauthExchange.isPending}
-          type="button"
-        >
-          Login and Password
-        </Button>
-        <Button
-          variant={provider === "evm" ? "default" : "outline"}
-          onClick={() => setProvider("evm")}
-          disabled={oauthStart.isPending || oauthExchange.isPending}
-          type="button"
-        >
-          Ethereum Virtual Machine
-        </Button>
-        <Button
-          variant="outline"
-          onClick={loginWithGoogle}
-          disabled={oauthStart.isPending || oauthExchange.isPending}
-          type="button"
-        >
-          Continue with Google
-        </Button>
-      </div>
-
-      {oauthExchange.isPending ? (
-        <div className="text-sm text-muted-foreground">
-          Completing OAuth login...
-        </div>
-      ) : null}
-
-      {existingAccount ? (
-        <div role="alert" className="space-y-2 text-sm text-foreground">
-          <p>
-            {props.language === "ru"
-              ? "Для этого адреса уже есть аккаунт. Войдите существующим способом, затем подключите Google в разделе «Способы входа»."
-              : "This email already belongs to an account. Sign in with your existing method, then connect Google in Sign-in methods."}
-          </p>
-          <Link
-            className="underline underline-offset-4"
-            href={getLocalizedHref(
-              pathname,
-              "/rbac/subject/authentication/email-and-password/forgot-password",
+      <EmailForm
+        language={props.language}
+        isServer={false}
+        variant="authentication-email-and-password-form-default"
+        mode="authentication"
+        alternativeMethods={
+          <div className="mt-5 grid gap-4">
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              {ru ? "или" : "or"}
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                className="h-auto min-h-11 rounded-xl border-border px-2 whitespace-normal"
+                variant="outline"
+                type="button"
+                disabled={pending}
+                onClick={loginWithGoogle}
+              >
+                Google
+              </Button>
+              <Button
+                className="h-auto min-h-11 rounded-xl border-border px-2 whitespace-normal"
+                variant="outline"
+                type="button"
+                disabled={pending}
+                aria-expanded={walletOpen}
+                onClick={() => setWalletOpen(!walletOpen)}
+              >
+                {ru ? "Кошелёк EVM" : "EVM wallet"}
+              </Button>
+            </div>
+            {walletOpen && (
+              <AuthenticationEthereumVirtualMachineDefault
+                language={props.language}
+                isServer={false}
+                variant="authentication-ethereum-virtual-machine-default"
+              />
             )}
-          >
-            {props.language === "ru" ? "Восстановить доступ" : "Recover access"}
-          </Link>
-        </div>
-      ) : errorText ? (
-        <div role="alert" className="text-sm text-destructive">
-          {errorText}{" "}
-          <Link
-            className="underline"
-            href="/rbac/subject/authentication/select-method"
-          >
-            Back to login
-          </Link>
-        </div>
-      ) : null}
+            {oauthExchange.isPending ? (
+              <div role="status" className="text-sm text-muted-foreground">
+                {ru
+                  ? "Выполняется вход через Google…"
+                  : "Completing OAuth login…"}
+              </div>
+            ) : null}
 
-      {provider === "email" ? (
-        <AuthenticationEmailAndPasswordAuthenticationFormDefault
-          language={props.language}
-          isServer={false}
-          variant="authentication-email-and-password-authentication-form-default"
-        />
-      ) : null}
-
-      {provider === "evm" ? (
-        <AuthenticationEthereumVirtualMachineDefault
-          language={props.language}
-          isServer={false}
-          variant="authentication-ethereum-virtual-machine-default"
-        />
-      ) : null}
+            {existingAccount ? (
+              <div role="alert" className="space-y-2 text-sm text-foreground">
+                <p>
+                  {props.language === "ru"
+                    ? "Для этого адреса уже есть аккаунт. Войдите существующим способом, затем подключите Google в разделе «Способы входа»."
+                    : "This email already belongs to an account. Sign in with your existing method, then connect Google in Sign-in methods."}
+                </p>
+                <Link
+                  className="underline underline-offset-4"
+                  href={getLocalizedHref(
+                    pathname,
+                    "/rbac/subject/authentication/email-and-password/forgot-password",
+                  )}
+                >
+                  {props.language === "ru"
+                    ? "Восстановить доступ"
+                    : "Recover access"}
+                </Link>
+              </div>
+            ) : errorText ? (
+              <div role="alert" className="text-sm text-destructive">
+                {errorText}{" "}
+                <Link
+                  className="underline"
+                  href={getLocalizedHref(
+                    pathname,
+                    "/rbac/subject/authentication/select-method",
+                  )}
+                >
+                  {ru ? "Вернуться ко входу" : "Back to login"}
+                </Link>
+              </div>
+            ) : null}
+          </div>
+        }
+      />
     </div>
   );
 }

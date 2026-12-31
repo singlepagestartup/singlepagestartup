@@ -3,9 +3,12 @@ import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { twMerge } from "tailwind-merge";
 import { useId, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, Plus, Store } from "lucide-react";
+import { ChevronRight, Plus, Store } from "lucide-react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
-import { Component as CrmModuleWidget } from "../../../../crm/widget";
+import { storeTitle } from "../shared/StoreHeader";
+import { StoreWorkspace } from "./StoreWorkspace";
+import { storeData } from "./fixture";
+import type { IStoreData, StorePage } from "./store";
 import { variant, type IComponentProps, type ICompany } from "./interface";
 
 const primary = twMerge(settingsFormStyles.primary, "px-4");
@@ -17,11 +20,41 @@ export function Component({
   language = "ru",
   companies,
   workflows,
+  screen = "list",
+  storeId,
+  role = "owner",
+  restrictedTotal,
 }: IComponentProps) {
   const en = language === "en";
-  const [list, setList] = useState(companies);
-  const [selected, select] = useState<ICompany>();
-  const [adding, setAdding] = useState(false);
+  const [list, setList] = useState(() => {
+    if (
+      !storeId ||
+      !/^company-[0-9]+$/.test(storeId) ||
+      companies.some((item) => item.id === storeId)
+    )
+      return companies;
+    return [
+      ...companies,
+      {
+        id: storeId,
+        slug: storeId,
+        title: storeTitle(storeId, en),
+        productCount: 0,
+        employeeCount: 1,
+      },
+    ];
+  });
+  const [stores, setStores] = useState<Record<string, IStoreData>>({});
+  const [selected, select] = useState<ICompany | undefined>(
+    screen !== "list" && screen !== "create"
+      ? (list.find((item) => item.id === storeId) ?? list[0])
+      : undefined,
+  );
+  const [page, setPage] = useState<StorePage>(
+    screen === "list" || screen === "create" ? "overview" : screen,
+  );
+  const [adding, setAdding] = useState(screen === "create");
+  const [name, setName] = useState("");
   const [error, setError] = useState("");
   const trigger = useRef<HTMLButtonElement | null>(null);
   const field = useId();
@@ -31,6 +64,7 @@ export function Component({
   const employees = en ? "Employees" : "Сотрудники";
   function goBack() {
     select(undefined);
+    setName("");
     setAdding(false);
     setError("");
     requestAnimationFrame(() => trigger.current?.focus());
@@ -51,7 +85,9 @@ export function Component({
       );
       return;
     }
-    const id = "company-" + (list.length + 1);
+    let index = list.length + 1;
+    while (list.some((company) => company.id === "company-" + index)) index++;
+    const id = "company-" + index;
     const item = {
       id,
       title: name,
@@ -62,28 +98,36 @@ export function Component({
     setError("");
     setList([...list, item]);
     setAdding(false);
+    setReturnId(id);
+    setName("");
+    setPage("settings");
     select(item);
   }
-  const [returnId, setReturnId] = useState<string>();
+  const [returnId, setReturnId] = useState<string | undefined>(selected?.id);
   return (
     <div data-module="rbac" data-model="widget" data-variant={variant}>
       {selected ? (
-        <>
-          <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
-            <button type="button" className={back} autoFocus onClick={goBack}>
-              <ArrowLeft size={16} aria-hidden />
-              {title}
-            </button>
-          </div>
-          <CrmModuleWidget
-            key={selected.id}
-            variant="workflow-workspace"
-            fixture={{
-              ...workflows,
-              shops: [{ id: selected.id, title: selected.title }],
-            }}
-          />
-        </>
+        <StoreWorkspace
+          key={selected.id}
+          data={stores[selected.id] ?? storeData(selected, workflows, language)}
+          role={
+            companies.some((company) => company.id === selected.id)
+              ? role
+              : "owner"
+          }
+          restrictedTotal={restrictedTotal}
+          initialPage={page}
+          language={language}
+          onBack={goBack}
+          onChange={(next) => {
+            setStores((old) => ({ ...old, [selected.id]: next }));
+            setList((items) =>
+              items.map((item) =>
+                item.id === selected.id ? next.company : item,
+              ),
+            );
+          }}
+        />
       ) : adding ? (
         <WebsiteBuilderModuleWidget
           variant="content-ecommerce-default"
@@ -104,11 +148,15 @@ export function Component({
                 id={field}
                 autoFocus
                 name="name"
-                maxLength={140}
+                maxLength={180}
+                value={name}
                 className="min-h-12 min-w-0 rounded-xl border border-input bg-background px-3 focus-visible:outline-2 focus-visible:outline-offset-2"
                 aria-invalid={!!error}
                 aria-describedby={error ? field + "-error" : undefined}
-                onChange={() => setError("")}
+                onChange={(event) => {
+                  setName(event.currentTarget.value);
+                  setError("");
+                }}
               />
               {error && (
                 <p
@@ -121,7 +169,7 @@ export function Component({
               )}
             </div>
             <div className="flex flex-wrap gap-3">
-              <button className={primary} type="submit">
+              <button className={primary} type="submit" disabled={!name.trim()}>
                 {create}
               </button>
               <button className={back} type="button" onClick={goBack}>
@@ -165,12 +213,19 @@ export function Component({
               </div>
               <ul className="divide-y divide-border" aria-label={title}>
                 {list.map((company) => (
-                  <li key={company.id}>
+                  <li
+                    key={company.id}
+                    data-module="ecommerce"
+                    data-model="store"
+                    data-id={company.id}
+                    data-variant={variant}
+                  >
                     <button
                       type="button"
                       ref={returnId === company.id ? trigger : undefined}
                       onClick={() => {
                         setReturnId(company.id);
+                        setPage("overview");
                         select(company);
                       }}
                       className={

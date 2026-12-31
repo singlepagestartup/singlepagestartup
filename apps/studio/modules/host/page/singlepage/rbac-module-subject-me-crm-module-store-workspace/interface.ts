@@ -1,6 +1,14 @@
+import type { IComponentProps as IWidgetProps } from "../../../../rbac/widget";
+type StoreProps = Extract<
+  IWidgetProps,
+  { variant: "subject-me-crm-module-store-workspace" }
+>;
 export const variant =
   "rbac-module-subject-me-crm-module-store-workspace" as const;
-export interface IComponentProps {
+export interface IComponentProps extends Pick<
+  StoreProps,
+  "screen" | "storeId" | "role" | "restrictedTotal"
+> {
   variant?: typeof variant;
   language?: "en" | "ru";
   empty?: boolean;

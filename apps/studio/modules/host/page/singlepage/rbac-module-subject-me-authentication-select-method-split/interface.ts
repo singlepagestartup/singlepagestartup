@@ -4,6 +4,8 @@ export const variant =
   "rbac-module-subject-me-authentication-select-method-split";
 
 export interface ILoginPageProps {
+  language?: "en" | "ru";
+  loggedOut?: boolean;
   variant?: "rbac-module-subject-me-authentication-select-method-split";
   copy?: Extract<
     IRbacModuleWidgetProps,

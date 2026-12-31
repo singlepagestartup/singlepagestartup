@@ -1,6 +1,9 @@
 export const variant = "ecommerce-module-product-slug";
 
 export interface IComponentVariantProps {
+  productSlug?: string;
+  language?: "ru" | "en";
+  withImage?: boolean;
   variant?: "ecommerce-module-product-slug";
 }
 

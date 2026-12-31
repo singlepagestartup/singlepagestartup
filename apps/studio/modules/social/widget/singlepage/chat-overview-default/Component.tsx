@@ -8,6 +8,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
     <ClientComponent
       language={props.language}
       embedded={props.embedded}
+      onThreadSelect={props.onThreadSelect}
       variant={props.variant}
       onChatChange={props.onChatChange}
       chatImage={props.chatImage}

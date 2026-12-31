@@ -1,7 +1,10 @@
 import type { IComponentProps } from "./interface";
 import ModulesPage from "../framework/Modules";
 import { resolveFrameworkLink } from "../framework/navigation";
-export function Component({ moduleSlug = "rbac" }: IComponentProps = {}) {
+export function Component({
+  moduleSlug = "rbac",
+  interactiveGuide,
+}: IComponentProps = {}) {
   return (
     <div
       data-module="host"
@@ -9,6 +12,7 @@ export function Component({ moduleSlug = "rbac" }: IComponentProps = {}) {
       data-variant="framework-module-slug"
     >
       <ModulesPage
+        interactiveGuide={interactiveGuide}
         navigationHref={`/framework/modules/${encodeURIComponent(moduleSlug)}`}
         resolveLink={resolveFrameworkLink}
       />

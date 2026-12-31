@@ -8,6 +8,7 @@ export { RecoveryNotice } from "./ClientComponent";
 export function Component(props: IComponentProps = {}) {
   return (
     <ClientComponent
+      language={props.language}
       variant={props.variant}
       onSuccess={props.onSuccess}
       recovery={props.recovery}

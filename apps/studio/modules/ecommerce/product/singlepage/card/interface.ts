@@ -76,6 +76,7 @@ export interface ProductCardCategory {
 export interface ProductCardProps {
   variant?: "card";
   id?: string;
+  language?: "ru" | "en";
   slug: string;
   href?: string;
   target?: "_self" | "_top" | "_blank" | "_parent";

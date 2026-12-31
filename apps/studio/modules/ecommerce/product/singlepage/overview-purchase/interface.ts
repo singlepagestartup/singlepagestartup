@@ -3,6 +3,11 @@ export const variant = "overview-purchase";
 
 export interface ProductOverviewPurchaseProps {
   variant?: "overview-purchase";
+  catalogOffer?: { language: "ru" | "en" } & (
+    | { kind: "metered"; store: string }
+    | { kind: "deposit"; href: string }
+    | { kind: "unavailable" }
+  );
   id: string;
   slug: string;
   image: string;
@@ -32,6 +37,11 @@ type IVariantInputs = NonNullable<Partial<ProductOverviewPurchaseProps>>;
 
 export interface IComponentProps extends Omit<IVariantInputs, "variant"> {
   variant?: "overview-purchase";
+  catalogOffer?: { language: "ru" | "en" } & (
+    | { kind: "metered"; store: string }
+    | { kind: "deposit"; href: string }
+    | { kind: "unavailable" }
+  );
 }
 
 export interface IComponentPropsExtended extends IComponentProps {}

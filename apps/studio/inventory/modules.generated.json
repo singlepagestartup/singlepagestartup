@@ -46,9 +46,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/agent/models/agent/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "agent.agent.admin-v2-card"
-              ]
+              "coveredBy": ["agent.agent.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -72,9 +70,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/agent/models/agent/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "agent.agent.admin-v2-table"
-              ]
+              "coveredBy": ["agent.agent.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -141,9 +137,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/agent/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "agent.widget.admin-v2-card"
-              ]
+              "coveredBy": ["agent.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -167,9 +161,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/agent/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "agent.widget.admin-v2-table"
-              ]
+              "coveredBy": ["agent.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -242,9 +234,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/analytic/models/metric/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "analytic.metric.admin-v2-card"
-              ]
+              "coveredBy": ["analytic.metric.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -268,9 +258,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/analytic/models/metric/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "analytic.metric.admin-v2-table"
-              ]
+              "coveredBy": ["analytic.metric.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -337,9 +325,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/analytic/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "analytic.widget.admin-v2-card"
-              ]
+              "coveredBy": ["analytic.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -363,9 +349,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/analytic/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "analytic.widget.admin-v2-table"
-              ]
+              "coveredBy": ["analytic.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -444,9 +428,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/currency/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.currency.admin-v2-card"
-              ]
+              "coveredBy": ["billing.currency.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -470,9 +452,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/currency/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.currency.admin-v2-table"
-              ]
+              "coveredBy": ["billing.currency.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -557,9 +537,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/invoice/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.invoice.admin-v2-card"
-              ]
+              "coveredBy": ["billing.invoice.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -583,9 +561,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/invoice/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.invoice.admin-v2-table"
-              ]
+              "coveredBy": ["billing.invoice.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -658,9 +634,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/payment-intent/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.payment-intent.admin-v2-card"
-              ]
+              "coveredBy": ["billing.payment-intent.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -684,9 +658,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/payment-intent/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.payment-intent.admin-v2-table"
-              ]
+              "coveredBy": ["billing.payment-intent.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -735,9 +707,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/transaction/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.transaction.admin-v2-card"
-              ]
+              "coveredBy": ["billing.transaction.admin-v2-card"]
             },
             {
               "variant": "admin-v2-details",
@@ -767,9 +737,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/transaction/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.transaction.admin-v2-table"
-              ]
+              "coveredBy": ["billing.transaction.admin-v2-table"]
             },
             {
               "variant": "hidden",
@@ -794,9 +762,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/wallet/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.wallet.admin-v2-card"
-              ]
+              "coveredBy": ["billing.wallet.admin-v2-card"]
             },
             {
               "variant": "admin-v2-details",
@@ -826,9 +792,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/wallet/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.wallet.admin-v2-table"
-              ]
+              "coveredBy": ["billing.wallet.admin-v2-table"]
             },
             {
               "variant": "hidden",
@@ -877,9 +841,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.widget.admin-v2-card"
-              ]
+              "coveredBy": ["billing.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -903,9 +865,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "billing.widget.admin-v2-table"
-              ]
+              "coveredBy": ["billing.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -984,9 +944,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.article.admin-v2-card"
-              ]
+              "coveredBy": ["blog.article.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -1010,9 +968,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.article.admin-v2-table"
-              ]
+              "coveredBy": ["blog.article.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -1024,17 +980,13 @@
               "variant": "card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.article.card"
-              ]
+              "coveredBy": ["blog.article.card"]
             },
             {
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.article.related-default"
-              ]
+              "coveredBy": ["blog.article.related-default"]
             },
             {
               "variant": "find",
@@ -1080,9 +1032,7 @@
               "variant": "private-content-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.article.private-content-default"
-              ]
+              "coveredBy": ["blog.article.private-content-default"]
             }
           ],
           "storyFiles": [
@@ -1134,9 +1084,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/category/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.category.admin-v2-card"
-              ]
+              "coveredBy": ["blog.category.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -1160,9 +1108,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/category/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.category.admin-v2-table"
-              ]
+              "coveredBy": ["blog.category.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -1204,9 +1150,7 @@
               "variant": "overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/category/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.category.overview-default"
-              ]
+              "coveredBy": ["blog.category.overview-default"]
             }
           ],
           "storyFiles": [
@@ -1252,9 +1196,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.widget.admin-v2-card"
-              ]
+              "coveredBy": ["blog.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -1278,9 +1220,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.widget.admin-v2-table"
-              ]
+              "coveredBy": ["blog.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -1292,17 +1232,13 @@
               "variant": "article-feed-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.widget.article-feed-default"
-              ]
+              "coveredBy": ["blog.widget.article-feed-default"]
             },
             {
               "variant": "article-find-grid",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.widget.article-find-grid"
-              ]
+              "coveredBy": ["blog.widget.article-find-grid"]
             },
             {
               "variant": "article-find-guides",
@@ -1320,9 +1256,7 @@
               "variant": "article-overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.widget.article-overview-default"
-              ]
+              "coveredBy": ["blog.widget.article-overview-default"]
             },
             {
               "variant": "article-overview-ecommerce-module-product-list-default",
@@ -1354,9 +1288,7 @@
               "variant": "category-overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.widget.category-overview-default"
-              ]
+              "coveredBy": ["blog.widget.category-overview-default"]
             },
             {
               "variant": "default",
@@ -1440,9 +1372,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/broadcast/models/channel/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "broadcast.channel.admin-v2-card"
-              ]
+              "coveredBy": ["broadcast.channel.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -1466,9 +1396,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/broadcast/models/channel/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "broadcast.channel.admin-v2-table"
-              ]
+              "coveredBy": ["broadcast.channel.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -1547,9 +1475,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/broadcast/models/message/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "broadcast.message.admin-v2-card"
-              ]
+              "coveredBy": ["broadcast.message.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -1573,9 +1499,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/broadcast/models/message/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "broadcast.message.admin-v2-table"
-              ]
+              "coveredBy": ["broadcast.message.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -1647,9 +1571,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/form/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.form.admin-v2-card"
-              ]
+              "coveredBy": ["crm.form.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -1673,9 +1595,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/form/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.form.admin-v2-table"
-              ]
+              "coveredBy": ["crm.form.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -1687,9 +1607,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/form/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.form.default"
-              ]
+              "coveredBy": ["crm.form.default"]
             },
             {
               "variant": "find",
@@ -1733,9 +1651,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/funnel/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.funnel.admin-v2-card"
-              ]
+              "coveredBy": ["crm.funnel.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -1759,9 +1675,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/funnel/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.funnel.admin-v2-table"
-              ]
+              "coveredBy": ["crm.funnel.admin-v2-table"]
             },
             {
               "variant": "hidden",
@@ -1810,9 +1724,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/input/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.input.admin-v2-card"
-              ]
+              "coveredBy": ["crm.input.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -1836,9 +1748,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/input/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.input.admin-v2-table"
-              ]
+              "coveredBy": ["crm.input.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -1874,25 +1784,19 @@
               "variant": "select-option-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/input/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.input.select-option-default"
-              ]
+              "coveredBy": ["crm.input.select-option-default"]
             },
             {
               "variant": "text-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/input/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.input.text-default"
-              ]
+              "coveredBy": ["crm.input.text-default"]
             },
             {
               "variant": "textarea-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/input/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.input.textarea-default"
-              ]
+              "coveredBy": ["crm.input.textarea-default"]
             }
           ],
           "storyFiles": [
@@ -1938,9 +1842,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/option/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.option.admin-v2-card"
-              ]
+              "coveredBy": ["crm.option.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -1964,9 +1866,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/option/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.option.admin-v2-table"
-              ]
+              "coveredBy": ["crm.option.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -1978,9 +1878,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/option/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.option.default"
-              ]
+              "coveredBy": ["crm.option.default"]
             },
             {
               "variant": "find",
@@ -2042,9 +1940,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/request/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.request.admin-v2-card"
-              ]
+              "coveredBy": ["crm.request.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -2068,9 +1964,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/request/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.request.admin-v2-table"
-              ]
+              "coveredBy": ["crm.request.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -2082,9 +1976,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/request/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.request.default"
-              ]
+              "coveredBy": ["crm.request.default"]
             },
             {
               "variant": "find",
@@ -2122,9 +2014,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/stage/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.stage.admin-v2-card"
-              ]
+              "coveredBy": ["crm.stage.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -2148,9 +2038,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/stage/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.stage.admin-v2-table"
-              ]
+              "coveredBy": ["crm.stage.admin-v2-table"]
             },
             {
               "variant": "hidden",
@@ -2199,9 +2087,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/step/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.step.admin-v2-card"
-              ]
+              "coveredBy": ["crm.step.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -2225,9 +2111,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/step/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.step.admin-v2-table"
-              ]
+              "coveredBy": ["crm.step.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -2239,9 +2123,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/step/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.step.default"
-              ]
+              "coveredBy": ["crm.step.default"]
             },
             {
               "variant": "find",
@@ -2279,9 +2161,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/task/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.task.admin-v2-card"
-              ]
+              "coveredBy": ["crm.task.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -2305,9 +2185,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/task/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.task.admin-v2-table"
-              ]
+              "coveredBy": ["crm.task.admin-v2-table"]
             },
             {
               "variant": "hidden",
@@ -2356,9 +2234,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.widget.admin-v2-card"
-              ]
+              "coveredBy": ["crm.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -2382,9 +2258,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.widget.admin-v2-table"
-              ]
+              "coveredBy": ["crm.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -2414,9 +2288,7 @@
               "variant": "form-list-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "crm.widget.form-list-default"
-              ]
+              "coveredBy": ["crm.widget.form-list-default"]
             },
             {
               "variant": "hidden",
@@ -2477,25 +2349,19 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.attribute.admin-v2-card"
-              ]
+              "coveredBy": ["ecommerce.attribute.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.attribute.admin-v2-form"
-              ]
+              "coveredBy": ["ecommerce.attribute.admin-v2-form"]
             },
             {
               "variant": "admin-v2-select-input",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.attribute.admin-v2-select-input"
-              ]
+              "coveredBy": ["ecommerce.attribute.admin-v2-select-input"]
             },
             {
               "variant": "admin-v2-sidebar-item",
@@ -2507,9 +2373,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.attribute.admin-v2-table"
-              ]
+              "coveredBy": ["ecommerce.attribute.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -2584,9 +2448,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute-key/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.attribute-key.admin-v2-card"
-              ]
+              "coveredBy": ["ecommerce.attribute-key.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -2610,9 +2472,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute-key/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.attribute-key.admin-v2-table"
-              ]
+              "coveredBy": ["ecommerce.attribute-key.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -2685,9 +2545,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/category/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.category.admin-v2-card"
-              ]
+              "coveredBy": ["ecommerce.category.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -2711,9 +2569,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/category/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.category.admin-v2-table"
-              ]
+              "coveredBy": ["ecommerce.category.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -2761,9 +2617,7 @@
               "variant": "overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/category/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.category.overview-default"
-              ]
+              "coveredBy": ["ecommerce.category.overview-default"]
             }
           ],
           "storyFiles": [
@@ -2808,9 +2662,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/order/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.order.admin-v2-card"
-              ]
+              "coveredBy": ["ecommerce.order.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -2834,9 +2686,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/order/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.order.admin-v2-table"
-              ]
+              "coveredBy": ["ecommerce.order.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -2965,25 +2815,19 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.product.admin-v2-card"
-              ]
+              "coveredBy": ["ecommerce.product.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.product.admin-v2-form"
-              ]
+              "coveredBy": ["ecommerce.product.admin-v2-form"]
             },
             {
               "variant": "admin-v2-select-input",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.product.admin-v2-select-input"
-              ]
+              "coveredBy": ["ecommerce.product.admin-v2-select-input"]
             },
             {
               "variant": "admin-v2-sidebar-item",
@@ -2995,9 +2839,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.product.admin-v2-table"
-              ]
+              "coveredBy": ["ecommerce.product.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -3009,9 +2851,7 @@
               "variant": "cart-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.product.cart-default"
-              ]
+              "coveredBy": ["ecommerce.product.cart-default"]
             },
             {
               "variant": "currency-toggle-group-default",
@@ -3023,9 +2863,7 @@
               "variant": "customer-order-line",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.product.customer-order-line"
-              ]
+              "coveredBy": ["ecommerce.product.customer-order-line"]
             },
             {
               "variant": "default",
@@ -3139,9 +2977,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/store/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.store.admin-v2-card"
-              ]
+              "coveredBy": ["ecommerce.store.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -3165,9 +3001,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/store/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.store.admin-v2-table"
-              ]
+              "coveredBy": ["ecommerce.store.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -3271,9 +3105,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.widget.admin-v2-card"
-              ]
+              "coveredBy": ["ecommerce.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -3297,9 +3129,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.widget.admin-v2-table"
-              ]
+              "coveredBy": ["ecommerce.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -3317,9 +3147,7 @@
               "variant": "category-overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.widget.category-overview-default"
-              ]
+              "coveredBy": ["ecommerce.widget.category-overview-default"]
             },
             {
               "variant": "default",
@@ -3361,9 +3189,7 @@
               "variant": "product-overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "ecommerce.widget.product-overview-default"
-              ]
+              "coveredBy": ["ecommerce.widget.product-overview-default"]
             },
             {
               "variant": "store-header-default",
@@ -3436,9 +3262,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "file-storage.file.admin-v2-card"
-              ]
+              "coveredBy": ["file-storage.file.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -3462,9 +3286,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "file-storage.file.admin-v2-table"
-              ]
+              "coveredBy": ["file-storage.file.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -3482,9 +3304,7 @@
               "variant": "chat-attachment",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "file-storage.file.chat-attachment"
-              ]
+              "coveredBy": ["file-storage.file.chat-attachment"]
             },
             {
               "variant": "default",
@@ -3559,9 +3379,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "file-storage.widget.admin-v2-card"
-              ]
+              "coveredBy": ["file-storage.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -3585,9 +3403,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "file-storage.widget.admin-v2-table"
-              ]
+              "coveredBy": ["file-storage.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -3666,25 +3482,19 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/layout/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.layout.admin-v2-card"
-              ]
+              "coveredBy": ["host.layout.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/layout/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.layout.admin-v2-form"
-              ]
+              "coveredBy": ["host.layout.admin-v2-form"]
             },
             {
               "variant": "admin-v2-select-input",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/layout/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.layout.admin-v2-select-input"
-              ]
+              "coveredBy": ["host.layout.admin-v2-select-input"]
             },
             {
               "variant": "admin-v2-sidebar-item",
@@ -3696,9 +3506,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/layout/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.layout.admin-v2-table"
-              ]
+              "coveredBy": ["host.layout.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -3710,9 +3518,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/layout/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.layout.default"
-              ]
+              "coveredBy": ["host.layout.default"]
             },
             {
               "variant": "find",
@@ -3778,25 +3584,19 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/metadata/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.metadata.admin-v2-card"
-              ]
+              "coveredBy": ["host.metadata.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/metadata/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.metadata.admin-v2-form"
-              ]
+              "coveredBy": ["host.metadata.admin-v2-form"]
             },
             {
               "variant": "admin-v2-select-input",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/metadata/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.metadata.admin-v2-select-input"
-              ]
+              "coveredBy": ["host.metadata.admin-v2-select-input"]
             },
             {
               "variant": "admin-v2-sidebar-item",
@@ -3808,9 +3608,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/metadata/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.metadata.admin-v2-table"
-              ]
+              "coveredBy": ["host.metadata.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -3822,9 +3620,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/metadata/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.metadata.default"
-              ]
+              "coveredBy": ["host.metadata.default"]
             },
             {
               "variant": "find",
@@ -3883,25 +3679,19 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/page/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.page.admin-v2-card"
-              ]
+              "coveredBy": ["host.page.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/page/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.page.admin-v2-form"
-              ]
+              "coveredBy": ["host.page.admin-v2-form"]
             },
             {
               "variant": "admin-v2-select-input",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/page/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.page.admin-v2-select-input"
-              ]
+              "coveredBy": ["host.page.admin-v2-select-input"]
             },
             {
               "variant": "admin-v2-sidebar-item",
@@ -3913,9 +3703,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/page/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.page.admin-v2-table"
-              ]
+              "coveredBy": ["host.page.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -3927,9 +3715,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/page/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.page.default"
-              ]
+              "coveredBy": ["host.page.default"]
             },
             {
               "variant": "document",
@@ -3965,9 +3751,7 @@
               "variant": "seo-preview",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/page/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.page.seo-preview"
-              ]
+              "coveredBy": ["host.page.seo-preview"]
             },
             {
               "variant": "url-segment-value",
@@ -4026,6 +3810,8 @@
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-wallet-accounts/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/root/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/seo-preview/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/shared/PublicPages.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/shared/Routes.stories.tsx",
             "apps/studio/modules/host/page/singlepage/social-module-chat-id-thread-id/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/social-module-chat-list/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/social-module-profile-slug-author/Component.stories.tsx",
@@ -4066,25 +3852,19 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.widget.admin-v2-card"
-              ]
+              "coveredBy": ["host.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.widget.admin-v2-form"
-              ]
+              "coveredBy": ["host.widget.admin-v2-form"]
             },
             {
               "variant": "admin-v2-select-input",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.widget.admin-v2-select-input"
-              ]
+              "coveredBy": ["host.widget.admin-v2-select-input"]
             },
             {
               "variant": "admin-v2-sidebar-item",
@@ -4096,9 +3876,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.widget.admin-v2-table"
-              ]
+              "coveredBy": ["host.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -4110,9 +3888,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "host.widget.default"
-              ]
+              "coveredBy": ["host.widget.default"]
             },
             {
               "variant": "find",
@@ -4183,9 +3959,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/knowledge/models/chunk/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "knowledge.chunk.admin-v2-card"
-              ]
+              "coveredBy": ["knowledge.chunk.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -4209,9 +3983,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/knowledge/models/chunk/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "knowledge.chunk.admin-v2-table"
-              ]
+              "coveredBy": ["knowledge.chunk.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -4284,9 +4056,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "knowledge.source.admin-v2-card"
-              ]
+              "coveredBy": ["knowledge.source.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -4310,9 +4080,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "knowledge.source.admin-v2-table"
-              ]
+              "coveredBy": ["knowledge.source.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -4402,9 +4170,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/notification/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "notification.notification.admin-v2-card"
-              ]
+              "coveredBy": ["notification.notification.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -4428,9 +4194,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/notification/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "notification.notification.admin-v2-table"
-              ]
+              "coveredBy": ["notification.notification.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -4503,9 +4267,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/template/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "notification.template.admin-v2-card"
-              ]
+              "coveredBy": ["notification.template.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -4529,9 +4291,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/template/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "notification.template.admin-v2-table"
-              ]
+              "coveredBy": ["notification.template.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -4598,9 +4358,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/topic/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "notification.topic.admin-v2-card"
-              ]
+              "coveredBy": ["notification.topic.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -4624,9 +4382,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/topic/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "notification.topic.admin-v2-table"
-              ]
+              "coveredBy": ["notification.topic.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -4699,9 +4455,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "notification.widget.admin-v2-card"
-              ]
+              "coveredBy": ["notification.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -4725,9 +4479,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "notification.widget.admin-v2-table"
-              ]
+              "coveredBy": ["notification.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -4806,9 +4558,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/action/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.action.admin-v2-card"
-              ]
+              "coveredBy": ["rbac.action.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -4832,9 +4582,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/action/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.action.admin-v2-table"
-              ]
+              "coveredBy": ["rbac.action.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -4901,9 +4649,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/execution/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.execution.admin-v2-table"
-              ]
+              "coveredBy": ["rbac.execution.admin-v2-table"]
             },
             {
               "variant": "hidden",
@@ -4952,9 +4698,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/identity/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.identity.admin-v2-card"
-              ]
+              "coveredBy": ["rbac.identity.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -4978,9 +4722,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/identity/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.identity.admin-v2-table"
-              ]
+              "coveredBy": ["rbac.identity.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -5073,9 +4815,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/permission/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.permission.admin-v2-card"
-              ]
+              "coveredBy": ["rbac.permission.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -5099,9 +4839,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/permission/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.permission.admin-v2-table"
-              ]
+              "coveredBy": ["rbac.permission.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -5168,9 +4906,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/role/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.role.admin-v2-card"
-              ]
+              "coveredBy": ["rbac.role.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -5194,9 +4930,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/role/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.role.admin-v2-table"
-              ]
+              "coveredBy": ["rbac.role.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -5275,17 +5009,13 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.subject.admin-v2-card"
-              ]
+              "coveredBy": ["rbac.subject.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.subject.admin-v2-form"
-              ]
+              "coveredBy": ["rbac.subject.admin-v2-form"]
             },
             {
               "variant": "admin-v2-select-input",
@@ -5303,9 +5033,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.subject.admin-v2-table"
-              ]
+              "coveredBy": ["rbac.subject.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -5491,9 +5219,7 @@
               "variant": "me-account",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.subject.me-account"
-              ]
+              "coveredBy": ["rbac.subject.me-account"]
             },
             {
               "variant": "me-account-menu-default",
@@ -5545,9 +5271,7 @@
               "variant": "me-ecommerce-module-order-list",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.subject.me-ecommerce-module-order-list"
-              ]
+              "coveredBy": ["rbac.subject.me-ecommerce-module-order-list"]
             },
             {
               "variant": "me-ecommerce-module-order-list-checkout-default",
@@ -5621,17 +5345,13 @@
               "variant": "me-identity-change-email",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.subject.me-identity-change-email"
-              ]
+              "coveredBy": ["rbac.subject.me-identity-change-email"]
             },
             {
               "variant": "me-identity-change-password",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.subject.me-identity-change-password"
-              ]
+              "coveredBy": ["rbac.subject.me-identity-change-password"]
             },
             {
               "variant": "me-identity-id-settings",
@@ -5802,9 +5522,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.admin-v2-card"
-              ]
+              "coveredBy": ["rbac.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -5828,9 +5546,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.admin-v2-table"
-              ]
+              "coveredBy": ["rbac.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -5962,9 +5678,7 @@
               "variant": "subject-me-blog-module-article-create",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.subject-me-blog-module-article-create"
-              ]
+              "coveredBy": ["rbac.widget.subject-me-blog-module-article-create"]
             },
             {
               "variant": "subject-me-blog-module-publication-editor",
@@ -6018,9 +5732,7 @@
               "variant": "subject-me-crm-module-store-workspace",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.subject-me-crm-module-store-workspace"
-              ]
+              "coveredBy": ["rbac.widget.subject-me-crm-module-store-workspace"]
             },
             {
               "variant": "subject-me-crm-module-task-create",
@@ -6038,17 +5750,13 @@
               "variant": "subject-me-customer-order",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.subject-me-customer-order"
-              ]
+              "coveredBy": ["rbac.widget.subject-me-customer-order"]
             },
             {
               "variant": "subject-me-customer-orders",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.subject-me-customer-orders"
-              ]
+              "coveredBy": ["rbac.widget.subject-me-customer-orders"]
             },
             {
               "variant": "subject-me-ecommerce-module-category-overview-default",
@@ -6196,9 +5904,7 @@
               "variant": "subject-me-profile-settings",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.subject-me-profile-settings"
-              ]
+              "coveredBy": ["rbac.widget.subject-me-profile-settings"]
             },
             {
               "variant": "subject-me-social-module-profile-chat-list-default",
@@ -6220,9 +5926,7 @@
               "variant": "subject-me-wallet-accounts",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.subject-me-wallet-accounts"
-              ]
+              "coveredBy": ["rbac.widget.subject-me-wallet-accounts"]
             },
             {
               "variant": "subject-overview-default",
@@ -6309,9 +6013,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/action/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.action.admin-v2-card"
-              ]
+              "coveredBy": ["social.action.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -6335,9 +6037,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/action/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.action.admin-v2-table"
-              ]
+              "coveredBy": ["social.action.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -6416,9 +6116,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.attribute.admin-v2-card"
-              ]
+              "coveredBy": ["social.attribute.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -6442,9 +6140,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.attribute.admin-v2-table"
-              ]
+              "coveredBy": ["social.attribute.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -6517,9 +6213,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/attribute-key/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.attribute-key.admin-v2-card"
-              ]
+              "coveredBy": ["social.attribute-key.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -6543,9 +6237,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/attribute-key/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.attribute-key.admin-v2-table"
-              ]
+              "coveredBy": ["social.attribute-key.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -6612,9 +6304,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/chat/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.chat.admin-v2-card"
-              ]
+              "coveredBy": ["social.chat.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -6638,9 +6328,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/chat/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.chat.admin-v2-table"
-              ]
+              "coveredBy": ["social.chat.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -6713,9 +6401,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/message/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.message.admin-v2-card"
-              ]
+              "coveredBy": ["social.message.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -6739,9 +6425,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/message/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.message.admin-v2-table"
-              ]
+              "coveredBy": ["social.message.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -6815,9 +6499,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.profile.admin-v2-card"
-              ]
+              "coveredBy": ["social.profile.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -6841,9 +6523,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.profile.admin-v2-table"
-              ]
+              "coveredBy": ["social.profile.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -6861,25 +6541,19 @@
               "variant": "author-byline-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.profile.author-byline-default"
-              ]
+              "coveredBy": ["social.profile.author-byline-default"]
             },
             {
               "variant": "author-card-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.profile.author-card-default"
-              ]
+              "coveredBy": ["social.profile.author-card-default"]
             },
             {
               "variant": "author-overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.profile.author-overview-default"
-              ]
+              "coveredBy": ["social.profile.author-overview-default"]
             },
             {
               "variant": "button-default",
@@ -6891,9 +6565,7 @@
               "variant": "byline",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.profile.byline"
-              ]
+              "coveredBy": ["social.profile.byline"]
             },
             {
               "variant": "chat-message-row",
@@ -6947,9 +6619,7 @@
               "variant": "overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.profile.overview-default"
-              ]
+              "coveredBy": ["social.profile.overview-default"]
             }
           ],
           "storyFiles": [
@@ -7004,9 +6674,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/skill/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.skill.admin-v2-card"
-              ]
+              "coveredBy": ["social.skill.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -7030,9 +6698,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/skill/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.skill.admin-v2-table"
-              ]
+              "coveredBy": ["social.skill.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -7129,9 +6795,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.thread.admin-v2-card"
-              ]
+              "coveredBy": ["social.thread.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -7155,9 +6819,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.thread.admin-v2-table"
-              ]
+              "coveredBy": ["social.thread.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -7169,9 +6831,7 @@
               "variant": "chat-sidebar-item",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.thread.chat-sidebar-item"
-              ]
+              "coveredBy": ["social.thread.chat-sidebar-item"]
             },
             {
               "variant": "default",
@@ -7242,9 +6902,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.widget.admin-v2-card"
-              ]
+              "coveredBy": ["social.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -7268,9 +6926,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.widget.admin-v2-table"
-              ]
+              "coveredBy": ["social.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -7282,33 +6938,25 @@
               "variant": "author-list-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.widget.author-list-default"
-              ]
+              "coveredBy": ["social.widget.author-list-default"]
             },
             {
               "variant": "author-overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.widget.author-overview-default"
-              ]
+              "coveredBy": ["social.widget.author-overview-default"]
             },
             {
               "variant": "chat-list-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.widget.chat-list-default"
-              ]
+              "coveredBy": ["social.widget.chat-list-default"]
             },
             {
               "variant": "chat-overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "social.widget.chat-overview-default"
-              ]
+              "coveredBy": ["social.widget.chat-overview-default"]
             },
             {
               "variant": "default",
@@ -7392,9 +7040,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/startup/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "startup.widget.admin-v2-card"
-              ]
+              "coveredBy": ["startup.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -7418,9 +7064,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/startup/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "startup.widget.admin-v2-table"
-              ]
+              "coveredBy": ["startup.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -7432,9 +7076,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/startup/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "startup.widget.default"
-              ]
+              "coveredBy": ["startup.widget.default"]
             },
             {
               "variant": "find",
@@ -7520,9 +7162,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.button.admin-v2-card"
-              ]
+              "coveredBy": ["website-builder.button.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -7546,9 +7186,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.button.admin-v2-table"
-              ]
+              "coveredBy": ["website-builder.button.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -7608,17 +7246,13 @@
               "variant": "link",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.button.link"
-              ]
+              "coveredBy": ["website-builder.button.link"]
             },
             {
               "variant": "navigation",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.button.navigation"
-              ]
+              "coveredBy": ["website-builder.button.navigation"]
             },
             {
               "variant": "navigation-inverse",
@@ -7636,9 +7270,7 @@
               "variant": "primary",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.button.primary"
-              ]
+              "coveredBy": ["website-builder.button.primary"]
             },
             {
               "variant": "repository",
@@ -7656,9 +7288,7 @@
               "variant": "secondary",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.button.secondary"
-              ]
+              "coveredBy": ["website-builder.button.secondary"]
             },
             {
               "variant": "text-action",
@@ -7724,9 +7354,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/buttons-array/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.buttons-array.admin-v2-card"
-              ]
+              "coveredBy": ["website-builder.buttons-array.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -7750,9 +7378,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/buttons-array/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.buttons-array.admin-v2-table"
-              ]
+              "coveredBy": ["website-builder.buttons-array.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -7764,9 +7390,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/buttons-array/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.buttons-array.default"
-              ]
+              "coveredBy": ["website-builder.buttons-array.default"]
             },
             {
               "variant": "find",
@@ -7853,9 +7477,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.admin-v2-card"
-              ]
+              "coveredBy": ["website-builder.feature.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -7879,9 +7501,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.admin-v2-table"
-              ]
+              "coveredBy": ["website-builder.feature.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -7893,9 +7513,7 @@
               "variant": "card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.card"
-              ]
+              "coveredBy": ["website-builder.feature.card"]
             },
             {
               "variant": "context-heading",
@@ -7925,9 +7543,7 @@
               "variant": "copy-request",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.copy-request"
-              ]
+              "coveredBy": ["website-builder.feature.copy-request"]
             },
             {
               "variant": "default",
@@ -7939,25 +7555,19 @@
               "variant": "definition-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.definition-card"
-              ]
+              "coveredBy": ["website-builder.feature.definition-card"]
             },
             {
               "variant": "definition-checklist",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.definition-checklist"
-              ]
+              "coveredBy": ["website-builder.feature.definition-checklist"]
             },
             {
               "variant": "definition-item",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.definition-item"
-              ]
+              "coveredBy": ["website-builder.feature.definition-item"]
             },
             {
               "variant": "document",
@@ -7969,9 +7579,7 @@
               "variant": "dropdown",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.dropdown"
-              ]
+              "coveredBy": ["website-builder.feature.dropdown"]
             },
             {
               "variant": "find",
@@ -8019,25 +7627,19 @@
               "variant": "preview-scroll",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.preview-scroll"
-              ]
+              "coveredBy": ["website-builder.feature.preview-scroll"]
             },
             {
               "variant": "selectable",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.selectable"
-              ]
+              "coveredBy": ["website-builder.feature.selectable"]
             },
             {
               "variant": "step",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.feature.step"
-              ]
+              "coveredBy": ["website-builder.feature.step"]
             }
           ],
           "storyFiles": [
@@ -8093,9 +7695,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/logotype/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.logotype.admin-v2-card"
-              ]
+              "coveredBy": ["website-builder.logotype.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -8119,9 +7719,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/logotype/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.logotype.admin-v2-table"
-              ]
+              "coveredBy": ["website-builder.logotype.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -8133,9 +7731,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/logotype/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.logotype.default"
-              ]
+              "coveredBy": ["website-builder.logotype.default"]
             },
             {
               "variant": "find",
@@ -8203,9 +7799,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slide/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.slide.admin-v2-card"
-              ]
+              "coveredBy": ["website-builder.slide.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -8229,9 +7823,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slide/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.slide.admin-v2-table"
-              ]
+              "coveredBy": ["website-builder.slide.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -8243,9 +7835,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slide/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.slide.default"
-              ]
+              "coveredBy": ["website-builder.slide.default"]
             },
             {
               "variant": "find",
@@ -8313,9 +7903,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slider/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.slider.admin-v2-card"
-              ]
+              "coveredBy": ["website-builder.slider.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -8339,9 +7927,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slider/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.slider.admin-v2-table"
-              ]
+              "coveredBy": ["website-builder.slider.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -8353,9 +7939,7 @@
               "variant": "default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slider/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.slider.default"
-              ]
+              "coveredBy": ["website-builder.slider.default"]
             },
             {
               "variant": "find",
@@ -8417,9 +8001,7 @@
               "variant": "admin-v2-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.admin-v2-card"
-              ]
+              "coveredBy": ["website-builder.widget.admin-v2-card"]
             },
             {
               "variant": "admin-v2-form",
@@ -8443,9 +8025,7 @@
               "variant": "admin-v2-table",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.admin-v2-table"
-              ]
+              "coveredBy": ["website-builder.widget.admin-v2-table"]
             },
             {
               "variant": "admin-v2-table-row",
@@ -8463,9 +8043,7 @@
               "variant": "content-collection",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-collection"
-              ]
+              "coveredBy": ["website-builder.widget.content-collection"]
             },
             {
               "variant": "content-consultant",
@@ -8503,9 +8081,7 @@
               "variant": "content-definition-grid",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-definition-grid"
-              ]
+              "coveredBy": ["website-builder.widget.content-definition-grid"]
             },
             {
               "variant": "content-definition-grid-page",
@@ -8519,9 +8095,7 @@
               "variant": "content-ecommerce-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-ecommerce-default"
-              ]
+              "coveredBy": ["website-builder.widget.content-ecommerce-default"]
             },
             {
               "variant": "content-faq",
@@ -8545,9 +8119,7 @@
               "variant": "content-feature-split",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-feature-split"
-              ]
+              "coveredBy": ["website-builder.widget.content-feature-split"]
             },
             {
               "variant": "content-feature-split-reverse",
@@ -8561,9 +8133,7 @@
               "variant": "content-form",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-form"
-              ]
+              "coveredBy": ["website-builder.widget.content-form"]
             },
             {
               "variant": "content-help-default",
@@ -8581,17 +8151,13 @@
               "variant": "content-offer",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-offer"
-              ]
+              "coveredBy": ["website-builder.widget.content-offer"]
             },
             {
               "variant": "content-offer-card",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-offer-card"
-              ]
+              "coveredBy": ["website-builder.widget.content-offer-card"]
             },
             {
               "variant": "content-page-header",
@@ -8609,33 +8175,25 @@
               "variant": "content-rich",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-rich"
-              ]
+              "coveredBy": ["website-builder.widget.content-rich"]
             },
             {
               "variant": "content-service-detail",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-service-detail"
-              ]
+              "coveredBy": ["website-builder.widget.content-service-detail"]
             },
             {
               "variant": "content-service-list",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-service-list"
-              ]
+              "coveredBy": ["website-builder.widget.content-service-list"]
             },
             {
               "variant": "content-showcase",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-showcase"
-              ]
+              "coveredBy": ["website-builder.widget.content-showcase"]
             },
             {
               "variant": "content-social-chat-default",
@@ -8649,17 +8207,13 @@
               "variant": "content-steps",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-steps"
-              ]
+              "coveredBy": ["website-builder.widget.content-steps"]
             },
             {
               "variant": "content-wallet-accounts",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-wallet-accounts"
-              ]
+              "coveredBy": ["website-builder.widget.content-wallet-accounts"]
             },
             {
               "variant": "default",
@@ -8698,9 +8252,7 @@
               "variant": "navbar-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.navbar-default"
-              ]
+              "coveredBy": ["website-builder.widget.navbar-default"]
             }
           ],
           "storyFiles": [

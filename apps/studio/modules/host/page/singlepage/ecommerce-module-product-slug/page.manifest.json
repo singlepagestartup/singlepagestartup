@@ -1,9 +1,9 @@
 {
   "id": "ecommerce-module-product-slug",
-  "title": "Ecommerce Cart Flow Default",
+  "title": "Страница товара",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Interactive host page prototype for adding a product to cart and opening checkout.",
+  "description": "Категория, описание товара, характеристики и оформление заказа в соответствии с доступностью предложения.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
@@ -12,10 +12,6 @@
     {
       "id": "host.layout.website",
       "path": "../../../layout/singlepage/website"
-    },
-    {
-      "id": "host.widget.default",
-      "path": "../../../widget/singlepage/default"
     },
     {
       "id": "host.widget.default",
@@ -36,6 +32,14 @@
     {
       "id": "ecommerce.product.cart-default",
       "path": "../../../../ecommerce/product/singlepage/cart-default"
+    },
+    {
+      "id": "ecommerce.cart.button-default",
+      "path": "../../../../ecommerce/cart/singlepage/button-default"
+    },
+    {
+      "id": "ecommerce.product.overview-default",
+      "path": "../../../../ecommerce/product/singlepage/overview-default"
     }
   ],
   "figma": {

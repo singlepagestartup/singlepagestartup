@@ -3,7 +3,7 @@
   "title": "Компании",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Компании. Страница сайта /crm/workspace.",
+  "description": "Компании и разделы магазина. Список компаний, обзор, каталог, заказы, клиенты, сотрудники, задачи, воронки и настройки.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
@@ -24,6 +24,14 @@
     {
       "id": "crm.widget.workflow-workspace",
       "path": "../../../../crm/widget/singlepage/workflow-workspace"
+    },
+    {
+      "id": "crm.widget.task-detail",
+      "path": "../../../../crm/widget/singlepage/task-detail"
+    },
+    {
+      "id": "crm.widget.workflow-editor",
+      "path": "../../../../crm/widget/singlepage/workflow-editor"
     }
   ],
   "figma": {

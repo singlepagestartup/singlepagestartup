@@ -7,7 +7,8 @@ const meta = {
   title: "Modules/Host/Page/Singlepage/framework-module-find",
   component: Model,
   parameters: { layout: "fullscreen" },
-  args: { variant: "framework-module-find" },
+  args: { variant: "framework-module-find", showFilters: false },
+  argTypes: { showFilters: { name: "Пример с фильтрами", control: "boolean" } },
 } satisfies Meta<
   Extract<ComponentProps<typeof Model>, { variant: "framework-module-find" }>
 >;

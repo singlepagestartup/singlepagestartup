@@ -5,6 +5,7 @@ export const variant = "chat-list-default";
 export interface SocialWidgetChatListDefaultProps {
   language?: "ru" | "en";
   creating?: boolean;
+  compact?: boolean;
   onCreatingChange?: (open: boolean) => void;
   onDialogClose?: () => void;
   variant?: "chat-list-default";

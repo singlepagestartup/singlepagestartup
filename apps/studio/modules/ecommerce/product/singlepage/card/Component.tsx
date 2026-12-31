@@ -9,6 +9,7 @@ export function ProductCard(props: IComponentProps = {}) {
       key={props.id ?? product.slug}
       variant="card"
       id={props.id}
+      language={product.language}
       slug={product.slug}
       href={product.href}
       target={product.target}

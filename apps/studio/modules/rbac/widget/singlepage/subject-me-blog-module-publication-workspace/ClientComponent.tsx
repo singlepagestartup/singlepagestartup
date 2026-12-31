@@ -37,6 +37,10 @@ export function Component({
   empty,
   longValues,
   create: startNew,
+  articleId,
+  accessState,
+  settingsHref,
+  saveError,
   language = "ru",
 }: IComponentProps) {
   const create = useRef<HTMLButtonElement>(null);
@@ -45,7 +49,7 @@ export function Component({
     empty ? [] : longValues ? [...articles, longArticle] : articles,
   );
   const [editor, setEditor] = useState<string | undefined>(
-    startNew ? "new" : undefined,
+    startNew ? "new" : articleId,
   );
   const [photos] = useState(() => new Map<string, string>());
   useEffect(
@@ -55,7 +59,17 @@ export function Component({
     },
     [photos],
   );
+  const rows = useRef(new Map<string, HTMLButtonElement>());
+  const [unavailable, setUnavailable] = useState(accessState === "denied");
   const current = items.find((item) => item.id === editor);
+  function back() {
+    const selected = editor;
+    setEditor(undefined);
+    setUnavailable(false);
+    requestAnimationFrame(() =>
+      ((selected && rows.current.get(selected)) || create.current)?.focus(),
+    );
+  }
   const access = en
     ? {
         public: "Public article",
@@ -89,7 +103,46 @@ export function Component({
       data-variant={variant}
       className="bg-muted text-foreground"
     >
-      {editor ? (
+      {accessState === "no-profile" ||
+      unavailable ||
+      (editor && editor !== "new" && !current) ? (
+        <WebsiteBuilderModuleWidget
+          variant="content-ecommerce-default"
+          title={en ? "My publications" : "Мои публикации"}
+        >
+          <div className="grid gap-4 justify-items-start rounded-2xl border border-border bg-card p-5 text-sm">
+            {accessState === "no-profile" ? (
+              <>
+                <p>
+                  {en
+                    ? "Set up a profile before creating an article."
+                    : "Чтобы создать статью, настройте профиль."}
+                </p>
+                <a
+                  className={settingsFormStyles.secondary}
+                  href={settingsHref}
+                  target="_top"
+                >
+                  {en ? "Profile settings" : "Настройки профиля"}
+                </a>
+              </>
+            ) : (
+              <>
+                <p role="alert">
+                  {en ? "This article is unavailable." : "Статья недоступна."}
+                </p>
+                <Button
+                  type="button"
+                  className={settingsFormStyles.secondary}
+                  onClick={back}
+                >
+                  {en ? "Back to publications" : "К публикациям"}
+                </Button>
+              </>
+            )}
+          </div>
+        </WebsiteBuilderModuleWidget>
+      ) : editor ? (
         <Editor
           variant="subject-me-blog-module-publication-editor"
           language={language}
@@ -98,7 +151,18 @@ export function Component({
           empty={!current}
           photos={photos}
           onSave={save}
-          onBack={() => setEditor(undefined)}
+          saveError={saveError}
+          onBack={back}
+          onDelete={
+            current
+              ? () => {
+                  setItems((previous) =>
+                    previous.filter((item) => item.id !== current.id),
+                  );
+                  back();
+                }
+              : undefined
+          }
         />
       ) : (
         <WebsiteBuilderModuleWidget
@@ -158,6 +222,10 @@ export function Component({
                     return (
                       <li
                         key={article.id}
+                        data-module="blog"
+                        data-model="article"
+                        data-variant={variant}
+                        data-id={article.id}
                         className="grid min-w-0 grid-cols-[minmax(0,1fr)_2.75rem] items-center pr-3"
                       >
                         <button
@@ -166,6 +234,10 @@ export function Component({
                             columns +
                             " group gap-y-1.5 py-4 text-start text-sm transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                           }
+                          ref={(button) => {
+                            if (button) rows.current.set(article.id, button);
+                            else rows.current.delete(article.id);
+                          }}
                           onClick={() => setEditor(article.id)}
                         >
                           <span className="flex min-w-0 items-center gap-3">

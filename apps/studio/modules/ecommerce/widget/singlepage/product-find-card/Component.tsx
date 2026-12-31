@@ -13,6 +13,7 @@ export function ProductFindCard(props: IComponentProps = {}) {
       categories={p.categories}
       products={p.products}
       embedded={props.embedded}
+      compact={props.compact}
       title={props.title}
       description={props.description}
     />

@@ -5,5 +5,6 @@ export interface IComponentProps {
   empty?: boolean;
   state?: "ready" | "loading" | "error";
   longValues?: boolean;
+  view?: "list" | "detail" | "subscription" | "paginated";
 }
 export interface IComponentPropsExtended extends IComponentProps {}

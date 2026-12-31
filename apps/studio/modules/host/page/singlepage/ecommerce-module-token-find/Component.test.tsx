@@ -23,6 +23,10 @@ test("the bank offer is mounted inside Host and links to the wallet story in the
       .querySelector('[data-ds-block="ecommerce.cart.button-default"]')
       ?.getAttribute("aria-label"),
   ).toBe("Open cart");
+  expect(
+    content.querySelectorAll("main #wallet-plans input[type=radio]"),
+  ).toHaveLength(0);
+  expect(content.querySelectorAll("main h1")).toHaveLength(1);
   const form = content.querySelector("main [data-variant=token-find] form")!;
   expect(form.querySelector("input")?.getAttribute("inputmode")).toBe(
     "decimal",
@@ -36,8 +40,14 @@ test("the bank offer is mounted inside Host and links to the wallet story in the
   expect(
     form.querySelector("button[type=submit]")?.hasAttribute("disabled"),
   ).toBe(false);
-  expect(form.querySelector("aside")?.textContent).toContain("1,000 ₽");
+  expect(form.querySelector("aside")?.textContent).toContain("0.01 ₽");
   expect(form.getAttribute("action")).toBeNull();
+  expect(
+    content.querySelectorAll('main [data-ds-block="ecommerce.product.card"]'),
+  ).toHaveLength(2);
+  expect(
+    content.querySelectorAll('main [data-ds-block="ecommerce.category.card"]'),
+  ).toHaveLength(2);
 });
 
 test("no account or bank offer prevents a payment but preserves the wallet link", () => {
@@ -84,10 +94,18 @@ test("the local deposit cart retains its amount and requires an eligible receive
     const { render, fireEvent, within, cleanup } =
       await import("@testing-library/react/pure");
     try {
-      const page = render(<EcommerceModuleWidget variant="token-find" />);
+      const page = render(
+        <EcommerceModuleWidget variant="token-find" multipleOffers />,
+      );
       const form = within(
         page.container.querySelector<HTMLElement>("[data-variant=token-find]")!,
       );
+      fireEvent.click(form.getByRole("radio", { name: "Банк Б" }));
+      expect(form.getAllByRole("option").map((o) => o.textContent)).toEqual([
+        "RUB",
+        "Гончарная мастерская",
+      ]);
+      fireEvent.click(form.getByRole("radio", { name: "Банк А" }));
       const amount = form.getByLabelText("Сумма, ₽");
       const add = form.getByRole("button", {
         name: "Добавить в корзину",

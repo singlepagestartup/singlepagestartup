@@ -2,6 +2,8 @@ export const variant = "me-authentication-oauth-authorization-default";
 
 export interface IOAuthAuthorizationProps {
   variant?: "me-authentication-oauth-authorization-default";
+  language?: "ru" | "en";
+  onCancel?: () => void;
   initialState?: "idle" | "authorize" | "complete" | "error";
   providerName?: string;
   accountEmail?: string;

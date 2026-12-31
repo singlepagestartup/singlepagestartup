@@ -6,6 +6,7 @@ import { AccountProvider } from "../../../../rbac/subject/singlepage/me/account/
 import type { RbacStudioAuthUser } from "../../../../rbac/shared";
 import { studioAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
+import { hostPages, storyHref } from "../framework/routes";
 import { workspaceLinks, resolveFrameworkLink } from "../framework/navigation";
 
 interface IWorkspacePageProps {
@@ -85,9 +86,18 @@ export function WorkspacePage({
       >
         <Layout
           variant="website"
+          language={language}
           activeHref={path}
           signedIn={authenticated}
-          footer="compact"
+          footer={
+            path === "/ecommerce" ||
+            path.startsWith("/ecommerce/stores/") ||
+            path.startsWith("/crm/") ||
+            path.startsWith("/rbac/subjects/publications") ||
+            path.startsWith("/rbac/subjects/ecommerce-module/")
+              ? "default"
+              : "compact"
+          }
           cartButton={cartButton}
           cartDrawer={cartDrawer}
           subjectAccount={
@@ -108,7 +118,18 @@ export function WorkspacePage({
                 <p role="status">
                   {en
                     ? "Sign in to open this page."
-                    : "Войдите, чтобы открыть страницу."}
+                    : "Войдите, чтобы открыть страницу."}{" "}
+                  <a
+                    className="font-medium underline underline-offset-4"
+                    target="_top"
+                    href={storyHref(
+                      hostPages[
+                        "/rbac/subject/authentication/email-and-password"
+                      ],
+                    )}
+                  >
+                    {en ? "Sign in again" : "Войти снова"}
+                  </a>
                 </p>
               </WebsiteBuilderModuleWidget>
             ) : state === "loading" || (state === "error" && !recovered) ? (

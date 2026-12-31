@@ -30,7 +30,11 @@ const pages = {
     "Настройки аккаунта",
     "Account settings",
   ],
-  topup: ["ecommerce-module-token-find", "Пополнить счёт", "Add funds"],
+  topup: [
+    "ecommerce-module-token-find",
+    "Подготовьте бизнес перед разработкой.",
+    "Prepare your business before you build.",
+  ],
   wallets: [
     "rbac-module-subject-me-wallet-accounts",
     "Личные счета",
@@ -856,11 +860,11 @@ async function exercise(width) {
   await open("companies", "empty");
   await checkEmptyCollection("У вас пока нет компаний.");
   await button("Создать компанию").press("Enter");
-  await role("textbox", "Название компании").press("Enter");
-  await main.getByRole("alert").waitFor();
+  assert(await button("Создать компанию").isDisabled());
   await role("textbox", "Название компании").fill("Летняя мастерская");
   await button("Создать компанию").click();
-  await role("heading", "Задачи магазина").waitFor();
+  await role("navigation", "Настройки компании").waitFor();
+  await role("heading", "Настройки магазина").waitFor();
   await checkLayout();
   await button("Компании").click();
   await button(/Летняя мастерская/).press("Enter");
@@ -896,18 +900,24 @@ async function exercise(width) {
   } else assert(await search.isVisible());
 
   await open("topup");
-  const amount = role("textbox", /^Сумма/);
+  const deposit = main.locator('[data-variant="token-find"]');
+  const add = deposit.getByRole("button", {
+    name: "Добавить в корзину",
+    exact: true,
+  });
+  const amount = deposit.getByRole("textbox", { name: /^Сумма/ });
+  assert.equal(await amount.inputValue(), "0.01");
   await amount.fill("0");
-  assert(await button("Добавить в корзину").isDisabled());
+  assert(await add.isDisabled());
   await amount.fill("720,50");
   assert.match(await main.innerText(), /720,50\s₽/);
-  await button("Добавить в корзину").click();
+  await add.click();
   const cart = page.getByRole("dialog", { name: "Корзина" });
   await cart.getByRole("button", { name: "Закрыть" }).click();
   await page.locator('[data-ds-block="ecommerce.cart.button-default"]').click();
   await cart.getByRole("button", { name: "Удалить" }).click();
   await cart.waitFor({ state: "hidden" });
-  await main.getByText("Купить в один шаг", { exact: true }).click();
+  await deposit.getByText("Купить в один шаг", { exact: true }).click();
   await role("combobox", "Счёт для зачисления").selectOption("4821");
   assert.equal(
     await role("combobox", "Счёт для зачисления").inputValue(),
@@ -938,7 +948,7 @@ async function exercise(width) {
   await main.getByText("Профиль сохранён.").waitFor();
   await page.getByRole("button", { name: "Алекс, меню аккаунта" }).waitFor();
   await button("Выйти").click();
-  await main.getByText("Войдите, чтобы открыть страницу.").waitFor();
+  await role("link", "Войти снова").waitFor();
 
   await open("publications");
   assert.equal(await main.getByRole("combobox").count(), 0);
@@ -961,12 +971,16 @@ async function exercise(width) {
   await checkEmptyCollection("Публикаций пока нет.");
   assert.equal(await main.getByRole("combobox").count(), 0);
   await button("Новая статья").click();
+  await role("radio", "Черновик").check();
   await role("textbox", "Заголовок").fill("Новый выпуск");
   await button("Сохранить черновик").click();
   await button("Мои публикации").click();
   await button(/Новый выпуск.*Черновик/).click();
   assert.equal(await role("textbox", "Заголовок").inputValue(), "Новый выпуск");
-  await button("Опубликовать").click();
+  await role("radio", "Опубликована").check();
+  const body = role("textbox", "Текст статьи");
+  await body.fill("Что изменилось в этом выпуске.");
+  await button("Опубликовать статью").click();
   await button("Мои публикации").click();
   await button(/Новый выпуск.*Опубликована/).waitFor();
 }
@@ -985,7 +999,11 @@ try {
         assert.equal(await title.innerText(), state === "english" ? en : ru);
         assert.equal(
           await title.evaluate((node) => getComputedStyle(node).fontSize),
-          "30px",
+          key === "topup" && (state === "default" || state === "english")
+            ? width === 390
+              ? "40px"
+              : "64px"
+            : "30px",
         );
         if (state === "loading") await main.getByText("Загрузка…").waitFor();
         else if (state === "error") {

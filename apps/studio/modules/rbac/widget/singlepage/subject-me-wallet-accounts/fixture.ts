@@ -23,6 +23,7 @@ export interface Wallet {
   id: string;
   title: string;
   bank: string;
+  assignments?: { role: "revenue" | "work-funding"; code: string }[];
   balances: { code: string; available: bigint; reserved: bigint }[];
   history: Transaction[];
 }
@@ -45,8 +46,8 @@ export function initialWallets(
     id: store ? "7402" : "4821",
     title: store
       ? en
-        ? "Paper · Revenue"
-        : "Выручка · Бумага"
+        ? "North · Revenue"
+        : "Выручка · Север"
       : longValues
         ? en
           ? "Personal account for long-term family savings and recurring purchases"
@@ -99,7 +100,17 @@ export function initialWallets(
       },
     ],
   };
-  if (store) return [current];
+  if (store)
+    return [
+      {
+        ...current,
+        assignments: [
+          { role: "revenue", code: "RUB" },
+          { role: "revenue", code: "USD" },
+        ],
+        balances: current.balances.slice(0, 2),
+      },
+    ];
   return [
     current,
     {

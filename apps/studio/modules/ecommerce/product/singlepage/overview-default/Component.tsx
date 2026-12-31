@@ -14,6 +14,7 @@ export type {
   ProductOverviewDefaultProps,
 } from "./interface";
 
+import { CatalogProduct } from "./CatalogProduct";
 import { Component as SharedIcon } from "../../../../shared/icon";
 
 import { forwardRef, type SVGProps, ReactNode } from "react";
@@ -213,6 +214,14 @@ function ProductOverviewRelatedSection({
   );
 }
 export function ProductOverviewDefault(props?: IComponentProps) {
+  if (props?.purchase?.catalogOffer && props.hero)
+    return (
+      <CatalogProduct
+        hero={props.hero}
+        categories={props.categories}
+        purchase={props.purchase}
+      />
+    );
   const {
     hero,
     stats,

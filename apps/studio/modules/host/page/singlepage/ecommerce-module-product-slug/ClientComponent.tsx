@@ -46,7 +46,7 @@ function decreaseCartItem(items: CartItem[], item: CartItem) {
 }
 
 const productOverviewStoryHref =
-  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--default";
+  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--website-development";
 
 const productOverviewRelatedProducts =
   defaultProductOverviewDefaultProps.related.map((product) => ({

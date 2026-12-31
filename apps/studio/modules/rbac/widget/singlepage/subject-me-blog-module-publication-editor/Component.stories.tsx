@@ -26,7 +26,7 @@ export const PhotoInsertion: Story = {
     const canvas = within(canvasElement);
     const page = within(canvasElement.ownerDocument.body);
     const editor = await canvas.findByRole("textbox", {
-      name: "Начните писать…",
+      name: "Текст статьи",
     });
 
     await userEvent.click(
@@ -80,14 +80,11 @@ export const ArticleAccess: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const page = within(canvasElement.ownerDocument.body);
-    const title = await canvas.findByRole("textbox", { name: "Заголовок" });
-    const trigger = canvas.getByRole("button", { name: "Доступ к статье" });
-    const top = title.getBoundingClientRect().top;
-    await userEvent.click(trigger);
-    const panel = await page.findByRole("dialog", { name: "Доступ к статье" });
-    await expect(title.getBoundingClientRect().top).toBe(top);
+    const panel = canvas.getByRole("complementary", {
+      name: "Управление статьёй",
+    });
     await userEvent.click(
-      within(panel).getByRole("radio", { name: "Платное продолжение" }),
+      within(panel).getByRole("radio", { name: "Платные блоки" }),
     );
     const products = within(panel).getByRole("button", {
       name: "Выбрать продукты",
@@ -103,8 +100,8 @@ export const ArticleAccess: Story = {
     await expect(
       within(panel).getAllByRole("button", { name: /Убрать/ }),
     ).toHaveLength(2);
-    await expect(title.getBoundingClientRect().top).toBe(top);
-    await userEvent.keyboard("{Escape}");
-    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(
+      within(panel).getByRole("radio", { name: "Платные блоки" }),
+    ).toBeChecked();
   },
 };

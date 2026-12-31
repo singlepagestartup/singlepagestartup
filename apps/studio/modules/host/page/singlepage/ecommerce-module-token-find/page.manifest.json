@@ -18,6 +18,10 @@
       "path": "../../../../ecommerce/cart/singlepage/button-default"
     },
     {
+      "id": "website-builder.widget.content-page-header",
+      "path": "../../../../website-builder/widget/singlepage/content-page-header"
+    },
+    {
       "id": "website-builder.widget.content-ecommerce-default",
       "path": "../../../../website-builder/widget/singlepage/content-ecommerce-default"
     },
@@ -28,6 +32,14 @@
     {
       "id": "ecommerce.widget.token-find",
       "path": "../../../../ecommerce/widget/singlepage/token-find"
+    },
+    {
+      "id": "ecommerce.widget.product-find-card",
+      "path": "../../../../ecommerce/widget/singlepage/product-find-card"
+    },
+    {
+      "id": "ecommerce.widget.category-find-card",
+      "path": "../../../../ecommerce/widget/singlepage/category-find-card"
     }
   ],
   "figma": {

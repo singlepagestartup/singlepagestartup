@@ -1,5 +1,5 @@
 import type { FrameworkLinkResolver } from "./interface";
-const prefix = "/?path=/story/modules-host-models-page-singlepage-";
+import { hostPages, matchHostPage, storyHref, adminStory } from "./routes";
 export const workspaceLinks = [
   {
     path: "/crm/workspace",
@@ -46,39 +46,36 @@ export const workspaceLinks = [
 ] as const;
 
 export const resolveFrameworkLink: FrameworkLinkResolver = (href) => {
-  const [pathname] = href.split(/[?#]/);
-  let story: string | undefined = workspaceLinks.find(
-    (link) => link.path === pathname,
-  )?.story;
-  let args: string | undefined;
-  if (pathname === "/framework" || pathname === "/") story = "framework";
-  else if (pathname === "/framework/services") story = "framework-service-list";
-  else if (pathname.startsWith("/framework/services/")) {
-    story = "framework-service-detail";
-    args = `productSlug:${decodeURIComponent(pathname.slice("/framework/services/".length))}`;
-  } else if (pathname === "/framework/modules") story = "framework-module-find";
-  else if (pathname.startsWith("/framework/modules/")) {
-    story = "framework-module-slug";
-    args = `moduleSlug:${decodeURIComponent(pathname.slice(19))}`;
-  } else if (pathname === "/blog") story = "blog-module-article-find";
-  else if (pathname.startsWith("/blog/categories/")) {
-    story = "blog-module-category-slug";
-    args = `categorySlug:${decodeURIComponent(pathname.slice(17))}`;
-  } else if (pathname.startsWith("/blog/articles/")) {
-    story = "blog-module-article-slug";
-    args = `articleSlug:${decodeURIComponent(pathname.slice(15))}`;
-  } else if (
-    pathname === "/rbac/subject/authentication/email-and-password/registration"
-  )
-    story = "rbac-module-subject-me-authentication-registration-split";
-  else if (pathname === "/rbac/subject/authentication/email-and-password")
-    story = "rbac-module-subject-me-authentication-select-method-split";
-  else if (pathname === "/reset-password")
-    story = "rbac-module-subject-me-authentication-reset-password";
-  return story
-    ? {
-        href: `${prefix}${story}--default${args ? `&args=${encodeURIComponent(args)}` : ""}`,
-        target: "_top",
-      }
-    : href;
+  const [raw] = href.split(/[?#]/);
+  if (!raw.startsWith("/") || raw.startsWith("//")) return href;
+  const path = raw.replace(/^\/(en|ru)(?=\/|$)/, "").replace(/\/+$/, "") || "/";
+  const pathname =
+    path === "/framework"
+      ? "/"
+      : path === "/reset-password"
+        ? "/rbac/subject/authentication/email-and-password/reset-password"
+        : path;
+  if (pathname === "/admin" || pathname.startsWith("/admin/"))
+    return { href: storyHref(adminStory), target: "_top" };
+  const route = matchHostPage(pathname);
+  if (!route) return href;
+  const arg = route.startsWith("/framework/modules/")
+    ? "moduleSlug"
+    : route.startsWith("/framework/services/") ||
+        route.startsWith("/ecommerce/products/")
+      ? "productSlug"
+      : route.startsWith("/blog/categories/") ||
+          route.startsWith("/ecommerce/categories/")
+        ? "categorySlug"
+        : route.startsWith("/blog/articles/") ||
+            route.startsWith("/framework/blog/articles/")
+          ? "articleSlug"
+          : undefined;
+  const slug = pathname.slice(pathname.lastIndexOf("/") + 1);
+  // Storybook args are for fixture slugs only. Never forward a query or a token.
+  const args =
+    arg && /^[a-zA-Z0-9_-]+$/.test(slug)
+      ? "&args=" + encodeURIComponent(arg + ":" + slug)
+      : "";
+  return { href: storyHref(hostPages[route]) + args, target: "_top" };
 };

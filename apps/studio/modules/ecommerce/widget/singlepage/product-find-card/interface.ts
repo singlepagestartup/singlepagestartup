@@ -7,8 +7,10 @@ export interface ProductFindCategory {
 
 import type { ProductCardProps } from "../../../product";
 import type { ReactNode } from "react";
-export interface ProductFindProduct
-  extends Omit<ProductCardProps, "variant" | "id"> {
+export interface ProductFindProduct extends Omit<
+  ProductCardProps,
+  "variant" | "id"
+> {
   id: string;
   slug: string;
   href?: string;
@@ -24,6 +26,7 @@ export interface ProductFindProduct
 
 export type ProductFindCardProps = {
   embedded?: boolean;
+  compact?: boolean;
   title?: string;
   description?: ReactNode;
   categories: ProductFindCategory[];

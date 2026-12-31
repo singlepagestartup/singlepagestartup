@@ -4,7 +4,7 @@ import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { twMerge } from "tailwind-merge";
 import { useEffect, useId, useRef, useState } from "react";
 import { Component as SharedIcon } from "../../../../shared/icon";
-import { accounts, offers, providers } from "./fixture";
+import { accounts, demoBank, offers, providers } from "./fixture";
 import type { IComponentPropsExtended } from "./interface";
 
 const panel = "min-w-0 rounded-2xl border border-border bg-card p-5";
@@ -26,17 +26,18 @@ function Checkout({
   language,
   eligible,
   total,
-  provider,
+  methods,
   currency,
 }: {
   language: "en" | "ru";
   eligible: typeof accounts;
   total: string | null;
-  provider: string | undefined;
+  methods: typeof providers;
   currency: string;
 }) {
   const en = language === "en";
   const [id, setId] = useState("");
+  const [provider, setProvider] = useState(methods[0]?.name);
   const [review, setReview] = useState(false);
   const [email, setEmail] = useState("alex@example.com");
   const [comment, setComment] = useState("");
@@ -95,8 +96,21 @@ function Checkout({
         </div>
         <label className={label}>
           {en ? "Payment method" : "Способ оплаты"}
-          <select className={field} disabled={!provider}>
-            <option>{provider ?? (en ? "Not available" : "Недоступно")}</option>
+          <select
+            className={field}
+            value={provider ?? ""}
+            disabled={!methods.length}
+            onChange={(event) => setProvider(event.currentTarget.value)}
+          >
+            {methods.length ? (
+              methods.map((item) => (
+                <option key={item.name} value={item.name}>
+                  {item.name}
+                </option>
+              ))
+            ) : (
+              <option value="">{en ? "Not available" : "Недоступно"}</option>
+            )}
           </select>
         </label>
         <label className={label}>
@@ -153,15 +167,22 @@ export function Component({
   linkTarget,
   cart,
   language = "ru",
+  multipleOffers,
   empty,
   longValues,
   unavailable,
 }: IComponentPropsExtended) {
   const en = language === "en";
   const id = useId();
-  const [value, setValue] = useState(longValues ? "123456789012.34" : "1000");
-  const [store, setStore] = useState(offers[0]);
+  const [value, setValue] = useState(longValues ? "123456789012.34" : "0.01");
+  const [store, setStore] = useState(multipleOffers ? offers[0] : demoBank);
   const [currency, setCurrency] = useState(store.currencies[0]);
+  const [outlet, setOutlet] = useState(store.outlets[0].id);
+  const plans = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (window.location.hash === "#wallet-plans")
+      plans.current?.scrollIntoView({ block: "start" });
+  }, []);
   const [localCart, setLocalCart] = useState({
     open: false,
     containsDeposit: false,
@@ -178,16 +199,24 @@ export function Component({
     : accounts.filter(
         (a) => a.bank === store.id && a.currencies.includes(currency),
       );
-  const provider = providers.find((p) => p.currency === currency)?.name;
-  const product = en ? "Account deposit" : "Пополнение счёта";
+  const methods = providers.filter(
+    (p) => p.currency === currency && store.providers.includes(p.name),
+  );
+  const product = !multipleOffers
+    ? en
+      ? "Ruble wallet deposit"
+      : "Пополнение рублёвого кошелька"
+    : en
+      ? "Account deposit"
+      : "Пополнение счёта";
   const checkout = (
     <Checkout
-      key={JSON.stringify([value, currency, store.id])}
+      key={JSON.stringify([value, currency, store.id, outlet])}
       language={language}
       eligible={eligible}
       total={total}
       currency={currency}
-      provider={provider}
+      methods={methods}
     />
   );
   const wallets = (
@@ -214,10 +243,10 @@ export function Component({
     setCart({ open: false, containsDeposit: inCart });
   }
   const currencySelect = (
-    <label className={label}>
+    <label className={label + " relative"}>
       {en ? "Currency" : "Валюта"}
       <select
-        className={field}
+        className={field + " appearance-none pe-10 shadow-sm"}
         value={currency}
         onChange={(event) => setCurrency(event.target.value)}
       >
@@ -225,16 +254,23 @@ export function Component({
           <option key={c}>{c}</option>
         ))}
       </select>
+      <SharedIcon
+        variant="phosphor"
+        name="caret-down"
+        className="pointer-events-none absolute end-4 bottom-4 size-4 text-muted-foreground"
+      />
     </label>
   );
   return (
     <section
+      id="wallet-plans"
+      ref={plans}
       data-module="ecommerce"
       data-model="widget"
       data-variant="token-find"
       data-ds-block="ecommerce.widget.token-find"
       lang={language}
-      className="min-w-0 text-foreground [overflow-wrap:anywhere]"
+      className="@container/deposit min-w-0 scroll-mt-24 text-foreground [overflow-wrap:anywhere]"
     >
       {empty ? (
         <div className={panel}>
@@ -247,22 +283,58 @@ export function Component({
         </div>
       ) : (
         <>
+          {multipleOffers && (
+            <fieldset disabled={inCart} className="mb-6 min-w-0">
+              <legend className="mb-3 text-sm font-medium">
+                {en ? "Choose a deposit offer" : "Выберите предложение"}
+              </legend>
+              <div className="grid min-w-0 gap-3 @[22rem]/deposit:grid-cols-2 @4xl/deposit:grid-cols-3">
+                {offers.map((offer) => (
+                  <label
+                    key={offer.id}
+                    className="flex min-h-12 min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-input bg-card p-4 text-sm font-medium hover:bg-muted has-checked:border-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-default"
+                  >
+                    <input
+                      type="radio"
+                      name={id + "-pack"}
+                      className="size-5 shrink-0 appearance-none rounded-full border border-muted-foreground bg-card checked:border-4 checked:border-primary checked:bg-foreground focus-visible:outline-none"
+                      value={offer.id}
+                      checked={store.id === offer.id}
+                      onChange={() => {
+                        setStore(offer);
+                        setOutlet(offer.outlets[0].id);
+                        if (!offer.currencies.includes(currency))
+                          setCurrency(offer.currencies[0]);
+                      }}
+                    />
+                    <span>{offer[language]}</span>
+                    <span
+                      aria-hidden
+                      className="ms-auto text-xs font-normal text-muted-foreground"
+                    >
+                      {offer.currencies.join(" · ")}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <form
-            className="grid min-w-0 items-start gap-6 lg:grid-cols-12"
+            className="grid min-w-0 items-start gap-6 @4xl/deposit:grid-cols-12"
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
-              if (!total || !eligible.length || !provider) return;
+              if (!total || !eligible.length || !methods.length) return;
               setOneStep(false);
               setCart({ open: true, containsDeposit: true });
             }}
           >
-            <div className={panel + " space-y-4 lg:col-span-7"}>
+            <div className={panel + " space-y-4 @4xl/deposit:col-span-7"}>
               <h2 className="text-xl font-semibold tracking-tight">
                 {en ? "Deposit details" : "Параметры пополнения"}
               </h2>
               <fieldset
-                className="grid min-w-0 gap-4 sm:grid-cols-2"
+                className="grid min-w-0 gap-4 @[30rem]/deposit:grid-cols-2"
                 disabled={inCart}
               >
                 <label className={label}>
@@ -278,26 +350,26 @@ export function Component({
                   />
                 </label>
                 {currencySelect}
-                <label className={label + " sm:col-span-2"}>
+                <label
+                  className={label + " relative @[30rem]/deposit:col-span-2"}
+                >
                   {en ? "Store" : "Магазин"}
                   <select
-                    className={field}
-                    value={store.id}
-                    onChange={(event) => {
-                      const next = offers.find(
-                        (o) => o.id === event.target.value,
-                      )!;
-                      setStore(next);
-                      if (!next.currencies.includes(currency))
-                        setCurrency(next.currencies[0]);
-                    }}
+                    className={field + " appearance-none pe-10 shadow-sm"}
+                    value={outlet}
+                    onChange={(event) => setOutlet(event.target.value)}
                   >
-                    {offers.map((o) => (
+                    {store.outlets.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o[language]}
                       </option>
                     ))}
                   </select>
+                  <SharedIcon
+                    variant="phosphor"
+                    name="caret-down"
+                    className="pointer-events-none absolute end-4 bottom-4 size-4 text-muted-foreground"
+                  />
                 </label>
               </fieldset>
               {!total && (
@@ -319,7 +391,7 @@ export function Component({
                 </p>
               )}
             </div>
-            <aside className={panel + " space-y-4 lg:col-span-5"}>
+            <aside className={panel + " space-y-4 @4xl/deposit:col-span-5"}>
               <h2 className="text-xl font-semibold tracking-tight">
                 {en ? "Summary" : "Расчёт"}
               </h2>
@@ -340,7 +412,7 @@ export function Component({
               <button
                 type="submit"
                 className={primary}
-                disabled={!total || !eligible.length || !provider}
+                disabled={!total || !eligible.length || !methods.length}
               >
                 {inCart
                   ? en
@@ -376,12 +448,15 @@ export function Component({
               )}
             </details>
           )}
-          <details className="mt-6 max-w-3xl text-sm">
-            <summary className="min-h-6 w-fit cursor-pointer rounded-sm font-medium underline-offset-4 hover:underline active:decoration-2 focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11">
+          <details className="mt-6 text-sm">
+            <summary className="min-h-11 w-fit cursor-pointer rounded-xl py-3 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
               {en ? "Bank offer details" : "О предложении банка"}
             </summary>
-            <p className="mt-2 leading-6 text-muted-foreground">
-              {store[language]} · {provider} ·{" "}
+            <p className="font-medium">
+              {store[language]} ·{" "}
+              {methods.map((method) => method.name).join(" / ")}
+            </p>
+            <p className="leading-6 text-muted-foreground">
               {en
                 ? "No fee. Funds go to your personal account after payment confirmation."
                 : "Без комиссии. Деньги поступят на личный счёт после подтверждения оплаты."}
@@ -419,7 +494,14 @@ export function Component({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-sm">
                     <strong>{product}</strong>
-                    <p className="text-muted-foreground">{store[language]}</p>
+                    <p className="text-muted-foreground">
+                      {store[language]} ·{" "}
+                      {
+                        store.outlets.find((item) => item.id === outlet)?.[
+                          language
+                        ]
+                      }
+                    </p>
                   </div>
                   <button
                     type="button"

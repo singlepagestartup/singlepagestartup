@@ -11,6 +11,7 @@ export interface IComponentProps {
   language?: "en" | "ru";
   walletHref?: string;
   linkTarget?: "_self" | "_top";
+  multipleOffers?: boolean;
   empty?: boolean;
   longValues?: boolean;
   unavailable?: boolean;

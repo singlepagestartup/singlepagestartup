@@ -2,9 +2,11 @@ import type {
   IComponentProps,
   ProductOverviewPurchaseProps,
 } from "./interface";
+import { CatalogPurchase } from "./CatalogPurchase";
 import { Component as ClientComponent } from "./ClientComponent";
 export type { ProductOverviewPurchaseProps } from "./interface";
 export function ProductOverviewPurchase(props: IComponentProps = {}) {
+  if (props.catalogOffer) return <CatalogPurchase offer={props.catalogOffer} />;
   const p = { ...defaultProductOverviewPurchaseProps, ...props };
   return (
     <ClientComponent

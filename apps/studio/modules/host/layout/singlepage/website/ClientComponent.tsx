@@ -2,6 +2,7 @@
 import type { IComponentProps, IWebsiteLayoutProps } from "./interface";
 export type { IWebsiteLayoutProps } from "./interface";
 
+import { resolveFrameworkLink } from "../../../page/singlepage/framework/navigation";
 import { useCallback, useState, type ReactNode } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget/index";
 import { Component as RbacModuleSubject } from "../../../../rbac/subject/index";
@@ -16,6 +17,7 @@ export function Component({
   variant = "website",
   children,
   activeHref = "/",
+  language,
   footer = "compact",
   signedIn,
   subjectAccount,
@@ -59,6 +61,16 @@ export function Component({
       setItems((current) => current.filter((value) => value.id !== item.id)),
     [],
   );
+  function link(label: string, path: string) {
+    const destination = resolveFrameworkLink(path);
+    return {
+      label,
+      ...(typeof destination === "string"
+        ? { href: destination, target: "_top" as const }
+        : destination),
+    };
+  }
+  const compact = footer === "compact";
   return (
     <div
       data-ds-block="host.layout.website"
@@ -69,10 +81,20 @@ export function Component({
     >
       <WebsiteBuilderModuleWidget
         variant="navbar-default"
+        catalog={
+          language === "ru" &&
+          compact &&
+          !activeHref.startsWith("/social/chats")
+        }
+        language={language}
         activeHref={activeHref}
         subjectAccount={
           subjectAccount === undefined ? (
-            <RbacModuleSubject variant="me-account" signedIn={signedIn} />
+            <RbacModuleSubject
+              variant="me-account"
+              signedIn={signedIn}
+              language={language}
+            />
           ) : (
             subjectAccount
           )
@@ -89,10 +111,65 @@ export function Component({
           )
         }
       />
-      <main className="min-w-0 flex-1">{children}</main>
-      <WebsiteBuilderModuleWidget
-        variant={footer === "default" ? "footer-default" : "footer-compact"}
-      />
+      <main
+        className={
+          language === "ru" && !activeHref.startsWith("/social/chats")
+            ? "min-h-screen min-w-0 flex-1"
+            : "min-w-0 flex-1"
+        }
+      >
+        {children}
+      </main>
+      {language === "ru" ? (
+        <WebsiteBuilderModuleWidget
+          variant="footer-default"
+          description={
+            compact
+              ? "Помогаем создавать и развивать сайты, магазины и веб-сервисы на фреймворке с открытым исходным кодом."
+              : "Создайте свой продукт на Code Framework."
+          }
+          columns={[
+            {
+              title: "Разработка",
+              links: [
+                link("Главная", "/"),
+                link("Модули", "/framework/modules"),
+                link(
+                  "Документация",
+                  "https://github.com/singlepagestartup/singlepagestartup#readme",
+                ),
+              ],
+            },
+            {
+              title: compact ? "Ваш проект" : "Подготовка",
+              links: [
+                link("Услуги", "/framework/services"),
+                ...(compact ? [] : [link("О проекте", "/about")]),
+              ],
+            },
+            {
+              title: compact ? "Материалы" : "Изучение",
+              links: [
+                link("Блог", "/blog"),
+                link("Статьи о фронтенде", "/blog/categories/frontend"),
+                link("Статьи о бэкенде", "/blog/categories/backend"),
+                link("Статьи о DevOps", "/blog/categories/devops"),
+                ...(compact ? [] : [link("Авторы", "/authors")]),
+              ],
+            },
+          ]}
+          legalLinks={[
+            link(
+              "Лицензия на код",
+              "https://github.com/singlepagestartup/singlepagestartup/blob/main/LICENSE",
+            ),
+          ]}
+        />
+      ) : (
+        <WebsiteBuilderModuleWidget
+          variant={footer === "default" ? "footer-default" : "footer-compact"}
+        />
+      )}
       {cartDrawer ??
         (cartButton === undefined && (
           <EcommerceModuleCart

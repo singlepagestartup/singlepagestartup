@@ -87,7 +87,7 @@ describe("Module-owned Framework pages", () => {
   test("the public landing renders the current Russian sections and owned images", () => {
     const html = render({ variant: "framework" });
     for (const text of [
-      "SinglePageStartup Code Framework",
+      "Создайте свой продукт уже сегодня",
       "15 модулей",
       "используя open-source",
     ])
@@ -159,6 +159,8 @@ describe("Module-owned Framework pages", () => {
       expect(html).toContain('lang="ru"');
       expect(html.match(/<main\b/g)).toHaveLength(1);
       expect(html).not.toContain("Module not found");
+      expect(html).toContain("В этой статье");
+      expect(html).toContain(module.responsibility);
       expect(html.match(/<h[12][ >]/g)!.length).toBeGreaterThan(4);
     }
     expect(
@@ -245,11 +247,11 @@ describe("Module-owned Framework pages", () => {
       expect(gallery?.match(/<img\b/g)).toHaveLength(photos);
     });
   }
-  test("the wallet page leads to exchange and explains how agent work is charged", () => {
+  test("the current bank offer follows the business brief introduction and links to wallets", () => {
     const html = render({ variant: "ecommerce-module-token-find" });
-    expect(html).toContain("Обмен RUB на USD");
+    expect(html).toContain("Подготовьте бизнес перед разработкой.");
     expect(html).toContain("/rbac/subjects/billing-module/wallets");
-    expect(html).toContain("0,144 USD");
-    expect(html).toContain("0,024 USD");
+    expect(html).toContain("0,01 ₽");
+    expect(html).toContain("Демо-банк #448");
   });
 });

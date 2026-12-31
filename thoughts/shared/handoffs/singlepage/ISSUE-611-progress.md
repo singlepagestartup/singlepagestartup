@@ -4,7 +4,7 @@ issue_title: Семь рабочих страниц в Studio и Host
 start_date: 2026-12-30T00:58:27Z
 plan_file: thoughts/shared/plans/singlepage/ISSUE-611.md
 status: complete
-completed_date: 2026-12-30T01:47:52Z
+completed_date: 2026-12-30T23:55:57Z
 ---
 
 # Реализация #611
@@ -18,7 +18,7 @@ completed_date: 2026-12-30T01:47:52Z
 - [x] Перенос в рабочие модули
 - [x] Проверка и передача
 
-[PR #625](https://github.com/singlepagestartup/singlepagestartup/pull/625) открыт для ревью. В коммите `07401cf40e` приведены к единому виду семь страниц в Studio и модулях сайта. В гайд добавлены четыре интерактивных примера и правила оформления для дочерних проектов. Проверка с доступом ко всем страницам остаётся открытой. Обновить доску №2 не удалось из-за ограничений GitHub Projects.
+[PR #625](https://github.com/singlepagestartup/singlepagestartup/pull/625) открыт для ревью. В коммите `07401cf40e` приведены к единому виду семь страниц в Studio и модулях сайта. В гайд добавлены четыре интерактивных примера и правила оформления для дочерних проектов. Повторная проверка доступа описана в конце отчёта. Обновить доску №2 не удалось из-за ограничений GitHub Projects.
 
 ## Проверка экранов
 
@@ -96,3 +96,9 @@ completed_date: 2026-12-30T01:47:52Z
 Запустите `npm run studio:storybook`. В отдельном терминале укажите каталог Playwright проекта через `SPS_PLAYWRIGHT_DIR` и выполните `SPS_STUDIO_URL=http://localhost:4320 SPS_STUDIO_SCREENSHOTS=/tmp/studio-611 node tools/testing/studio-work-pages.browser.spec.mjs`. Скрипт проверяет семь разделов в Chromium с локальными данными, блокирует сетевые обращения к рабочему API и сохраняет русские и английские снимки. В `SPS_CHROMIUM_EXECUTABLE` можно указать путь к установленному Chromium.
 
 В наборе Bun для компонентов с разными документами JSDOM используйте `bun --no-env-file test --isolate --timeout 30000 tools/studio apps/studio/workspace apps/studio/modules`. Для Jest используется `node --experimental-vm-modules node_modules/jest/bin/jest.js --config libs/modules/rbac/jest.config.ts --runInBand --runTestsByPath` с путями к затронутым тестам.
+
+## Повторный запуск с API
+
+После резервного копирования базы разработки, штатных миграций Billing и загрузки seed доступны макеты всех семи разделов. Для каждой из 87 активных страниц и адреса админки сопоставлены снимки Host с API и снимки Studio на двух ширинах. Полный каталог открывается в `/?path=/story/modules-host-routes--all`. Чтобы проверить готовую сборку, выполните `SPS_STUDIO_URL=http://localhost:4320 bun test tools/studio/host-routes.test.ts`.
+
+Выполнена сборка Next.js с Webpack. Для съёмки запущен Host через `next start` и локальный API. Формы проверены без внешнего входа, оплаты или отправки писем. Тестовые записи удалены. [Различия экранов](../../research/singlepage/ISSUE-611.md#сверка-с-запущенным-host) и [порядок обновления данных](../../prs/singlepage/625_description.md#downstream-migration).

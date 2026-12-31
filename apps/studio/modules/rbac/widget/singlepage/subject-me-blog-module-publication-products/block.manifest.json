@@ -2,7 +2,7 @@
   "$schema": "../../../../../block.schema.json",
   "id": "rbac.widget.subject-me-blog-module-publication-products",
   "title": "subject-me-blog-module-publication-products",
-  "description": "Продукты для платного доступа к публикациям.",
+  "description": "Переход со старого адреса продуктов публикаций к списку компаний.",
   "layer": "singlepage",
   "state": "draft",
   "source": {

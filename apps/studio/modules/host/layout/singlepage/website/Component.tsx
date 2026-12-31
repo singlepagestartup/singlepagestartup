@@ -8,6 +8,7 @@ export function Component(props: IComponentProps = {}) {
     <ClientComponent
       variant={props.variant}
       children={props.children}
+      language={props.language}
       activeHref={props.activeHref}
       footer={props.footer}
       signedIn={props.signedIn}

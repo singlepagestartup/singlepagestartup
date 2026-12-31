@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 export const variant = "content-page-header";
 
 export type ContentPageHeaderProps = {
@@ -7,6 +8,8 @@ export type ContentPageHeaderProps = {
 } & {
   /** A tighter introduction for a page with a following featured panel. */
   compact?: boolean;
+  actions?: ReactNode;
+  anchor?: string;
 };
 
 type IVariantInputs = NonNullable<

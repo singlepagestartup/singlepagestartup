@@ -83,6 +83,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
   const open = props?.creating ?? internalOpen;
   const setOpen = props?.onCreatingChange ?? setInternalOpen;
   const ru = props?.language === "ru";
+  const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
@@ -137,26 +138,59 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
       data-model="widget"
       data-variant={props?.variant ?? "chat-list-default"}
     >
+      {props?.compact && (
+        <div className="flex items-center gap-1 border-b border-border px-3 py-2">
+          <h2 className="mr-auto px-2 text-sm font-semibold">
+            {ru ? "Чаты" : "Chats"}
+          </h2>
+          <button
+            type="button"
+            className={kit.action}
+            aria-label={ru ? "Поиск чатов" : "Search chats"}
+            aria-expanded={showSearch}
+            onClick={() => {
+              if (showSearch) setQuery("");
+              else requestAnimationFrame(() => input.current?.focus());
+              setShowSearch(!showSearch);
+            }}
+          >
+            <Icon name="magnifying-glass" svgProps={{ "aria-hidden": true }} />
+          </button>
+          <button
+            type="button"
+            className={kit.action}
+            ref={newChatTrigger}
+            aria-label={ru ? "Новый чат" : "New chat"}
+            onClick={() => setOpen(true)}
+          >
+            <Plus aria-hidden />
+          </button>
+        </div>
+      )}
       {props?.creating !== undefined ? (
-        <label className="grid gap-2 p-5 pb-2">
-          <span className={kit.label}>
-            {ru ? "Поиск чатов" : "Search chats"}
-          </span>
-          <span className="relative min-w-0">
-            <Icon
-              name="magnifying-glass"
-              className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
-            />
-            <input
-              ref={input}
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.currentTarget.value)}
-              placeholder={ru ? "Название или описание" : "Name or description"}
-              className={kit.field + " ps-11"}
-            />
-          </span>
-        </label>
+        (!props.compact || showSearch) && (
+          <label className="grid gap-2 p-5 pb-2">
+            <span className={kit.label}>
+              {ru ? "Поиск чатов" : "Search chats"}
+            </span>
+            <span className="relative min-w-0">
+              <Icon
+                name="magnifying-glass"
+                className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                ref={input}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.currentTarget.value)}
+                placeholder={
+                  ru ? "Название или описание" : "Name or description"
+                }
+                className={kit.field + " ps-11"}
+              />
+            </span>
+          </label>
+        )
       ) : (
         <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold text-foreground">Chats</h2>
@@ -208,6 +242,7 @@ export function SocialWidgetChatListDefault(props?: IComponentProps) {
             key={chat.id}
             chat={chat}
             image={chatImages[chat.id]}
+            compact={props?.compact}
             active={activeId === chat.id}
             onSelect={selectChat}
           />
@@ -305,6 +340,9 @@ const Hash = createIcon("hash");
 const focus =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 const kit = {
+  action:
+    "grid size-11 place-items-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground " +
+    focus,
   field:
     "min-h-12 w-full min-w-0 rounded-xl border border-border bg-card px-4 py-2 text-base text-foreground outline-none transition motion-reduce:transition-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-card)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 [&[readonly]]:bg-muted aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
   muted: "text-muted-foreground",
@@ -322,11 +360,13 @@ const chatIcons = {
 const ChatRow = memo(function ChatRow({
   chat,
   active,
+  compact,
   onSelect,
   image,
 }: {
   chat: SocialWidgetChatListDefaultProps["chats"][number];
   active: boolean;
+  compact?: boolean;
   image?: SocialPreviewAttachment;
   onSelect: (id: string) => void;
 }) {
@@ -335,11 +375,11 @@ const ChatRow = memo(function ChatRow({
     <button
       aria-pressed={active}
       onClick={() => onSelect(chat.id)}
-      className={`flex w-full items-center gap-3 px-2 py-4 text-left rounded-xl transition-colors motion-reduce:transition-none ${kit.focus} ${active ? "bg-default text-default-foreground active:bg-default" : "text-foreground hover:bg-muted active:bg-foreground/15 focus-visible:bg-muted"}`}
+      className={`flex w-full items-center gap-3 px-2 py-4 text-left rounded-xl transition-colors motion-reduce:transition-none ${kit.focus} ${active ? (compact ? "bg-muted text-foreground" : "bg-default text-default-foreground active:bg-default") : "text-foreground hover:bg-muted active:bg-foreground/15 focus-visible:bg-muted"}`}
       type="button"
     >
       <span
-        className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${active ? "bg-card/10 text-default-muted-foreground" : "bg-muted text-muted-foreground"}`}
+        className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${active && !compact ? "bg-card/10 text-default-muted-foreground" : "bg-muted text-muted-foreground"}`}
       >
         {image ? (
           <img
@@ -353,7 +393,15 @@ const ChatRow = memo(function ChatRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-3">
-          <span className="truncate text-base font-semibold">{chat.name}</span>
+          <span
+            className={
+              compact
+                ? "truncate text-sm font-medium"
+                : "truncate text-base font-semibold"
+            }
+          >
+            {chat.name}
+          </span>
           {chat.unread > 0 && (
             <span className="grid h-6 min-w-6 place-items-center rounded-full bg-primary text-primary-foreground px-1.5 text-xs font-semibold">
               {chat.unread}
@@ -361,6 +409,7 @@ const ChatRow = memo(function ChatRow({
           )}
         </span>
         <span
+          hidden={compact}
           className={`mt-1 block truncate text-sm ${active ? "text-default-muted-foreground" : kit.muted}`}
         >
           {chat.description}

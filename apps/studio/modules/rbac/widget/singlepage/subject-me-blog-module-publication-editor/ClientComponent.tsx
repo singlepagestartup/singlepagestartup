@@ -1,10 +1,5 @@
 "use client";
 
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@sps/shared-ui-shadcn/popover";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import {
   SearchMultiSelect,
@@ -13,7 +8,7 @@ import {
 import {
   ArrowLeft,
   ChevronDown,
-  Eye,
+  LockKeyholeOpen,
   Image,
   LayoutGrid,
   LockKeyhole,
@@ -25,14 +20,25 @@ import {
   Type,
   Undo2,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
+import {
+  ArticleSettings,
+  ArticleSeo,
+  LanguageSwitch,
+  DeleteAction,
+  RemoveBlock,
+} from "./ArticleOptions";
+import { Toolbar } from "./Toolbar";
+import { publicationText } from "./labels";
+import { hasBody, hasSection } from "./validation";
 import { RichField } from "./RichField";
 import {
   variant,
   type IComponentProps,
   type IText,
   type ISection,
+  type IPublication,
 } from "./interface";
 
 const defaultProducts = [
@@ -41,13 +47,7 @@ const defaultProducts = [
   { id: "studio-pass", label: "Абонемент студии · Подписка" },
 ] satisfies ISearchSelectOption[];
 
-const choices = [
-  { id: "public", label: "Открытая статья" },
-  { id: "private", label: "Закрытое продолжение" },
-  { id: "paid", label: "Платное продолжение" },
-] as const;
-
-const blockTypes = [
+const availableBlocks = [
   { id: "text", label: "Текст", Icon: Type },
   { id: "slider", label: "Слайды", Icon: PanelsTopLeft },
   { id: "features", label: "Карточки", Icon: LayoutGrid },
@@ -56,9 +56,9 @@ const blockTypes = [
   { id: "logotype", label: "Логотип", Icon: Shapes },
 ] as const;
 
-type TKind = (typeof blockTypes)[number]["id"];
+type TKind = (typeof availableBlocks)[number]["id"];
 type TLocale = "ru" | "en";
-type TAccess = (typeof choices)[number]["id"];
+type TAccess = IPublication["access"];
 
 const blank = { title: "", summary: "", body: "" };
 const article = {
@@ -85,7 +85,7 @@ const initialSection: ISection = {
 };
 
 const field =
-  "block w-full min-w-0 resize-none border-0 bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground/75 focus-visible:ring-0";
+  "block w-full min-w-0 resize-none border-0 bg-transparent rounded-md p-0 text-foreground placeholder:text-muted-foreground/75 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
 
 export function Component({
   empty,
@@ -95,15 +95,37 @@ export function Component({
   photos,
   products: additional = [],
   onSave,
+  saveError,
+  onDelete,
   onBack,
 }: IComponentProps) {
   const en = language === "en";
-  const products = [...defaultProducts, ...additional];
-  const accessNames = {
-    public: "Public article",
-    private: "Private continuation",
-    paid: "Paid continuation",
-  };
+  const blockNames = [
+    "Text",
+    "Slides",
+    "Cards",
+    "Buttons",
+    "Photo, video or file",
+    "Logo",
+  ];
+  const blockTypes = availableBlocks.map((item, index) =>
+    en ? { ...item, label: blockNames[index] } : item,
+  );
+  const productLabels = [
+    "Design practice · Subscription",
+    "Editing guide · One-time purchase",
+    "Studio pass · Subscription",
+  ];
+  const products = [
+    ...defaultProducts.map((item, index) =>
+      en ? { ...item, label: productLabels[index] } : item,
+    ),
+    ...additional,
+  ];
+  const text = publicationText(language);
+  const [bodyLocale, setBodyLocale] = useState<TLocale>(language);
+  const [bodyLocked, setBodyLocked] = useState(initial?.bodyLocked ?? false);
+  const [bodyRemoved, setBodyRemoved] = useState(false);
   const [locale, setLocale] = useState<TLocale>(language);
   const [draft, setDraft] = useState<Record<TLocale, IText>>(
     initial?.draft ?? (empty ? { ru: blank, en: blank } : article),
@@ -115,46 +137,163 @@ export function Component({
     initial?.access ?? (empty ? "public" : "paid"),
   );
   const [selected, setSelected] = useState<ISearchSelectOption[]>(
-    initial?.selected ?? (empty ? [] : products.slice(0, 2)),
+    initial?.selected?.map(
+      (item) => products.find((option) => option.id === item.id) ?? item,
+    ) ?? (empty || initial ? [] : products.slice(0, 2)),
   );
   const [files, setFiles] = useState<{ id: string; name: string }[]>(
     initial?.files ?? [],
   );
   const [chooser, setChooser] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
+  const [guest, setGuest] = useState(false);
+  const [failedOnce, setFailedOnce] = useState(false);
+  const [options, setOptions] = useState<
+    Pick<IPublication, "seo" | "slug" | "coverId">
+  >({ seo: initial?.seo, slug: initial?.slug, coverId: initial?.coverId });
+
+  const surface = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [photoUrls] = useState(() => photos ?? new Map<string, string>());
-  const choiceName = useId();
-  const languageId = useId();
+  const cover = options.coverId ? photoUrls.get(options.coverId) : undefined;
+
   const title = draft[locale].title;
   const [error, setError] = useState("");
-  const [published, setPublished] = useState(initial?.published ?? !empty);
-  function save(publish: boolean) {
-    if (!title.trim()) {
-      setError(en ? "Enter an article title." : "Введите заголовок статьи.");
-      setSaved(false);
-      return;
+  const [published, setPublished] = useState(initial?.published ?? true);
+  const [hasArticle, setHasArticle] = useState(initial?.published ?? !empty);
+
+  const protectedContent =
+    (!bodyRemoved &&
+      bodyLocked &&
+      (hasBody(draft.ru.body) || hasBody(draft.en.body))) ||
+    sections.some(
+      (section) => section.protected !== false && hasSection(section),
+    ) ||
+    files.length > 0;
+  const blocked =
+    (!bodyRemoved && bodyLocked) ||
+    sections.some(
+      (section) => !section.removed && section.protected !== false,
+    ) ||
+    files.length > 0;
+  function restrict(locked: boolean) {
+    if (locked && access === "public") setAccess("private");
+    setSaved(false);
+    setError("");
+  }
+  function patchOptions(patch: Partial<typeof options>) {
+    setOptions((previous) => ({ ...previous, ...patch }));
+    setSaved(false);
+    setError("");
+  }
+
+  function invalid(message: string, selector: string, invalidLocale?: TLocale) {
+    setError(message);
+    setSaved(false);
+    setPreview(false);
+    if (invalidLocale) {
+      setLocale(invalidLocale);
+      if (selector.includes("data-article-body")) setBodyLocale(invalidLocale);
     }
-    if (access === "paid" && !selected.length) {
-      setError(
-        en
-          ? "Choose a product for paid access."
-          : "Выберите продукт для платного доступа.",
+    requestAnimationFrame(() => {
+      const root = surface.current;
+      const target =
+        root?.querySelector<HTMLElement>(selector) ??
+        root?.querySelector<HTMLElement>('[role="alert"]');
+      target?.focus();
+    });
+  }
+
+  function save(publish: boolean) {
+    if (!draft.en.title.trim() && !draft.ru.title.trim())
+      return invalid(
+        en ? "Enter an article title." : "Введите заголовок статьи.",
+        "textarea[name=title]",
       );
-      setSaved(false);
-      return;
+    if (access === "paid" && !protectedContent)
+      return invalid(
+        en
+          ? "Add protected content or an attachment."
+          : "Добавьте закрытый материал или вложение.",
+        "[data-add-block]",
+      );
+    if (
+      access === "paid" &&
+      (!selected.length ||
+        selected.some(
+          (item) => !products.some((option) => option.id === item.id),
+        ))
+    )
+      return invalid(
+        en
+          ? "Choose an available product for paid access."
+          : "Выберите доступный продукт для платного доступа.",
+        "[data-article-access]",
+      );
+    if (publish) {
+      for (const lang of [locale, locale === "ru" ? "en" : "ru"] as const) {
+        const entry = draft[lang];
+        const body = !bodyRemoved && hasBody(entry.body);
+        if (!entry.title.trim() && !entry.summary.trim() && !body) continue;
+        if (!entry.title.trim())
+          return invalid(
+            en
+              ? "Enter a title for this translation."
+              : "Введите заголовок перевода.",
+            "textarea[name=title]",
+            lang,
+          );
+        if (!body && !protectedContent && !sections.some(hasSection))
+          return invalid(
+            en
+              ? "Add text or a photo before publishing."
+              : "Перед публикацией добавьте текст или фото.",
+            '[data-article-body] [contenteditable="true"]',
+            lang,
+          );
+      }
+    }
+    if (
+      options.slug &&
+      (!/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(options.slug) ||
+        options.slug.length > 160)
+    )
+      return invalid(
+        en
+          ? "Use letters a–z, digits, hyphens or underscores."
+          : "В адресе используйте латинские буквы, цифры, дефис или подчёркивание.",
+        "input[name=slug]",
+      );
+    if (saveError && !failedOnce) {
+      setFailedOnce(true);
+      return invalid(
+        en
+          ? "Could not save your article. Try again."
+          : "Не удалось сохранить статью. Повторите попытку.",
+        '[role="alert"]',
+      );
     }
     const kept = sections.filter((section) => !section.removed);
     setSections(kept);
     setError("");
-    setPublished(publish);
+    setHasArticle(publish);
+    const savedDraft = bodyRemoved
+      ? { ru: { ...draft.ru, body: "" }, en: { ...draft.en, body: "" } }
+      : draft;
+    if (bodyRemoved) {
+      setBodyRemoved(false);
+      setBodyLocked(false);
+      setDraft(savedDraft);
+    }
     onSave?.({
-      draft,
+      ...options,
+      draft: savedDraft,
+      bodyLocked: bodyLocked && !bodyRemoved,
       access,
       published: publish,
       sections: kept,
-      selected,
+      selected: access === "paid" ? selected : [],
       files,
     });
     setSaved(true);
@@ -179,12 +318,12 @@ export function Component({
     return photoUrls.get(id);
   }
 
-  function patchDraft(patch: Partial<IText>) {
+  function patchDraft(patch: Partial<IText>, target = locale) {
     setError("");
     setSaved(false);
     setDraft((current) => ({
       ...current,
-      [locale]: { ...current[locale], ...patch },
+      [target]: { ...current[target], ...patch },
     }));
   }
 
@@ -198,11 +337,20 @@ export function Component({
   }
 
   function selectBlock(id: string, kind: TKind, after?: string) {
-    if (id === "new") {
+    if (id === "new" && kind === "text" && bodyRemoved) {
+      setBodyRemoved(false);
+      setBodyLocked(false);
+      setDraft((previous) => ({
+        ru: { ...previous.ru, body: "" },
+        en: { ...previous.en, body: "" },
+      }));
+      setSaved(false);
+    } else if (id === "new") {
       const section = {
         ...blank,
         id: crypto.randomUUID(),
         kind,
+        protected: access !== "public",
         items: kind === "text" ? [] : [""],
       };
       setSections((current) => {
@@ -216,7 +364,9 @@ export function Component({
       if (
         current?.kind !== kind &&
         (!current?.items.some(Boolean) ||
-          window.confirm("Заменить содержимое блока?"))
+          window.confirm(
+            en ? "Replace the block contents?" : "Заменить содержимое блока?",
+          ))
       ) {
         patchSection(id, { kind, items: kind === "text" ? [] : [""] });
       }
@@ -229,34 +379,41 @@ export function Component({
       chooser === id && (
         <div
           role="group"
-          aria-label="Тип блока"
+          aria-label={en ? "Block type" : "Тип блока"}
           className="absolute start-0 top-full z-10 mt-2 grid w-64 max-w-[calc(100vw-4rem)] rounded-2xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
         >
-          {blockTypes.map(({ Icon, id: kind, label }) => (
-            <button
-              type="button"
-              key={kind}
-              className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-muted active:bg-border focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              onClick={() => selectBlock(id, kind)}
-            >
-              <Icon
-                className="size-4 text-muted-foreground"
-                aria-hidden="true"
-              />
-              {label}
-            </button>
-          ))}
+          {blockTypes
+            .filter((item) => item.id !== "features")
+            .map(({ Icon, id: kind, label }) => (
+              <button
+                type="button"
+                key={kind}
+                className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-muted active:bg-border focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                onClick={() => selectBlock(id, kind)}
+              >
+                <Icon
+                  className="size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                {label}
+              </button>
+            ))}
         </div>
       )
     );
   }
 
   return (
-    <div data-module="rbac" data-model="widget" data-variant={variant}>
+    <div
+      ref={surface}
+      data-module="rbac"
+      data-model="widget"
+      data-variant={variant}
+    >
       <WebsiteBuilderModuleWidget
         variant="content-ecommerce-default"
         title={
-          empty
+          empty && !saved
             ? en
               ? "New article"
               : "Новая статья"
@@ -265,214 +422,164 @@ export function Component({
               : "Редактирование статьи"
         }
       >
-        <div className="min-w-0 rounded-2xl border border-border bg-card p-5">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                onClick={onBack}
-                variant="ghost"
-                className="min-h-11 w-auto gap-2 rounded-xl px-0 hover:underline underline-offset-4"
-              >
-                <ArrowLeft
-                  className="size-4 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                {en ? "My publications" : "Мои публикации"}
-              </Button>
-              <span className="hidden border-s border-border ps-3 text-sm text-muted-foreground md:inline">
-                {author ?? "Мария Волкова"}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor={languageId} className="sr-only">
-                {en ? "Article language" : "Язык текста"}
-              </label>
-              <select
-                id={languageId}
-                value={locale}
-                onChange={(event) =>
-                  setLocale(event.currentTarget.value === "en" ? "en" : "ru")
+        <div
+          data-slot="content-with-sidebar"
+          className="grid min-w-0 grid-cols-1 items-start pb-20 max-lg:gap-8 lg:col-span-full lg:row-span-full lg:grid-cols-subgrid lg:grid-rows-subgrid"
+        >
+          <Toolbar
+            language={language}
+            published={published}
+            hasArticle={hasArticle}
+            saved={saved}
+            access={access}
+            hasPrivateAttachments={files.length > 0}
+            publicAccessBlocked={blocked}
+            onAccessChange={(value) => {
+              setAccess(value);
+              setSaved(false);
+              setError("");
+            }}
+            onStatusChange={(value) => {
+              setPublished(value);
+              setSaved(false);
+              setError("");
+            }}
+            preview={preview ? (guest ? "guest" : "reader") : null}
+            onPreviewChange={(value) => {
+              setPreview(Boolean(value));
+              setGuest(value === "guest");
+            }}
+            onSave={() => save(published)}
+            productChoice={
+              <SearchMultiSelect
+                label={en ? "Select products" : "Выбрать продукты"}
+                searchLabel={en ? "Search products" : "Поиск продуктов"}
+                language={language}
+                selected={selected}
+                onChange={(next) => {
+                  setSelected(next);
+                  setError("");
+                  setSaved(false);
+                }}
+                usePage={({ offset, limit, search }) => {
+                  const matches = products.filter(({ label }) =>
+                    label
+                      .toLocaleLowerCase()
+                      .includes(search.toLocaleLowerCase()),
+                  );
+                  return {
+                    items: matches.slice(offset, offset + limit),
+                    total: matches.length,
+                    loading: false,
+                    error: false,
+                    retry: () => {},
+                  };
+                }}
+              />
+            }
+            settings={
+              <ArticleSettings
+                language={language}
+                locale={locale}
+                slug={options.slug ?? ""}
+                onSlugChange={(slug) =>
+                  patchOptions({ slug: slug.toLowerCase() })
                 }
-                className="min-h-12 cursor-pointer rounded-xl border border-input bg-card px-2 text-sm text-foreground hover:border-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                <option value="ru">Русский</option>
-                <option value="en">English</option>
-              </select>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label={en ? "Article access" : "Доступ к статье"}
-                    aria-describedby={choiceName + "-value"}
-                    className="min-h-11 w-60 max-w-full justify-between gap-2 rounded-xl"
-                  >
-                    <LockKeyhole
-                      className="size-4 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <span id={choiceName + "-value"}>
-                      {en
-                        ? accessNames[access]
-                        : choices.find((choice) => choice.id === access)?.label}
-                    </span>
-                    <ChevronDown className="size-3" aria-hidden="true" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  aria-label={en ? "Article access" : "Доступ к статье"}
-                  sideOffset={8}
-                  collisionPadding={12}
-                  className="grid max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-1.5rem)] gap-4 overflow-y-auto overscroll-contain rounded-2xl"
-                >
-                  <fieldset className="grid gap-2 text-sm">
-                    <legend className="mb-2 font-semibold">
-                      {en ? "Article access" : "Доступ к статье"}
-                    </legend>
-                    {choices.map(({ id, label }) => (
-                      <label
-                        key={id}
-                        className="flex min-h-8 items-center gap-2"
-                      >
-                        <input
-                          type="radio"
-                          name={choiceName}
-                          checked={access === id}
-                          disabled={
-                            !empty &&
-                            initial?.access !== "public" &&
-                            id === "public"
-                          }
-                          onChange={() => {
-                            setAccess(id);
-                            setSaved(false);
-                          }}
-                        />
-                        {en ? accessNames[id] : label}
-                      </label>
-                    ))}
-                  </fieldset>
-                  {access === "paid" && (
-                    <SearchMultiSelect
-                      label={en ? "Select products" : "Выбрать продукты"}
-                      searchLabel={en ? "Search products" : "Поиск продуктов"}
-                      language={language}
-                      selected={selected}
-                      onChange={(next) => {
-                        setSelected(next);
-                        setSaved(false);
-                      }}
-                      usePage={({ offset, limit, search }) => {
-                        const matches = products.filter(({ label }) =>
-                          label
-                            .toLocaleLowerCase()
-                            .includes(search.toLocaleLowerCase()),
-                        );
-                        return {
-                          items: matches.slice(offset, offset + limit),
-                          total: matches.length,
-                          loading: false,
-                          error: false,
-                          retry: () => {},
-                        };
-                      }}
-                    />
-                  )}
-                </PopoverContent>
-              </Popover>
-              <Button
-                type="button"
-                variant="outline"
-                aria-pressed={preview}
-                className="min-h-11 w-auto gap-2 rounded-xl aria-pressed:bg-muted"
-                onClick={() => setPreview(!preview)}
-              >
-                <Eye
-                  className="size-4 text-muted-foreground"
-                  aria-hidden="true"
+                locked={false}
+              />
+            }
+            seoSettings={
+              <ArticleSeo
+                language={language}
+                locale={locale}
+                slug={options.slug ?? ""}
+                locked={false}
+                title={{ ru: draft.ru.title, en: draft.en.title }}
+                subtitle={{ ru: draft.ru.summary, en: draft.en.summary }}
+                seo={options.seo ?? {}}
+                coverSrc={cover}
+                onSeoChange={(seo) => patchOptions({ seo })}
+                onCoverChange={(file) =>
+                  patchOptions({ coverId: file ? addPhoto(file) : undefined })
+                }
+              />
+            }
+            deleteAction={
+              onDelete && (
+                <DeleteAction
+                  en={en}
+                  title={title || draft[en ? "ru" : "en"].title}
+                  onDelete={onDelete}
                 />
-                {en
-                  ? preview
-                    ? "Edit"
-                    : "Preview"
-                  : preview
-                    ? "К редактированию"
-                    : "Предпросмотр"}
-              </Button>
-              {!published && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11 w-auto rounded-xl"
-                  onClick={() => save(false)}
-                >
-                  {en ? "Save draft" : "Сохранить черновик"}
-                </Button>
-              )}
-              <Button
-                type="button"
-                className="min-h-11 w-auto rounded-xl bg-primary px-5 text-primary-foreground"
-                onClick={() => save(true)}
-              >
-                {published
-                  ? en
-                    ? "Save"
-                    : "Сохранить"
-                  : en
-                    ? "Publish"
-                    : "Опубликовать"}
-              </Button>
+              )
+            }
+          />
+          <div className="mx-auto w-full min-w-0 max-w-[54rem] lg:col-start-1 lg:row-start-2 lg:mx-0">
+            <div className="mb-3">
+              <LanguageSwitch
+                language={language}
+                label={preview ? text.previewLanguage : text.headingLanguage}
+                locale={locale}
+                onChange={setLocale}
+                disabled={false}
+              />
             </div>
-          </div>
-
-          <div className="mx-auto min-w-0 max-w-[46rem] px-1 pb-20 pt-10 sm:px-8 sm:pt-14">
             {error && (
-              <p role="alert" className="mb-4 text-sm text-destructive">
+              <p
+                role="alert"
+                tabIndex={-1}
+                className="mb-4 scroll-mt-24 text-sm text-destructive"
+              >
                 {error}
-              </p>
-            )}
-            {saved && (
-              <p role="status" className="mb-4 text-sm text-muted-foreground">
-                {published
-                  ? en
-                    ? "Article published."
-                    : "Статья опубликована."
-                  : en
-                    ? "Draft saved."
-                    : "Черновик сохранён."}
               </p>
             )}
             {preview ? (
               <article>
-                <h2 className="[overflow-wrap:anywhere] text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
-                  {title || "Заголовок статьи"}
+                {author && (
+                  <p className="mb-4 text-sm text-muted-foreground">{author}</p>
+                )}
+                <h2 className="[overflow-wrap:anywhere] text-2xl font-semibold leading-tight tracking-tight sm:text-4xl">
+                  {title || (en ? "Article title" : "Заголовок статьи")}
                 </h2>
                 <p className="mt-4 text-xl text-muted-foreground">
                   {draft[locale].summary}
                 </p>
-                {draft[locale].body && (
-                  <RichField
-                    key={locale}
-                    label="Текст статьи"
-                    value={draft[locale].body}
-                    resolvePhotoSrc={resolvePhotoSrc}
-                  />
-                )}
+                {!bodyRemoved &&
+                  !(bodyLocked && guest) &&
+                  draft[locale].body && (
+                    <RichField
+                      language={language}
+                      key={locale}
+                      label={en ? "Article body" : "Текст статьи"}
+                      value={draft[locale].body}
+                      resolvePhotoSrc={resolvePhotoSrc}
+                    />
+                  )}
               </article>
             ) : (
-              <section aria-label="Открытая часть" className="space-y-5">
+              <section
+                aria-label={en ? "Article heading" : "Заголовок и описание"}
+                className="space-y-5"
+              >
                 <textarea
+                  name="title"
                   aria-label={en ? "Title" : "Заголовок"}
-                  placeholder={en ? "Article title" : "Заголовок статьи"}
+                  placeholder={en ? "Title" : "Заголовок"}
                   className={
                     field +
-                    " text-4xl font-semibold leading-tight tracking-tight [field-sizing:content] sm:text-5xl"
+                    " scroll-mt-24 text-balance break-words text-3xl font-semibold leading-tight tracking-normal sm:text-4xl lg:text-5xl [field-sizing:content]"
                   }
                   rows={1}
+                  lang={locale}
+                  maxLength={160}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.preventDefault();
+                  }}
                   value={title}
                   onChange={(event) =>
-                    patchDraft({ title: event.currentTarget.value })
+                    patchDraft({
+                      title: event.currentTarget.value.replace(/[\r\n]/g, " "),
+                    })
                   }
                 />
                 <textarea
@@ -480,7 +587,7 @@ export function Component({
                   placeholder={en ? "Summary" : "Краткое описание"}
                   className={
                     field +
-                    " text-xl leading-8 text-muted-foreground [field-sizing:content]"
+                    " text-lg leading-8 text-muted-foreground [field-sizing:content]"
                   }
                   rows={1}
                   value={draft[locale].summary}
@@ -488,267 +595,428 @@ export function Component({
                     patchDraft({ summary: event.currentTarget.value })
                   }
                 />
-                <RichField
-                  key={locale}
-                  label={
-                    access === "public"
-                      ? en
-                        ? "Start writing…"
-                        : "Начните писать…"
-                      : en
-                        ? "Write an introduction…"
-                        : "Напишите вступление…"
-                  }
-                  value={draft[locale].body}
-                  onChange={(body) => patchDraft({ body })}
-                  onInsertPhoto={addPhoto}
-                  resolvePhotoSrc={resolvePhotoSrc}
-                />
               </section>
             )}
-            {access !== "public" && (
-              <section aria-label="Закрытая часть" className="mt-10">
-                <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
-                  <span className="h-px flex-1 bg-border" />
-                  <LockKeyhole
-                    className="size-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  {access === "paid"
-                    ? "Платное продолжение"
-                    : "Закрытое продолжение"}
-                  <span className="h-px flex-1 bg-border" />
-                </div>
-                <div className="mt-8 space-y-8">
-                  {sections.map((section, index) => {
-                    if (preview) {
-                      return section.removed ? null : (
-                        <article key={section.id} className="space-y-3">
-                          {section.title && (
-                            <h2 className="text-2xl font-semibold">
-                              {section.title}
-                            </h2>
-                          )}
-                          {section.body && (
-                            <RichField
-                              label="Текст продолжения"
-                              value={section.body}
-                            />
-                          )}
-                          {section.items.filter(Boolean).map((item, index) => (
-                            <p key={index}>{item}</p>
-                          ))}
-                        </article>
-                      );
-                    }
-                    return section.removed ? (
-                      <div
-                        key={section.id}
-                        className="flex flex-wrap items-center gap-3 border-b border-dashed border-border pb-3 text-sm text-muted-foreground"
-                      >
-                        Раздел будет удалён при сохранении.
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="w-auto gap-2"
-                          onClick={() =>
-                            patchSection(section.id, { removed: false })
-                          }
-                        >
-                          <Undo2 className="size-4" aria-hidden="true" />{" "}
-                          Вернуть раздел
-                        </Button>
-                      </div>
-                    ) : (
-                      <section
-                        key={section.id}
-                        aria-label={"Раздел " + (index + 1)}
-                        className="space-y-3"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="relative">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              className="w-auto gap-2 px-2 text-muted-foreground"
-                              aria-expanded={chooser === section.id}
-                              onClick={() =>
-                                setChooser(
-                                  chooser === section.id ? null : section.id,
-                                )
-                              }
-                            >
-                              {
-                                blockTypes.find(({ id }) => id === section.kind)
-                                  ?.label
-                              }
-                              <ChevronDown
-                                className="size-3"
-                                aria-hidden="true"
-                              />
-                            </Button>
-                            {blockChooser(section.id)}
-                          </div>
-                          <Button
-                            type="button"
-                            variant="destructive-ghost"
-                            size="icon"
-                            className="size-11 shrink-0 rounded-xl"
-                            aria-label="Удалить раздел"
-                            onClick={() =>
-                              patchSection(section.id, { removed: true })
-                            }
-                          >
-                            <Trash2 className="size-4" aria-hidden="true" />
-                          </Button>
-                        </div>
-                        <input
-                          aria-label="Заголовок раздела"
-                          placeholder="Заголовок раздела"
-                          className={field + " text-2xl font-semibold"}
-                          value={section.title}
-                          onChange={(event) =>
-                            patchSection(section.id, {
-                              title: event.currentTarget.value,
-                            })
-                          }
-                        />
-                        <RichField
-                          key={locale}
-                          label="Текст продолжения…"
-                          value={section.body}
-                          onChange={(body) =>
-                            patchSection(section.id, { body })
-                          }
-                          blockActions={blockTypes
-                            .filter(({ id }) => id !== "text")
-                            .map(({ id, label, Icon }) => ({
-                              Icon,
-                              label,
-                              run: () => selectBlock("new", id, section.id),
-                            }))}
-                        />
-                        {section.kind !== "text" && (
-                          <div className="grid gap-2 border-s-2 border-border ps-4">
-                            {section.items.map((item, index) => (
-                              <input
-                                key={index}
-                                aria-label={"Элемент " + (index + 1)}
-                                placeholder={
-                                  section.kind === "slider"
-                                    ? "Заголовок слайда"
-                                    : "Название элемента"
-                                }
-                                className={
-                                  field + " border-b border-border py-2"
-                                }
-                                value={item}
-                                onChange={(event) =>
-                                  patchSection(section.id, {
-                                    items: section.items.map((value, i) =>
-                                      i === index
-                                        ? event.currentTarget.value
-                                        : value,
-                                    ),
-                                  })
-                                }
-                              />
-                            ))}
-                            {section.kind !== "logotype" && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                className="w-auto justify-self-start gap-2 px-2"
-                                onClick={() =>
-                                  patchSection(section.id, {
-                                    items: [...section.items, ""],
-                                  })
-                                }
-                              >
-                                <Plus className="size-4" aria-hidden="true" />{" "}
-                                {section.kind === "slider"
-                                  ? "Добавить слайд"
-                                  : "Добавить элемент"}
-                              </Button>
-                            )}
-                          </div>
-                        )}
-                      </section>
-                    );
-                  })}
-                </div>
-                {!preview && (
-                  <div className="mt-5 flex flex-wrap items-center gap-3">
-                    <div className="relative">
+            {cover && (
+              <img
+                className="mt-8 aspect-video w-full rounded-2xl object-cover"
+                alt={text.cover}
+                src={cover}
+              />
+            )}
+            <div
+              className={
+                preview
+                  ? "mt-8 grid min-w-0 gap-4"
+                  : "mt-8 grid min-w-0 gap-4 rounded-3xl border border-border bg-card p-5 sm:p-8"
+              }
+            >
+              {!preview &&
+                (bodyRemoved ? (
+                  <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+                    {text.removedBlock.replace("{number}", "1")}
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      className="w-auto gap-2"
+                      onClick={() => {
+                        setBodyRemoved(false);
+                        if (bodyLocked) restrict(true);
+                      }}
+                    >
+                      <Undo2 className="size-4" aria-hidden />
+                      {text.restoreBlock}
+                    </Button>
+                  </div>
+                ) : (
+                  <fieldset
+                    data-article-body
+                    aria-label={text.publicBody}
+                    className="group relative -my-1 grid min-h-9 min-w-0 items-center gap-2 border-y border-transparent py-2 pe-10 hover:border-foreground/30 focus-within:border-foreground/30 sm:pe-0"
+                  >
+                    <div
+                      className={
+                        "absolute end-0 top-0 bottom-0 z-10 flex w-9 flex-col items-center sm:-end-12 " +
+                        (bodyLocked
+                          ? "border-s-2 border-primary text-foreground"
+                          : "text-muted-foreground")
+                      }
+                    >
                       <Button
                         type="button"
-                        variant="outline"
-                        aria-expanded={chooser === "new"}
-                        className="w-auto gap-2 rounded-full"
-                        onClick={() =>
-                          setChooser(chooser === "new" ? null : "new")
+                        size="icon"
+                        variant="ghost"
+                        className="sticky top-3 size-8 shrink-0 rounded-full bg-background"
+                        aria-label={
+                          (bodyLocked ? text.openBlock : text.lockBlock) + " 1"
                         }
+                        aria-pressed={bodyLocked}
+                        onClick={() => {
+                          restrict(!bodyLocked);
+                          setBodyLocked(!bodyLocked);
+                        }}
                       >
-                        <Plus className="size-4" aria-hidden="true" /> Добавить
-                        блок
+                        {bodyLocked ? (
+                          <LockKeyhole className="size-4" aria-hidden />
+                        ) : (
+                          <LockKeyholeOpen className="size-4" aria-hidden />
+                        )}
                       </Button>
-                      {blockChooser("new")}
                     </div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <LanguageSwitch
+                        language={language}
+                        label={text.blockLanguage.replace("{number}", "1")}
+                        locale={bodyLocale}
+                        onChange={setBodyLocale}
+                        disabled={false}
+                      />
+                      <div className="ms-auto lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
+                        <RemoveBlock
+                          language={language}
+                          position={1}
+                          toggle={() => {
+                            setSaved(false);
+                            setBodyRemoved(true);
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <RichField
+                      language={language}
+                      key={bodyLocale}
+                      label={text.publicBody}
+                      value={draft[bodyLocale].body}
+                      onChange={(body) => patchDraft({ body }, bodyLocale)}
+                      onInsertPhoto={addPhoto}
+                      resolvePhotoSrc={resolvePhotoSrc}
+                    />
+                  </fieldset>
+                ))}
+              {access !== "public" && preview && guest && blocked && (
+                <p className="flex items-center gap-2 rounded-xl bg-muted p-4 text-sm text-muted-foreground">
+                  <LockKeyhole aria-hidden className="size-4 shrink-0" />
+                  {en
+                    ? "The rest of this article requires access."
+                    : "Чтобы читать дальше, получите доступ к статье."}
+                </p>
+              )}
+              {sections.map((section, index) => {
+                if (preview) {
+                  return section.removed ||
+                    (guest && section.protected !== false) ? null : (
+                    <article key={section.id} className="space-y-3">
+                      {section.title && (
+                        <h2 className="text-2xl font-semibold">
+                          {section.title}
+                        </h2>
+                      )}
+                      {section.body && (
+                        <RichField
+                          language={language}
+                          label={en ? "Continuation" : "Текст продолжения"}
+                          value={section.body}
+                          resolvePhotoSrc={resolvePhotoSrc}
+                        />
+                      )}
+                      {section.items.filter(Boolean).map((item, index) => (
+                        <p key={index}>{item}</p>
+                      ))}
+                    </article>
+                  );
+                }
+                return section.removed ? (
+                  <div
+                    key={section.id}
+                    className="flex flex-wrap items-center gap-3 border-b border-dashed border-border pb-3 text-sm text-muted-foreground"
+                  >
+                    {en
+                      ? "The section will be removed when you save."
+                      : "Раздел будет удалён при сохранении."}
                     <Button
                       type="button"
                       variant="ghost"
-                      className="w-auto"
-                      onClick={() => fileInput.current?.click()}
-                    >
-                      Загрузить файл
-                    </Button>
-                    <input
-                      ref={fileInput}
-                      type="file"
-                      multiple
-                      hidden
-                      onChange={(event) => {
-                        const queued = Array.from(
-                          event.currentTarget.files ?? [],
-                          ({ name }) => ({ id: crypto.randomUUID(), name }),
-                        );
-                        setFiles((current) => [...current, ...queued]);
-                        setSaved(false);
-                        event.currentTarget.value = "";
+                      className="w-auto gap-2"
+                      onClick={() => {
+                        restrict(section.protected !== false);
+                        patchSection(section.id, { removed: false });
                       }}
-                    />
+                    >
+                      <Undo2 className="size-4" aria-hidden="true" />{" "}
+                      {text.restoreBlock}
+                    </Button>
                   </div>
-                )}
-                {files.length > 0 && (
-                  <ul
-                    aria-label="Приватные вложения"
-                    className="mt-4 space-y-2 text-sm"
+                ) : (
+                  <section
+                    key={section.id}
+                    aria-label={(en ? "Section " : "Раздел ") + (index + 1)}
+                    className="space-y-3"
                   >
-                    {files.map(({ id, name }) => (
-                      <li key={id} className="flex items-center gap-2">
-                        {name}
-                        {!preview && (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="relative">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="w-auto gap-2 px-2 text-muted-foreground"
+                          aria-expanded={chooser === section.id}
+                          onClick={() =>
+                            setChooser(
+                              chooser === section.id ? null : section.id,
+                            )
+                          }
+                        >
+                          {
+                            blockTypes.find(({ id }) => id === section.kind)
+                              ?.label
+                          }
+                          <ChevronDown className="size-3" aria-hidden="true" />
+                        </Button>
+                        {blockChooser(section.id)}
+                      </div>
+                      <div className="ms-auto flex items-center">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 rounded-full"
+                          aria-pressed={section.protected !== false}
+                          aria-label={
+                            (section.protected === false
+                              ? text.lockBlock
+                              : text.openBlock) +
+                            " " +
+                            (index + 2)
+                          }
+                          onClick={() => {
+                            restrict(section.protected === false);
+                            patchSection(section.id, {
+                              protected: section.protected === false,
+                            });
+                          }}
+                        >
+                          {section.protected !== false ? (
+                            <LockKeyhole className="size-4" aria-hidden />
+                          ) : (
+                            <LockKeyholeOpen className="size-4" aria-hidden />
+                          )}
+                        </Button>
+                        <RemoveBlock
+                          language={language}
+                          position={index + 2}
+                          toggle={() =>
+                            patchSection(section.id, { removed: true })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <input
+                      aria-label={en ? "Section heading" : "Заголовок раздела"}
+                      placeholder={en ? "Section heading" : "Заголовок раздела"}
+                      className={field + " text-2xl font-semibold"}
+                      value={section.title}
+                      onChange={(event) =>
+                        patchSection(section.id, {
+                          title: event.currentTarget.value,
+                        })
+                      }
+                    />
+                    <RichField
+                      language={language}
+                      key={locale}
+                      label={(en ? "Text " : "Текст ") + (index + 2)}
+                      onInsertPhoto={addPhoto}
+                      value={section.body}
+                      resolvePhotoSrc={resolvePhotoSrc}
+                      onChange={(body) => patchSection(section.id, { body })}
+                      blockActions={blockTypes
+                        .filter(({ id }) => id !== "text" && id !== "features")
+                        .map(({ id, label, Icon }) => ({
+                          Icon,
+                          label,
+                          run: () => selectBlock("new", id, section.id),
+                        }))}
+                    />
+                    {section.kind !== "text" && (
+                      <div className="grid gap-2 border-s-2 border-border ps-4">
+                        {section.items.map((item, index) => (
+                          <input
+                            key={index}
+                            aria-label={
+                              (en ? "Item " : "Элемент ") + (index + 1)
+                            }
+                            placeholder={
+                              section.kind === "slider"
+                                ? en
+                                  ? "Slide title"
+                                  : "Заголовок слайда"
+                                : en
+                                  ? "Item title"
+                                  : "Название элемента"
+                            }
+                            className={field + " border-b border-border py-2"}
+                            value={item}
+                            onChange={(event) =>
+                              patchSection(section.id, {
+                                items: section.items.map((value, i) =>
+                                  i === index
+                                    ? event.currentTarget.value
+                                    : value,
+                                ),
+                              })
+                            }
+                          />
+                        ))}
+                        {section.kind !== "logotype" && (
                           <Button
                             type="button"
-                            size="icon"
-                            variant="destructive-ghost"
-                            className="size-11 shrink-0 rounded-xl"
-                            aria-label={"Удалить файл " + name}
+                            variant="ghost"
+                            className="w-auto justify-self-start gap-2 px-2"
                             onClick={() =>
-                              setFiles((current) =>
-                                current.filter((file) => file.id !== id),
-                              )
+                              patchSection(section.id, {
+                                items: [...section.items, ""],
+                              })
                             }
                           >
-                            <Trash2 className="size-4" aria-hidden="true" />
+                            <Plus className="size-4" aria-hidden="true" />{" "}
+                            {section.kind === "slider"
+                              ? en
+                                ? "Add slide"
+                                : "Добавить слайд"
+                              : en
+                                ? "Add item"
+                                : "Добавить элемент"}
                           </Button>
                         )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            )}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+
+              {!preview && (
+                <div className="relative justify-self-center">
+                  <Button
+                    variant="outline"
+                    type="button"
+                    data-add-block
+                    aria-label={text.addBlock}
+                    title={text.addBlock}
+                    className="size-8 rounded-full p-0 text-muted-foreground"
+                    aria-expanded={chooser === "new"}
+                    onClick={() => setChooser(chooser === "new" ? null : "new")}
+                  >
+                    <Plus className="size-4" aria-hidden />
+                  </Button>
+                  {blockChooser("new")}
+                </div>
+              )}
+              {access !== "public" && !(preview && guest) && (
+                <section
+                  aria-label={en ? "Protected section" : "Закрытая часть"}
+                >
+                  {!preview && (
+                    <div className="flex items-center gap-3">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="w-auto"
+                        onClick={() => fileInput.current?.click()}
+                      >
+                        {en ? "Upload file" : "Загрузить файл"}
+                      </Button>
+                      <input
+                        ref={fileInput}
+                        type="file"
+                        multiple
+                        hidden
+                        onChange={(event) => {
+                          const queued = Array.from(
+                            event.currentTarget.files ?? [],
+                            ({ name }) => ({ id: crypto.randomUUID(), name }),
+                          );
+                          setFiles((current) => [...current, ...queued]);
+                          setSaved(false);
+                          event.currentTarget.value = "";
+                        }}
+                      />
+                    </div>
+                  )}
+                  {files.length > 0 && (
+                    <ul
+                      aria-label={
+                        en ? "Private attachments" : "Приватные вложения"
+                      }
+                      className="mt-4 space-y-2 text-sm"
+                    >
+                      {files.map(({ id, name }) => (
+                        <li
+                          key={id}
+                          className="flex min-w-0 items-center gap-2"
+                        >
+                          <span className="min-w-0 break-all">{name}</span>
+                          {!preview && (
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="destructive-ghost"
+                              className="size-11 shrink-0 rounded-xl"
+                              aria-label={
+                                (en ? "Remove file " : "Удалить файл ") + name
+                              }
+                              onClick={() => {
+                                setSaved(false);
+                                setFiles((current) =>
+                                  current.filter((file) => file.id !== id),
+                                );
+                              }}
+                            >
+                              <Trash2 className="size-4" aria-hidden="true" />
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+            </div>
+            <div
+              className={
+                empty && !saved
+                  ? "sr-only focus-within:not-sr-only"
+                  : "mt-8 flex items-center gap-3"
+              }
+            >
+              {onBack ? (
+                <Button
+                  type="button"
+                  onClick={onBack}
+                  variant="ghost"
+                  className="min-h-11 w-auto gap-2 rounded-xl px-0 hover:underline underline-offset-4"
+                >
+                  <ArrowLeft
+                    className="size-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  {en ? "My publications" : "Мои публикации"}
+                </Button>
+              ) : (
+                <a
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl text-sm font-medium hover:underline"
+                  target="_top"
+                  href={
+                    "/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-blog-module-publication-workspace--" +
+                    (en ? "english" : "default")
+                  }
+                >
+                  <ArrowLeft
+                    className="size-4 text-muted-foreground"
+                    aria-hidden
+                  />
+                  {en ? "My publications" : "Мои публикации"}
+                </a>
+              )}
+            </div>
           </div>
         </div>
       </WebsiteBuilderModuleWidget>

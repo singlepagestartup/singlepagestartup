@@ -17,6 +17,12 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
+export const Guest: Story = {
+  name: "Вход для гостя",
+  render: () => (
+    <Page variant="rbac-module-subject-me-authentication-select-method-split" />
+  ),
+};
 export const Default: Story = {
   name: "default",
 };

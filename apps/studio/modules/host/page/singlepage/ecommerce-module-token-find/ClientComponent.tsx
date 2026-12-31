@@ -7,16 +7,20 @@ import { Component as RbacModuleWidget } from "../../../../rbac/widget";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
 import { WorkspacePage } from "../shared/WorkspacePage";
 import { resolveFrameworkLink } from "../framework/navigation";
+import { Projects } from "./Projects";
+import { introduction } from "./fixture";
 import sourceText from "../framework/Tokens/page.md?raw";
 import { parseTokenPage } from "../framework/Tokens/content";
 
 const { labels, exchange, work } = parseTokenPage(sourceText);
 const wallets = resolveFrameworkLink(labels["wallet-href"]);
-const services = resolveFrameworkLink(labels["services-href"]);
+const services = resolveFrameworkLink("/framework/services");
+const framework = resolveFrameworkLink("/framework");
 
 export function Component({
   language = "ru",
   state,
+  multipleOffers,
   empty,
   longValues,
   unavailable,
@@ -30,7 +34,7 @@ export function Component({
       variant={variant}
       path="/ecommerce"
       language={language}
-      title={title}
+      title={introduction[language].title}
       state={state}
       cartButton={
         <EcommerceModuleCart
@@ -42,13 +46,41 @@ export function Component({
       }
     >
       <WebsiteBuilderModuleWidget
+        variant="content-page-header"
+        compact
+        title={introduction[language].title}
+        eyebrow={introduction[language].eyebrow}
+        description={introduction[language].description}
+        anchor="wallet-plans-introduction"
+        actions={
+          <div className="mt-6 grid justify-items-start gap-3">
+            <a
+              href={typeof services === "string" ? services : services.href}
+              target="_top"
+              className="inline-flex min-h-9 items-center rounded-md bg-primary px-4 text-sm font-medium hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              {en ? "Services" : "Услуги"}
+            </a>
+            <a
+              href={typeof framework === "string" ? framework : framework.href}
+              target="_top"
+              className="inline-flex min-h-9 items-center rounded-md px-4 text-sm font-medium hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              {en ? "Explore Code Framework" : "Изучить Code Framework"}
+            </a>
+          </div>
+        }
+      />
+      <WebsiteBuilderModuleWidget
         variant="content-ecommerce-default"
+        headingLevel={2}
         title={title}
       >
         <RbacModuleWidget
           variant="subject-me-ecommerce-module-token-find"
           cart={{ ...cart, onChange: setCart }}
           language={language}
+          multipleOffers={multipleOffers}
           empty={empty}
           longValues={longValues}
           unavailable={unavailable}
@@ -88,6 +120,7 @@ export function Component({
           </div>
         </details>
       </WebsiteBuilderModuleWidget>
+      <Projects language={language} />
     </WorkspacePage>
   );
 }

@@ -1,3 +1,5 @@
+import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
+import { Component as RbacModuleSubject } from "../../../../rbac/subject";
 import { resolveFrameworkLink } from "./navigation";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import type { IFrameworkPageViewProps } from "./interface";
@@ -118,87 +120,111 @@ export function SiteShell({
       lang={lang}
       className="@container min-w-0 bg-[hsl(var(--muted))] text-[hsl(var(--foreground))] antialiased [font-family:var(--font-default)]"
     >
-      <header className="border-b border-[hsl(var(--border))] bg-[hsl(var(--card))]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 @3xl:px-8">
-          <PreviewLink
-            href="/framework"
-            resolveLink={resolveLink}
-            aria-label={`SinglePageStartup — ${labels["navigation-framework"]}`}
-            className={`inline-flex min-h-11 items-center ${siteStyles.focus}`}
-          >
-            <img
-              src={websiteAssets.logo.src}
-              alt="SinglePageStartup"
-              width={192}
-              height={42}
-              className="h-auto w-44 max-w-full"
+      {lang === "ru" ? (
+        <WebsiteBuilderModuleWidget
+          variant="navbar-default"
+          language="ru"
+          activeHref={
+            active === "blog"
+              ? "/blog"
+              : active === "modules"
+                ? "/framework/modules"
+                : active === "services"
+                  ? "/framework/services"
+                  : "/"
+          }
+          catalog
+          subjectAccount={
+            <RbacModuleSubject
+              variant="me-account"
+              language="ru"
+              signedIn={false}
             />
-          </PreviewLink>
-          <nav
-            aria-label={labels["navigation-label"]}
-            className={`${acquisition ? "hidden @4xl:flex" : "flex"} flex-wrap items-center gap-x-5 gap-y-2 text-sm`}
-          >
-            {navigation.map((item) => (
-              <PreviewLink
-                key={item.id}
-                href={item.href}
-                resolveLink={resolveLink}
-                aria-current={active === item.id ? "page" : undefined}
-                className={`inline-flex min-h-11 items-center rounded-md py-2 ${active === item.id ? "font-semibold" : siteStyles.muted} hover:text-[hsl(var(--foreground))] ${siteStyles.focus}`}
-              >
-                {item.text}
-              </PreviewLink>
-            ))}
-            {!acquisition ? (
-              <a
-                href={repositoryHref}
-                target="_blank"
-                rel="noreferrer"
-                className={`${kit.button} gap-2`}
-              >
-                <Icon name="github-logo" size={20} />
-                {labels["navigation-code"]}
-                <span className="sr-only"> ({labels["github-hint"]})</span>
-              </a>
+          }
+        />
+      ) : (
+        <header className="border-b border-[hsl(var(--border))] bg-[hsl(var(--card))]">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 @3xl:px-8">
+            <PreviewLink
+              href="/framework"
+              resolveLink={resolveLink}
+              aria-label={`SinglePageStartup — ${labels["navigation-framework"]}`}
+              className={`inline-flex min-h-11 items-center ${siteStyles.focus}`}
+            >
+              <img
+                src={websiteAssets.logo.src}
+                alt="SinglePageStartup"
+                width={192}
+                height={42}
+                className="h-auto w-44 max-w-full"
+              />
+            </PreviewLink>
+            <nav
+              aria-label={labels["navigation-label"]}
+              className={`${acquisition ? "hidden @4xl:flex" : "flex"} flex-wrap items-center gap-x-5 gap-y-2 text-sm`}
+            >
+              {navigation.map((item) => (
+                <PreviewLink
+                  key={item.id}
+                  href={item.href}
+                  resolveLink={resolveLink}
+                  aria-current={active === item.id ? "page" : undefined}
+                  className={`inline-flex min-h-11 items-center rounded-md py-2 ${active === item.id ? "font-semibold" : siteStyles.muted} hover:text-[hsl(var(--foreground))] ${siteStyles.focus}`}
+                >
+                  {item.text}
+                </PreviewLink>
+              ))}
+              {!acquisition ? (
+                <a
+                  href={repositoryHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`${kit.button} gap-2`}
+                >
+                  <Icon name="github-logo" size={20} />
+                  {labels["navigation-code"]}
+                  <span className="sr-only"> ({labels["github-hint"]})</span>
+                </a>
+              ) : null}
+            </nav>
+            {acquisition ? (
+              <div className="flex items-center gap-2 @4xl:hidden">
+                <PreviewLink
+                  href={content.hero.links[0].href}
+                  resolveLink={resolveLink}
+                  className={kit.button}
+                >
+                  {content.hero.links[0].text}
+                  <Icon name="arrow-right" size={20} />
+                </PreviewLink>
+                <details className="relative">
+                  <summary
+                    aria-label={labels["navigation-menu"]}
+                    className={`flex min-h-11 cursor-pointer list-none items-center rounded-xl border border-[hsl(var(--border))] px-3 ${siteStyles.focus}`}
+                  >
+                    <Icon name="list" />
+                  </summary>
+                  <nav
+                    aria-label={labels["navigation-mobile-label"]}
+                    className="absolute right-0 top-full z-20 mt-2 grid min-w-48 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3 shadow-lg"
+                  >
+                    {navigation.map((item) => (
+                      <PreviewLink
+                        key={item.id}
+                        href={item.href}
+                        resolveLink={resolveLink}
+                        className={`rounded-lg px-3 py-3 text-sm ${siteStyles.focus}`}
+                      >
+                        {item.text}
+                      </PreviewLink>
+                    ))}
+                  </nav>
+                </details>
+              </div>
             ) : null}
-          </nav>
-          {acquisition ? (
-            <div className="flex items-center gap-2 @4xl:hidden">
-              <PreviewLink
-                href={content.hero.links[0].href}
-                resolveLink={resolveLink}
-                className={kit.button}
-              >
-                {content.hero.links[0].text}
-                <Icon name="arrow-right" size={20} />
-              </PreviewLink>
-              <details className="relative">
-                <summary
-                  aria-label={labels["navigation-menu"]}
-                  className={`flex min-h-11 cursor-pointer list-none items-center rounded-xl border border-[hsl(var(--border))] px-3 ${siteStyles.focus}`}
-                >
-                  <Icon name="list" />
-                </summary>
-                <nav
-                  aria-label={labels["navigation-mobile-label"]}
-                  className="absolute right-0 top-full z-20 mt-2 grid min-w-48 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3 shadow-lg"
-                >
-                  {navigation.map((item) => (
-                    <PreviewLink
-                      key={item.id}
-                      href={item.href}
-                      resolveLink={resolveLink}
-                      className={`rounded-lg px-3 py-3 text-sm ${siteStyles.focus}`}
-                    >
-                      {item.text}
-                    </PreviewLink>
-                  ))}
-                </nav>
-              </details>
-            </div>
-          ) : null}
-        </div>
-      </header>
+          </div>
+        </header>
+      )}
       {skipLink}
       <main
         id={mainId}

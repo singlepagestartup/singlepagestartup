@@ -2,6 +2,8 @@ export const variant =
   "rbac-module-subject-me-authentication-registration-split";
 
 export interface IComponentVariantProps {
+  language?: "en" | "ru";
+
   variant?: "rbac-module-subject-me-authentication-registration-split";
 }
 

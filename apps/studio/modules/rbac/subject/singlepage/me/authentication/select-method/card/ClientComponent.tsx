@@ -1,25 +1,15 @@
 "use client";
-import type { IComponentProps, ISelectMethodCardProps } from "./interface";
+import type { IComponentProps } from "./interface";
 export type { ISelectMethodCardProps } from "./interface";
-
-import { Component as EmailAndPasswordAuthenticationForm } from "../../email-and-password/authentication-form/card";
-import { Component as OAuthAuthorization } from "../../oauth/authorization/default";
-import { useState } from "react";
-import { studioAccount } from "../../../account/fixture";
-import { RecoveryNotice } from "../default/Component";
+import { Methods } from "../default/ClientComponent";
 
 export function Component({
   variant = "me-authentication-select-method-card",
+  language,
+  copy,
   recovery,
   onSuccess,
-  ...props
 }: IComponentProps = {}) {
-  const [recovered, setRecovered] = useState(false);
-  const email = recovery?.email ?? studioAccount.email;
-  function complete(verifiedEmail: string) {
-    setRecovered(true);
-    onSuccess?.(verifiedEmail);
-  }
   return (
     <div
       className="contents"
@@ -27,22 +17,12 @@ export function Component({
       data-model="subject"
       data-variant={variant}
     >
-      {recovery && <RecoveryNotice recovery={recovery} recovered={recovered} />}
-      {!(recovery && recovered) &&
-        (recovery?.method === "google" ? (
-          <div className="mx-auto w-[calc(100%-2rem)] max-w-xl">
-            <OAuthAuthorization
-              accountEmail={email}
-              onSuccess={() => complete(email)}
-            />
-          </div>
-        ) : (
-          <EmailAndPasswordAuthenticationForm
-            {...props}
-            variant="me-authentication-email-and-password-authentication-form-card"
-            onSuccess={complete}
-          />
-        ))}
+      <Methods
+        language={language}
+        copy={copy}
+        recovery={recovery}
+        onSuccess={onSuccess}
+      />
     </div>
   );
 }

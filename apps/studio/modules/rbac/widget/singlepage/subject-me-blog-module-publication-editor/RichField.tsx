@@ -45,6 +45,7 @@ import {
 } from "react";
 
 interface IRichField {
+  language?: "en" | "ru";
   label: string;
   value: string | JSONContent;
   onChange?: (value: string | JSONContent) => void;
@@ -61,12 +62,13 @@ interface IBlockAction {
 }
 
 const PhotoContext = createContext<{
+  en?: boolean;
   editable: boolean;
   resolvePhotoSrc?: IRichField["resolvePhotoSrc"];
 }>({ editable: false });
 
 function Photo({ node, updateAttributes, deleteNode }: NodeViewProps) {
-  const { editable, resolvePhotoSrc } = useContext(PhotoContext);
+  const { en, editable, resolvePhotoSrc } = useContext(PhotoContext);
   const { src, alt } = node.attrs;
   const url = typeof src === "string" ? resolvePhotoSrc?.(src) : undefined;
 
@@ -88,8 +90,8 @@ function Photo({ node, updateAttributes, deleteNode }: NodeViewProps) {
         <figcaption className="flex items-center gap-2 border-t border-border px-3 py-1.5">
           <input
             type="text"
-            aria-label="Описание фото"
-            placeholder="Описание фото"
+            aria-label={en ? "Image description" : "Описание фото"}
+            placeholder={en ? "Image description" : "Описание фото"}
             value={alt}
             maxLength={500}
             className="h-10 min-w-0 flex-1 rounded-md bg-transparent px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
@@ -101,7 +103,7 @@ function Photo({ node, updateAttributes, deleteNode }: NodeViewProps) {
             type="button"
             variant="destructive-ghost"
             size="icon"
-            aria-label="Удалить фото"
+            aria-label={en ? "Remove image" : "Удалить фото"}
             className="size-11 shrink-0 rounded-xl"
             onClick={deleteNode}
           >
@@ -133,9 +135,9 @@ const PhotoNode = Node.create({
 
 const photoTypes = ["image/jpeg", "image/png", "image/webp"];
 const photoLimit = 8 * 1024 * 1024;
-const insertBlock = "Вставить блок";
 
 export function RichField({
+  language,
   label,
   value,
   onChange,
@@ -143,6 +145,8 @@ export function RichField({
   resolvePhotoSrc,
   blockActions = [],
 }: IRichField) {
+  const en = language === "en";
+  const insertBlock = en ? "Insert block" : "Вставить блок";
   const toolbarId = useId();
   const listId = useId();
   const surface = useRef<HTMLDivElement>(null);
@@ -178,7 +182,7 @@ export function RichField({
         "aria-label": label,
         "aria-multiline": "true",
         class:
-          "prose dark:prose-invert min-h-20 max-w-none text-lg leading-8 text-foreground outline-none [&_p]:my-4 [&_p:first-child]:mt-0 [&_blockquote]:border-primary/40 [&_blockquote]:text-muted-foreground",
+          "prose dark:prose-invert scroll-mt-24 min-h-8 max-w-none text-lg leading-8 text-foreground outline-none [&_p]:my-4 [&_p:first-child]:mt-0 [&_blockquote]:border-primary/40 [&_blockquote]:text-muted-foreground",
       },
       handleKeyDown(view, event) {
         const { empty, $from } = view.state.selection;
@@ -287,9 +291,17 @@ export function RichField({
     if (!editor || !onInsertPhoto || !file || at === null) return;
 
     if (!photoTypes.includes(file.type)) {
-      setPhotoError("Выберите фото в формате JPG, PNG или WebP.");
+      setPhotoError(
+        en
+          ? "Choose a JPG, PNG or WebP image."
+          : "Выберите фото в формате JPG, PNG или WebP.",
+      );
     } else if (file.size > photoLimit) {
-      setPhotoError("Фото должно весить не больше 8 МБ.");
+      setPhotoError(
+        en
+          ? "Choose an image up to 8 MB."
+          : "Фото должно весить не больше 8 МБ.",
+      );
     } else {
       const inserted = editor.commands.insertContentAt(at, [
         { type: "image", attrs: { src: onInsertPhoto(file), alt: "" } },
@@ -300,7 +312,9 @@ export function RichField({
         editor.view.focus();
         return;
       }
-      setPhotoError("Не удалось добавить фото.");
+      setPhotoError(
+        en ? "Could not insert photo." : "Не удалось добавить фото.",
+      );
     }
 
     focusAt(editor, at);
@@ -309,44 +323,44 @@ export function RichField({
   const choices: IBlockAction[] = editor
     ? [
         {
-          label: "Текст",
+          label: en ? "Text" : "Текст",
           Icon: Type,
           run: () => editor.commands.setParagraph(),
         },
         {
-          label: "Заголовок",
+          label: en ? "Heading" : "Заголовок",
           Icon: Heading2,
           run: () => editor.commands.setHeading({ level: 2 }),
         },
         {
-          label: "Маркированный список",
+          label: en ? "Bulleted list" : "Маркированный список",
           Icon: List,
           run: () => editor.commands.toggleBulletList(),
         },
         {
-          label: "Нумерованный список",
+          label: en ? "Numbered list" : "Нумерованный список",
           Icon: ListOrdered,
           run: () => editor.commands.toggleOrderedList(),
         },
         {
-          label: "Цитата",
+          label: en ? "Quote" : "Цитата",
           Icon: Quote,
           run: () => editor.commands.toggleBlockquote(),
         },
         {
-          label: "Код",
+          label: en ? "Code" : "Код",
           Icon: Braces,
           run: () => editor.commands.setCodeBlock(),
         },
         {
-          label: "Разделитель",
+          label: en ? "Divider" : "Разделитель",
           Icon: Minus,
           run: () => editor.commands.setHorizontalRule(),
         },
         ...(onInsertPhoto
           ? [
               {
-                label: "Фото",
+                label: en ? "Photo" : "Фото",
                 Icon: ImagePlus,
                 run: () => fileInput.current?.click(),
                 opensFileDialog: true as const,
@@ -389,42 +403,42 @@ export function RichField({
   const commands = editor
     ? [
         {
-          label: "Полужирный",
+          label: en ? "Bold" : "Полужирный",
           Icon: Bold,
           active: active?.bold,
           run: () => editor.chain().focus().toggleBold().run(),
         },
         {
-          label: "Курсив",
+          label: en ? "Italic" : "Курсив",
           Icon: Italic,
           active: active?.italic,
           run: () => editor.chain().focus().toggleItalic().run(),
         },
         {
-          label: "Подзаголовок",
+          label: en ? "Subheading" : "Подзаголовок",
           Icon: Heading2,
           active: active?.heading,
           run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
         },
         {
-          label: "Цитата",
+          label: en ? "Quote" : "Цитата",
           Icon: Quote,
           active: active?.blockquote,
           run: () => editor.chain().focus().toggleBlockquote().run(),
         },
         {
-          label: "Список",
+          label: en ? "List" : "Список",
           Icon: List,
           active: active?.bulletList,
           run: () => editor.chain().focus().toggleBulletList().run(),
         },
         {
-          label: "Ссылка",
+          label: en ? "Link" : "Ссылка",
           Icon: Link2,
           active: active?.link,
           run: () => {
             const url = window.prompt(
-              "Адрес ссылки",
+              en ? "Link address" : "Адрес ссылки",
               editor.getAttributes("link").href ?? "",
             );
             if (url === null) return;
@@ -447,7 +461,7 @@ export function RichField({
           pluginKey={toolbarId}
           options={{ placement: "top", offset: 10 }}
           role="toolbar"
-          aria-label="Форматирование"
+          aria-label={en ? "Formatting" : "Форматирование"}
           className="flex items-center rounded-xl bg-foreground p-1 text-background shadow-lg"
         >
           {commands.map(({ label, Icon, active, run }) => (
@@ -507,14 +521,14 @@ export function RichField({
             <input
               ref={search}
               role="combobox"
-              aria-label="Найти блок"
+              aria-label={en ? "Search blocks" : "Найти блок"}
               aria-expanded="true"
               aria-autocomplete="list"
               aria-controls={listId}
               aria-activedescendant={
                 matches[activeOption] ? `${listId}-${activeOption}` : undefined
               }
-              placeholder="Найти блок…"
+              placeholder={en ? "Search blocks…" : "Найти блок…"}
               value={query}
               className="h-10 w-full rounded-md bg-background px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring"
               onChange={(event) => {
@@ -554,23 +568,27 @@ export function RichField({
                 role="status"
                 className="px-2.5 py-2 text-sm text-muted-foreground"
               >
-                Блоки не найдены.
+                {en ? "No blocks found." : "Блоки не найдены."}
               </p>
             )}
           </PopoverContent>
         </Popover>
       )}
-      {onChange && position === null && active?.emptyLine && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-e-0 start-10 truncate text-lg leading-8 text-muted-foreground/75 sm:start-0"
-          style={{ top }}
-        >
-          Начните писать или нажмите /
-        </span>
-      )}
+      {onChange &&
+        position === null &&
+        (active?.emptyLine || editor?.isEmpty) && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-e-0 start-10 truncate text-lg leading-8 text-muted-foreground/75 sm:start-0"
+            style={{ top }}
+          >
+            {en
+              ? "Press / for photos, videos and other blocks"
+              : "Фото, видео и другие блоки по /"}
+          </span>
+        )}
       <PhotoContext.Provider
-        value={{ editable: Boolean(onChange), resolvePhotoSrc }}
+        value={{ en, editable: Boolean(onChange), resolvePhotoSrc }}
       >
         <EditorContent editor={editor} />
       </PhotoContext.Provider>
@@ -585,7 +603,7 @@ export function RichField({
           type="file"
           hidden
           accept={photoTypes.join(",")}
-          aria-label="Выбрать фото"
+          aria-label={en ? "Choose a photo" : "Выбрать фото"}
           onChange={insertPhoto}
         />
       )}

@@ -10,10 +10,16 @@ export function Component(props: IComponentProps = {}) {
     >
       <WebsiteBuilderModuleWidget
         variant="content-authentication-split"
+        language={props.language}
         content={props.copy?.content}
       >
         <Subject
-          variant="me-authentication-email-and-password-authentication-form-card"
+          variant={
+            props.emailOnly
+              ? "me-authentication-email-and-password-authentication-form-card"
+              : "me-authentication-select-method-card"
+          }
+          language={props.language}
           copy={props.copy?.form}
           onSuccess={props.onSuccess}
         />

@@ -23,6 +23,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const English: Story = { args: { language: "en" } };
 export const SignInMethods: Story = { args: { initialSection: "sign-in" } };
+export const Purchases: Story = { args: { initialSection: "purchases" } };
 export const Privacy: Story = { args: { initialSection: "data" } };
 export const Loading: Story = { args: { state: "loading" } };
 export const Error: Story = { args: { state: "error" } };

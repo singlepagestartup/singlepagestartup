@@ -42,7 +42,9 @@ const workspaceFrame = "mx-auto w-full max-w-[96rem] px-4 sm:px-6 lg:px-8";
 const taskFilterKeys = ["assignee", "state", "search"] as const;
 
 function readLocation(scenario: WorkspaceScenario): Filters {
-  const params = new URLSearchParams(window.location.search);
+  const params = new URLSearchParams(
+    typeof window === "undefined" ? "" : window.location.search,
+  );
   return {
     workflow: params.get("workflow") ?? "",
     assignee: params.get("assignee") ?? "",
@@ -72,14 +74,26 @@ function taskLink(id: string) {
   ).find((element) => element.dataset.taskLink === id);
 }
 
-export function Component({ fixture, scenario = "default" }: IComponentProps) {
-  const [filters, setFilters] = useState(() => readLocation(scenario));
+export function Component({
+  fixture,
+  store,
+  scenario = "default",
+}: IComponentProps) {
+  const [filters, setFilters] = useState(
+    () => store?.filters ?? readLocation(scenario),
+  );
   const [workflows, setWorkflows] = useState(fixture.workflows);
-  const [tasks, setTasks] = useState(fixture.tasks);
+  const [localTasks, setLocalTasks] = useState(fixture.tasks);
+  const tasks = store ? fixture.tasks : localTasks;
+  const setTasks = store?.onTasks ?? setLocalTasks;
   const [hasError, setHasError] = useState(scenario === "error");
   const [editor, setEditor] = useState<Workflow>();
-  const [taskId, setTaskId] = useState(
-    () => new URLSearchParams(window.location.search).get("task") ?? "",
+  const [taskId, setTaskId] = useState(() =>
+    store
+      ? ""
+      : (new URLSearchParams(
+          typeof window === "undefined" ? "" : window.location.search,
+        ).get("task") ?? ""),
   );
   const [move, setMove] = useState<RequestMove>();
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
@@ -131,16 +145,24 @@ export function Component({ fixture, scenario = "default" }: IComponentProps) {
               )),
         );
 
-  const onChangeFilters = useCallback((change: Partial<Filters>) => {
-    setFilters((previous) => ({ ...previous, ...change }));
-    setLocation(change);
-  }, []);
+  const onChangeFilters = useCallback(
+    (change: Partial<Filters>) => {
+      setFilters((previous) => ({ ...previous, ...change }));
+      if (store) store.onFilters({ ...filters, ...change });
+      else setLocation(change);
+    },
+    [store, filters],
+  );
 
-  const onOpenTask = useCallback((id: string, anchor: HTMLAnchorElement) => {
-    detailTrigger.current = anchor;
-    setLocation({ task: id });
-    setTaskId(id);
-  }, []);
+  const onOpenTask = useCallback(
+    (id: string, anchor: HTMLAnchorElement) => {
+      if (store) return store.onOpen(id);
+      detailTrigger.current = anchor;
+      setLocation({ task: id });
+      setTaskId(id);
+    },
+    [store],
+  );
 
   const onRequestMove = useCallback(
     (request: RequestMove, element?: HTMLElement) => {
@@ -307,6 +329,7 @@ export function Component({ fixture, scenario = "default" }: IComponentProps) {
     );
   }
 
+  const Title = store ? "h2" : "h1";
   const forbidden = scenario === "forbidden";
   const showUnavailableTask = Boolean(
     taskId && (!detailTask || !detailWorkflow) && !forbidden && !hasError,
@@ -314,7 +337,11 @@ export function Component({ fixture, scenario = "default" }: IComponentProps) {
 
   return (
     <section
-      className="min-h-screen min-w-0 bg-muted/65 text-foreground"
+      className={
+        store
+          ? "min-w-0 text-foreground"
+          : "min-h-screen min-w-0 bg-muted/65 text-foreground"
+      }
       lang="ru"
       data-ds-block="crm.widget.workflow-workspace"
       data-ds-layer="singlepage"
@@ -322,47 +349,53 @@ export function Component({ fixture, scenario = "default" }: IComponentProps) {
       data-model="widget"
       data-variant="workflow-workspace"
     >
-      <div className="border-b border-border bg-card">
-        <div
-          className={`${workspaceFrame} flex min-h-14 items-center justify-between gap-3 py-2`}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <WorkflowIcon aria-hidden="true" className="size-4" />
+      {!store && (
+        <div className="border-b border-border bg-card">
+          <div
+            className={`${workspaceFrame} flex min-h-14 items-center justify-between gap-3 py-2`}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+                <WorkflowIcon aria-hidden="true" className="size-4" />
+              </div>
+              <span className="font-primary text-sm font-semibold">CRM</span>
+              {!forbidden && (
+                <span className="min-w-0 truncate border-s border-border ps-2.5 text-sm text-muted-foreground">
+                  {fixture.shops.find((shop) => shop.id === shopId)?.title}
+                </span>
+              )}
             </div>
-            <span className="font-primary text-sm font-semibold">CRM</span>
-            {!forbidden && (
-              <span className="min-w-0 truncate border-s border-border ps-2.5 text-sm text-muted-foreground">
-                {fixture.shops.find((shop) => shop.id === shopId)?.title}
-              </span>
+            {editor && (
+              <button
+                className={secondaryClass}
+                type="button"
+                onClick={() => setEditor(undefined)}
+              >
+                <ArrowLeft aria-hidden="true" className="size-4" /> К задачам
+              </button>
             )}
           </div>
-          {editor && (
-            <button
-              className={secondaryClass}
-              type="button"
-              onClick={() => setEditor(undefined)}
-            >
-              <ArrowLeft aria-hidden="true" className="size-4" /> К задачам
-            </button>
-          )}
         </div>
-      </div>
+      )}
       <div
-        className={`${workspaceFrame} grid min-w-0 gap-4 py-5 sm:gap-5 sm:py-7`}
+        className={
+          store
+            ? "grid min-w-0 gap-4"
+            : `${workspaceFrame} grid min-w-0 gap-4 py-5 sm:gap-5 sm:py-7`
+        }
       >
         {forbidden ? (
           <section className="mx-auto grid w-full max-w-xl justify-items-center gap-3 rounded-xl border border-border bg-card p-7 text-center">
             <div className="grid size-10 place-items-center rounded-lg bg-muted">
               <LockKeyhole aria-hidden="true" className="size-5" />
             </div>
-            <h1
+            <Title
               id="crm-workspace-title"
               tabIndex={-1}
               className="font-primary text-xl font-semibold"
             >
               Нет доступа к задачам магазина
-            </h1>
+            </Title>
             <p className="text-sm leading-6 text-muted-foreground">
               Владелец магазина может дать вам право вести задачи.
             </p>
@@ -378,42 +411,58 @@ export function Component({ fixture, scenario = "default" }: IComponentProps) {
           <>
             <header className="flex flex-wrap items-end justify-between gap-3">
               <div className="grid gap-1.5">
-                <h1
+                <Title
                   id="crm-workspace-title"
                   tabIndex={-1}
-                  className="font-primary text-3xl leading-tight font-semibold tracking-tight sm:text-4xl"
+                  className={
+                    store
+                      ? "text-xl font-semibold leading-7"
+                      : "font-primary text-3xl leading-tight font-semibold tracking-tight sm:text-4xl"
+                  }
                 >
                   Задачи магазина
-                </h1>
+                </Title>
                 {current && !hasError && (
                   <p className="text-sm text-muted-foreground">
                     {current.title}
                   </p>
                 )}
               </div>
-              {!hasError && (
-                <div className="flex flex-wrap gap-2">
-                  {current && (
+              {store ? (
+                <button
+                  type="button"
+                  className={primaryClass}
+                  onClick={store.onCreate}
+                >
+                  <Plus aria-hidden size={16} />
+                  Новая задача
+                </button>
+              ) : (
+                !hasError && (
+                  <div className="flex flex-wrap gap-2">
+                    {current && (
+                      <button
+                        className={secondaryClass}
+                        type="button"
+                        onClick={() => setEditor(current)}
+                      >
+                        <SlidersHorizontal
+                          aria-hidden="true"
+                          className="size-4"
+                        />{" "}
+                        Редактор воронки
+                      </button>
+                    )}
                     <button
-                      className={secondaryClass}
+                      className={primaryClass}
                       type="button"
-                      onClick={() => setEditor(current)}
+                      onClick={newWorkflow}
                     >
-                      <SlidersHorizontal
-                        aria-hidden="true"
-                        className="size-4"
-                      />{" "}
-                      Редактор воронки
+                      <Plus aria-hidden="true" className="size-4" /> Новая
+                      воронка
                     </button>
-                  )}
-                  <button
-                    className={primaryClass}
-                    type="button"
-                    onClick={newWorkflow}
-                  >
-                    <Plus aria-hidden="true" className="size-4" /> Новая воронка
-                  </button>
-                </div>
+                  </div>
+                )
               )}
             </header>
             {hasError ? (

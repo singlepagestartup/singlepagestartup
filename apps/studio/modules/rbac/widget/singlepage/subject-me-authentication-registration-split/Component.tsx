@@ -8,8 +8,14 @@ export function Component(props: IComponentProps = {}) {
       data-model="widget"
       data-variant="subject-me-authentication-registration-split"
     >
-      <WebsiteBuilderModuleWidget variant="content-registration-split">
-        <Subject variant="me-authentication-email-and-password-registration-form-card" />
+      <WebsiteBuilderModuleWidget
+        variant="content-registration-split"
+        language={props.language}
+      >
+        <Subject
+          variant="me-authentication-email-and-password-registration-form-card"
+          language={props.language}
+        />
       </WebsiteBuilderModuleWidget>
     </div>
   );

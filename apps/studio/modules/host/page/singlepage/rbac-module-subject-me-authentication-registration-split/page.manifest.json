@@ -25,6 +25,10 @@
     {
       "id": "rbac.widget.subject-me-authentication-registration-split",
       "path": "../../../../rbac/widget/singlepage/subject-me-authentication-registration-split"
+    },
+    {
+      "id": "website-builder.widget.content-registration-split",
+      "path": "../../../../website-builder/widget/singlepage/content/registration/split"
     }
   ]
 }

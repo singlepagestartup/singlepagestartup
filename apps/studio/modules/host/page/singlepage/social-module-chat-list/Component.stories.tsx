@@ -19,6 +19,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const English: Story = { args: { language: "en" } };
+export const Conversation: Story = { args: { conversation: true } };
+export const AccessDenied: Story = {
+  args: { conversation: true, denied: true },
+};
 export const Empty: Story = { args: { empty: true } };
 export const Loading: Story = { args: { state: "loading" } };
 export const Error: Story = { args: { state: "error" } };

@@ -1,6 +1,8 @@
 export const variant = "rbac-module-subject-me-authentication-select-method";
 
 export interface IComponentVariantProps {
+  language?: "en" | "ru";
+
   variant?: "rbac-module-subject-me-authentication-select-method";
 }
 

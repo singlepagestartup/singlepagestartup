@@ -5,6 +5,10 @@ export interface IComponentProps {
   empty?: boolean;
   longValues?: boolean;
   create?: boolean;
+  screen?: "list" | "profile" | "new" | "edit" | "products";
+  articleId?: string;
+  access?: "guest" | "no-profile" | "denied";
+  saveError?: boolean;
   state?: "ready" | "loading" | "error";
   language?: "en" | "ru";
 }

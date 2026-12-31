@@ -1,3 +1,4 @@
+import { Support } from "./Support";
 import type { IComponentProps } from "./interface";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
 import { Component as Subject } from "../../../subject";
@@ -16,7 +17,16 @@ export function Component(props: IComponentProps) {
           language={props.language}
           variant="me-ecommerce-module-order-detail-customer-default"
           order={props.order}
-          discussion={props.discussion}
+          discussion={
+            props.discussion ??
+            (props.canOpenSupport ? (
+              <Support
+                key={props.order?.id}
+                order={props.order}
+                language={props.language}
+              />
+            ) : undefined)
+          }
         />
       </WebsiteBuilderModuleWidget>
     </div>

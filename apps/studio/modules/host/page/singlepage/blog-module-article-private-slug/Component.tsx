@@ -1,3 +1,5 @@
+import BlogArticle from "../framework/Blog/Article";
+import { resolveFrameworkLink } from "../framework/navigation";
 import type { IComponentProps } from "./interface";
 import { Component as Layout } from "../../../layout";
 import { Component as BlogModuleWidget } from "../../../../blog/widget";
@@ -6,9 +8,23 @@ import { Component as SocialModuleProfile } from "../../../../social/profile";
 import { Component as SocialModuleWidget } from "../../../../social/widget";
 export function Component({
   access = "locked",
+  articleSlug,
   comments = [],
   totalComments,
 }: IComponentProps) {
+  if (articleSlug)
+    return (
+      <div
+        data-module="host"
+        data-model="page"
+        data-variant="blog-module-article-private-slug"
+      >
+        <BlogArticle
+          navigationHref={`/blog/articles/${encodeURIComponent(articleSlug)}`}
+          resolveLink={resolveFrameworkLink}
+        />
+      </div>
+    );
   const article = frameworkArticlePreviews.find(
     (item) => item.slug === "framework-private-content-audit",
   )!;

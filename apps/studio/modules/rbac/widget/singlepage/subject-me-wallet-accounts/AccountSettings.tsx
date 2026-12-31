@@ -35,6 +35,7 @@ export function AccountSettings({
         }
         onSave({
           id: wallet?.id ?? crypto.randomUUID().slice(0, 8),
+          assignments: wallet?.assignments,
           title: title.trim(),
           bank,
           balances: codes.map(
@@ -49,6 +50,11 @@ export function AccountSettings({
         });
       }}
     >
+      {wallet && (
+        <h2 className="text-xl font-semibold">
+          {en ? "Account settings" : "Настройки счёта"}
+        </h2>
+      )}
       <label className="grid min-w-0 gap-2">
         {en ? "Account name" : "Название счёта"}
         <input
@@ -96,11 +102,13 @@ export function AccountSettings({
           {en ? "Account currencies" : "Валюты счёта"}
         </legend>
         {currencies.map((currency) => {
-          const held = wallet?.balances.some(
-            (b) =>
-              b.code === currency.code &&
-              (b.available !== 0n || b.reserved !== 0n),
-          );
+          const held =
+            wallet?.assignments?.some((item) => item.code === currency.code) ||
+            wallet?.balances.some(
+              (b) =>
+                b.code === currency.code &&
+                (b.available !== 0n || b.reserved !== 0n),
+            );
           return (
             <label
               key={currency.code}

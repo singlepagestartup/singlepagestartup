@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { twMerge } from "tailwind-merge";
+import { UnavailableOffer } from "../shared/UnavailableOffer";
 import { Component as SharedIcon } from "../../../../shared/icon";
 import { Component as WebsiteBuilderModuleButton } from "../../../../website-builder/button";
 import type {
@@ -16,6 +17,7 @@ const fieldClassName =
   "w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 export function Component(props: IComponentPropsExtended) {
+  const ru = props.language === "ru";
   const instanceId = useId();
   const emailRef = useRef<HTMLInputElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -73,6 +75,7 @@ export function Component(props: IComponentPropsExtended) {
     : 0;
   const available =
     props.available !== false && maxQuantity > 0 && !offer?.unavailableReason;
+  const listing = Boolean(!available && !offer && props.priceNote);
   const canPurchase =
     available &&
     quantity <= maxQuantity &&
@@ -177,7 +180,7 @@ export function Component(props: IComponentPropsExtended) {
           href={href}
           target={props.target}
           rel={props.target === "_blank" ? "noreferrer" : undefined}
-          aria-label={`View ${props.title}`}
+          aria-label={ru ? "Открыть " + props.title : `View ${props.title}`}
           className={twMerge(
             "relative block aspect-[16/9] overflow-hidden bg-muted",
             focusClassName,
@@ -217,14 +220,19 @@ export function Component(props: IComponentPropsExtended) {
       ) : null}
 
       <div className="flex flex-1 flex-col gap-5 p-5 sm:p-6">
-        <header className="space-y-2">
+        <header className={listing ? "space-y-4 pt-3" : "space-y-2"}>
           {props.categories?.length ? (
             <div className="flex flex-wrap gap-2">
               {props.categories.map((category) => (
                 <a
                   key={category.id}
                   href={category.href}
-                  className="rounded-full bg-muted px-3 py-1 text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                  target={props.target}
+                  className={twMerge(
+                    "rounded-full bg-muted px-3 py-1 text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
+                    listing &&
+                      "inline-flex min-h-8 items-center border border-border bg-card hover:bg-muted",
+                  )}
                 >
                   {category.label}
                 </a>
@@ -237,7 +245,10 @@ export function Component(props: IComponentPropsExtended) {
           )}
           <h3
             id={titleId}
-            className="text-2xl font-semibold leading-tight tracking-tight"
+            className={twMerge(
+              "text-2xl font-semibold leading-tight tracking-tight",
+              listing && "text-xl sm:text-2xl",
+            )}
           >
             <a
               href={href}
@@ -253,6 +264,11 @@ export function Component(props: IComponentPropsExtended) {
           </p>
         </header>
 
+        {!available && props.priceNote && (
+          <p className="mb-10 text-sm text-muted-foreground">
+            {props.priceNote}
+          </p>
+        )}
         {props.attributes.length > 0 && (
           <section aria-label="Product details" className="space-y-2.5">
             <dl id={attributesId} className="space-y-2.5 text-sm">
@@ -564,6 +580,8 @@ export function Component(props: IComponentPropsExtended) {
                         : "Buy now to choose a payment method."}
               </div>
             </div>
+          ) : !available && !offer ? (
+            <UnavailableOffer ru={ru} stacked={listing} />
           ) : (
             <div className="flex items-center justify-between gap-4">
               <span className="text-xl font-semibold">

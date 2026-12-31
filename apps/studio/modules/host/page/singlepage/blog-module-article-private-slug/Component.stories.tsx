@@ -15,6 +15,9 @@ const meta = {
 >;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = {};
+export const Default: Story = {
+  args: { articleSlug: "nextjs-server-client-readers-and-widget-slots" },
+};
+export const Locked: Story = { args: { access: "locked" } };
 export const Subscriber: Story = { args: { access: "granted" } };
 export const Guest: Story = { args: { access: "guest" } };

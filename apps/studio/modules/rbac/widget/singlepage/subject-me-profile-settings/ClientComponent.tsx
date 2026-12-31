@@ -15,7 +15,7 @@ import { AccountSelect as Select } from "./AccountSelect";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
 import { Component as Subject } from "../../../subject";
 import { useStudioAccount } from "../../../subject/singlepage/me/account/Account";
-import { studioAccount } from "../../../subject/singlepage/me/account/fixture";
+
 import { variant, type IComponentProps } from "./interface";
 export type { SubjectMeProfileSettingsProps } from "./interface";
 
@@ -119,30 +119,31 @@ export function SubjectMeProfileSettings({
       icon: ShieldCheck,
       label: en ? "Data and privacy" : "Данные и конфиденциальность",
       content: (
-        <div className="space-y-6">
-          <Subject
-            variant="me-delete"
-            title={en ? "Data and privacy" : "Данные и конфиденциальность"}
-            description={
-              en
-                ? "Deleting the example account does not change server data."
-                : "Удаление аккаунта в примере не затронет данные на сервере."
-            }
-            actionLabel={en ? "Delete account" : "Удалить аккаунт"}
-            subject={session.account.subject ?? studioAccount.subject}
-          />
-          <details className="rounded-2xl border border-border bg-card px-5 text-sm">
-            <summary className="cursor-pointer py-4 font-medium underline-offset-4 hover:underline active:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <div className="grid gap-3 rounded-2xl border border-border bg-card p-5">
+          <h2 className="flex items-center gap-3 text-xl font-semibold">
+            <span className="grid size-10 place-items-center rounded-xl bg-muted">
+              <ShieldCheck
+                className="size-5 text-muted-foreground"
+                aria-hidden
+              />
+            </span>
+            {en ? "Materials and removal" : "Материалы и удаление"}
+          </h2>
+          <p className="max-w-prose text-sm leading-6 text-muted-foreground">
+            {en
+              ? "The service shares the materials needed to process your requests with external AI providers. Read "
+              : "Для выполнения ваших запросов сервис передаёт нужные материалы внешним ИИ-провайдерам. Прочитайте, "}
+            <a
+              className="font-medium text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              href={fallbackStory + "privacy--default"}
+              target="_top"
+            >
               {en
-                ? "If a change does not save"
-                : "Если изменение не сохраняется"}
-            </summary>
-            <p className="pb-5 text-muted-foreground">
-              {en
-                ? "Check the previous value before you try again."
-                : "Проверьте текущее значение и повторите изменение."}
-            </p>
-          </details>
+                ? "how your materials are processed and stored"
+                : "как обрабатываются и хранятся ваши материалы"}
+            </a>
+            .
+          </p>
         </div>
       ),
     },
@@ -151,7 +152,7 @@ export function SubjectMeProfileSettings({
     <section
       className="w-full bg-muted font-default text-foreground"
       data-ds-block="rbac.widget.subject-me-profile-settings"
-      data-ds-imports="rbac.subject.me-social-module-profile-id-settings rbac.subject.me-identity-find-information rbac.subject.me-ecommerce-module-order-list rbac.subject.me-delete"
+      data-ds-imports="rbac.subject.me-social-module-profile-id-settings rbac.subject.me-identity-find-information rbac.subject.me-ecommerce-module-order-list"
       data-ds-layer="singlepage"
       data-module="rbac"
       data-model="widget"
@@ -187,7 +188,7 @@ export function SubjectMeProfileSettings({
             {en ? "You signed out." : "Вы вышли из аккаунта."}{" "}
             <a
               className="underline"
-              href="/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-authentication-select-method--default"
+              href="/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-authentication-select-method-split--default"
               target="_top"
             >
               {en ? "Sign in again" : "Войти снова"}

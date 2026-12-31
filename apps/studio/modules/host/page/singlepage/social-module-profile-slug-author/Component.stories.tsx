@@ -25,6 +25,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  name: "Default",
+  name: "Профиль автора",
+  args: { authorSlug: "studio-author" },
 };
 export const Missing: Story = { args: { authorSlug: "not-in-the-journal" } };
+
+export const Editorial: Story = { name: "Редакция журнала" };

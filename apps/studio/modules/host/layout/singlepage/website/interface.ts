@@ -5,6 +5,7 @@ export const variant = "website";
 export interface IWebsiteLayoutProps {
   variant?: "website";
   children?: ReactNode;
+  language?: "ru" | "en";
   activeHref?: string;
   footer?: "default" | "compact";
   signedIn?: boolean;

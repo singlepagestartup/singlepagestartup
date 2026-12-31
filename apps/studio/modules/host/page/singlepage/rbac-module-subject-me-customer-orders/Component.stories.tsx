@@ -24,3 +24,7 @@ export const Empty: Story = { args: { empty: true } };
 export const Loading: Story = { args: { state: "loading" } };
 export const Error: Story = { args: { state: "error" } };
 export const LongValues: Story = { args: { longValues: true } };
+
+export const Detail: Story = { args: { view: "detail" } };
+export const Subscription: Story = { args: { view: "subscription" } };
+export const Paginated: Story = { args: { view: "paginated" } };

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Component as Page } from "../..";
 import { variant } from "./interface";
@@ -9,12 +10,43 @@ test("the chat index starts without an open conversation and leaves creation ava
   expect(html.match(/<h1\b/g)).toHaveLength(1);
   expect(html).toContain("Поиск чатов");
   expect(html).toContain("Выберите чат");
-  expect(html).toContain("Разработка");
+  expect(JSDOM.fragment(html).querySelector("main")?.textContent).toContain(
+    "Разработка",
+  );
   expect(html).not.toContain(
     'data-ds-block="social.widget.chat-overview-default"',
   );
   const empty = renderToStaticMarkup(<Page variant={variant} empty />);
   expect(empty).toContain("Чатов пока нет");
   expect(empty).toContain("Новый чат");
-  expect(empty).not.toContain("Разработка");
+  expect(
+    JSDOM.fragment(empty).querySelector("main")?.textContent,
+  ).not.toContain("Разработка");
+});
+
+test("chat, thread and denied states open directly without exposing messages to a denied participant", () => {
+  const chat = renderToStaticMarkup(<Page variant={variant} conversation />);
+  const chatList = JSDOM.fragment(chat).querySelector("aside");
+  expect(
+    chatList?.querySelector('button[aria-label="Поиск чатов"]'),
+  ).toBeTruthy();
+  expect(
+    chatList?.querySelector('button[aria-label="Новый чат"]'),
+  ).toBeTruthy();
+  expect(chat).toContain('data-ds-route="/social/chats/[social.chats.id]"');
+  expect(chat).toContain('data-ds-block="social.widget.chat-overview-default"');
+  const thread = renderToStaticMarkup(
+    <Page variant="social-module-chat-id-thread-id" language="ru" />,
+  );
+  expect(thread).toContain(
+    'data-ds-route="/social/chats/[social.chats.id]/threads/[social.threads.id]"',
+  );
+  expect(thread).toContain("Планы на квартал");
+  const denied = renderToStaticMarkup(
+    <Page variant={variant} conversation denied />,
+  );
+  expect(denied).toContain("Доступ к этой беседе закрыт.");
+  expect(denied).not.toContain(
+    'data-ds-block="social.widget.chat-overview-default"',
+  );
 });

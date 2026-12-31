@@ -4,6 +4,7 @@ export const variant = "drawer-default";
 
 export interface CartDrawerDefaultProps {
   variant?: "drawer-default";
+  emptyLanguage?: "ru" | "en";
   items: CartItem[];
   isOpen: boolean;
   checkoutHref: string;

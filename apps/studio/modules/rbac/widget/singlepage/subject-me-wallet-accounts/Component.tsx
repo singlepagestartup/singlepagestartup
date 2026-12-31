@@ -10,6 +10,9 @@ export function Component(props: IComponentProps) {
         props.empty,
         props.longValues,
         props.scenario,
+        props.company,
+        props.storeId,
+        props.role,
       ])}
       variant={props.variant}
       language={props.language}
@@ -17,6 +20,10 @@ export function Component(props: IComponentProps) {
       empty={props.empty}
       longValues={props.longValues}
       scenario={props.scenario}
+      company={props.company}
+      storeId={props.storeId}
+      role={props.role}
+      onNavigate={props.onNavigate}
       depositHref={props.depositHref}
       linkTarget={props.linkTarget}
     />

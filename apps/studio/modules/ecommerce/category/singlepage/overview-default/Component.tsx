@@ -2,6 +2,8 @@ import { Children } from "react";
 import type { IComponentProps } from "./interface";
 import { defaultCategoryCardProps } from "../card/Component";
 export function Component({
+  language = "en",
+  embedded,
   title = defaultCategoryCardProps.title,
   subtitle = defaultCategoryCardProps.subtitle,
   description,
@@ -24,25 +26,33 @@ export function Component({
       data-variant="overview-default"
       data-ds-block="ecommerce.category.overview-default"
       data-ds-layer="singlepage"
-      className="mx-auto w-full max-w-7xl space-y-8 px-4 py-8 sm:px-6 sm:py-12 lg:px-8"
+      className={
+        embedded
+          ? "w-full min-w-0 space-y-8"
+          : "mx-auto w-full max-w-7xl space-y-8 px-4 py-8 sm:px-6 sm:py-12 lg:px-8"
+      }
     >
-      <a
-        href={backHref}
-        target="_top"
-        className="inline-flex min-h-11 items-center rounded text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
-      >
-        All categories
-      </a>
+      {!embedded && (
+        <a
+          href={backHref}
+          target="_top"
+          className="inline-flex min-h-11 items-center rounded text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+        >
+          {language === "ru" ? "Все категории" : "All categories"}
+        </a>
+      )}
       <header className="rounded-3xl bg-default p-6 text-default-foreground sm:p-10">
         <p className="text-sm text-default-muted-foreground">
-          Product category
+          {language === "ru" ? "Категория товаров" : "Product category"}
         </p>
         <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">
           {title}
         </h1>
-        <p className="mt-5 max-w-2xl text-lg leading-8 text-default-muted-foreground">
-          {subtitle}
-        </p>
+        {subtitle && (
+          <p className="mt-5 max-w-2xl text-lg leading-8 text-default-muted-foreground">
+            {subtitle}
+          </p>
+        )}
       </header>
       {mediaItems.length ? (
         <div

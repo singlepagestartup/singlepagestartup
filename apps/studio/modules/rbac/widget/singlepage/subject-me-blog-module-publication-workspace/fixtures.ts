@@ -30,6 +30,17 @@ export const articles: IArticle[] = [
     id: "design",
     date: "2025-12-10",
     access: "paid",
+    selected: [{ id: "design-practice", label: "Практика дизайна · Подписка" }],
+    sections: [
+      {
+        id: "review",
+        kind: "text",
+        title: "Проверка перед выпуском",
+        summary: "",
+        body: "<p>Пройдите сценарий с клавиатуры и проверьте его на телефоне.</p>",
+        items: [],
+      },
+    ],
     published: true,
     draft: {
       ru: {

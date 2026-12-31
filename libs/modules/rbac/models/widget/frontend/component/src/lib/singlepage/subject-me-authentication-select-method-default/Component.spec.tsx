@@ -60,21 +60,15 @@ jest.mock(
 jest.mock("@sps/website-builder/models/widget/sdk/client", () => ({
   Provider: ({ children }: any) => <>{children}</>,
   api: {
-    find: (props: any) => {
-      contentRead(props);
-      const id = props.params.filters.and.find(
-        (filter: any) => filter.column === "id",
-      ).value;
+    findById: ({ id }: { id: string }) => {
+      contentRead({ id });
       return {
-        data: [
-          {
-            id,
-            variant: "content-authentication-default",
-            title: { en: `Title ${id}` },
-            ...contentOverrides,
-          },
-        ],
-        isLoading: false,
+        data: {
+          id,
+          variant: "content-authentication-default",
+          title: { en: `Title ${id}` },
+          ...contentOverrides,
+        },
       };
     },
   },
@@ -135,15 +129,7 @@ it.each(["select-method", "registration", "forgot-password", "reset-password"])(
       },
     });
     expect(contentRead).toHaveBeenCalledTimes(1);
-    expect(contentRead).toHaveBeenCalledWith({
-      params: {
-        filters: {
-          and: [
-            { column: "id", method: "eq", value: `website-rbac-${action}` },
-          ],
-        },
-      },
-    });
+    expect(contentRead).toHaveBeenCalledWith({ id: `website-rbac-${action}` });
     expect(
       container.querySelector(
         `[data-variant="content-authentication-default" ]`,
@@ -237,4 +223,24 @@ it("renders saved localized registration copy through the default relation witho
     ),
   ).toBeTruthy();
   expect(screen.getAllByRole("img")).toHaveLength(1);
+});
+
+it("places the combined sign-in flow in the same saved presentation as the email form", () => {
+  const { container } = render(
+    <Widget
+      language="ru"
+      isServer={false}
+      variant="subject-authentication-select-method-default"
+      data={{ id: "rbac-methods" } as any}
+    />,
+  );
+  const frame = container.querySelector(
+    '[data-variant="content-authentication-default"]',
+  );
+  expect(frame?.getAttribute("data-id")).toBe("website-rbac-methods");
+  expect(frame?.querySelector("form")?.getAttribute("aria-label")).toContain(
+    "authentication-select-method-default",
+  );
+  expect(screen.getAllByRole("img")).toHaveLength(1);
+  expect(container.textContent).not.toContain("Acme Inc.");
 });

@@ -1,36 +1,27 @@
-import { Component as RbacModuleWidget } from "../../../../rbac/widget";
-import { WorkspacePage } from "../shared/WorkspacePage";
-import { resolveFrameworkLink } from "../framework/navigation";
-import { variant, type IComponentProps } from "./interface";
+import { WalletPage } from "./ClientComponent";
+import type { IComponentProps } from "./interface";
 
-export function Component({
-  language = "ru",
-  state,
-  view = "list",
-  empty,
-  longValues,
-}: IComponentProps = {}) {
-  const deposit = resolveFrameworkLink("/ecommerce");
-  const href = typeof deposit === "string" ? deposit : deposit.href;
+export function Component(props: IComponentProps = {}) {
   return (
-    <WorkspacePage
-      variant={variant}
-      path="/rbac/subjects/billing-module/wallets"
-      title={language === "ru" ? "Личные счета" : "Personal accounts"}
-      language={language}
-      state={state}
-    >
-      <RbacModuleWidget
-        variant="subject-me-wallet-accounts"
-        language={language}
-        empty={empty}
-        longValues={longValues}
-        view={view}
-        depositHref={
-          language === "en" ? href.replace(/--default$/, "--english") : href
-        }
-        linkTarget={typeof deposit === "string" ? "_self" : deposit.target}
-      />
-    </WorkspacePage>
+    <WalletPage
+      key={JSON.stringify([
+        props.language,
+        props.view,
+        props.empty,
+        props.company,
+        props.storeId,
+        props.role,
+        props.longValues,
+        props.state,
+      ])}
+      language={props.language}
+      view={props.view}
+      empty={props.empty}
+      company={props.company}
+      storeId={props.storeId}
+      role={props.role}
+      longValues={props.longValues}
+      state={props.state}
+    />
   );
 }

@@ -1,8 +1,21 @@
 export const variant = "subject-me-wallet-accounts" as const;
+export type IWalletView =
+  | "list"
+  | "balance"
+  | "no-bank"
+  | "transactions"
+  | "transaction"
+  | "settings"
+  | "transfer"
+  | "exchange";
 export interface IComponentProps {
   variant?: typeof variant;
   language?: "en" | "ru";
-  view?: "list" | "balance" | "no-bank";
+  view?: IWalletView;
+  company?: boolean;
+  storeId?: string;
+  role?: "owner" | "manager" | "employee" | "finance" | "revoked";
+  onNavigate?: (view: IWalletView) => void;
   empty?: boolean;
   longValues?: boolean;
   depositHref?: string;

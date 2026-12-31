@@ -3,7 +3,7 @@
   "title": "RBAC Identity Reset Password Default",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Host page recipe for the RBAC identity reset password completion screen.",
+  "description": "Request a recovery link, then enter and confirm a new password.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
@@ -14,8 +14,20 @@
       "path": "../../../layout/singlepage/website"
     },
     {
+      "id": "rbac.subject.me-authentication-email-and-password-forgot-password-form-default",
+      "path": "../../../../rbac/subject/singlepage/me/authentication/email-and-password/forgot-password-form/default"
+    },
+    {
+      "id": "website-builder.widget.content-forgot-password-split",
+      "path": "../../../../website-builder/widget/singlepage/content/forgot-password/split"
+    },
+    {
       "id": "rbac.subject.me-authentication-email-and-password-reset-password-form-default",
       "path": "../../../../rbac/subject/singlepage/me/authentication/email-and-password/reset-password-form/default"
+    },
+    {
+      "id": "website-builder.widget.content-reset-password-split",
+      "path": "../../../../website-builder/widget/singlepage/content/reset-password/split"
     }
   ],
   "figma": {

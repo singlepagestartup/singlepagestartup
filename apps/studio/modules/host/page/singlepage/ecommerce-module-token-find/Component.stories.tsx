@@ -25,4 +25,5 @@ export const Loading: Story = { args: { state: "loading" } };
 export const Error: Story = { args: { state: "error" } };
 export const LongValues: Story = { args: { longValues: true } };
 
+export const MultipleOffers: Story = { args: { multipleOffers: true } };
 export const NoAccount: Story = { args: { unavailable: true } };

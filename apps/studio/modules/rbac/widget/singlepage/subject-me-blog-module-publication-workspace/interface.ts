@@ -3,6 +3,10 @@ export interface IComponentProps {
   variant?: typeof variant;
   empty?: boolean;
   longValues?: boolean;
+  articleId?: string;
+  accessState?: "no-profile" | "denied";
+  settingsHref?: string;
+  saveError?: boolean;
   create?: boolean;
   language?: "en" | "ru";
 }

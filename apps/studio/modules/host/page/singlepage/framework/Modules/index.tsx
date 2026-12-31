@@ -12,11 +12,14 @@ import {
 } from "./content";
 import sourceText from "./page.md?raw";
 import SocialGuide from "./SocialGuide";
+import ModuleArticle from "./ModuleArticle";
 import BusinessGuide from "./BusinessGuide";
 import ModuleVisual from "./ModuleVisual";
 
 interface IModulesPageProps extends IFrameworkPageViewProps {
   defaultSlug?: string;
+  interactiveGuide?: boolean;
+  showFilters?: boolean;
 }
 
 export default function ModulesPage({
@@ -24,6 +27,8 @@ export default function ModulesPage({
   navigationHref,
   resolveLink,
   defaultSlug,
+  interactiveGuide = false,
+  showFilters = false,
 }: IModulesPageProps = {}) {
   const [group, setGroup] = useState("");
   const [query, setQuery] = useState("");
@@ -32,7 +37,23 @@ export default function ModulesPage({
   const modules = parseModules(text ?? sourceText);
   const slug = readModuleSlug(navigationHref) ?? defaultSlug;
   const selected = modules.find((item) => item.id === slug);
-  const visible = filterModules(modules, group, query);
+  const visible = showFilters ? filterModules(modules, group, query) : modules;
+  if (selected && !interactiveGuide)
+    return (
+      <SiteShell
+        active="modules"
+        resolveLink={resolveLink}
+        lang="ru"
+        acquisition
+      >
+        <ModuleArticle
+          entry={selected}
+          copy={copy}
+          modules={modules}
+          resolveLink={resolveLink}
+        />
+      </SiteShell>
+    );
   if (selected?.id === "social")
     return <SocialGuide copy={copy.social} resolveLink={resolveLink} />;
   return (
@@ -66,63 +87,68 @@ export default function ModulesPage({
         )
       ) : (
         <div id="framework-modules">
-          <section className="border-b border-[hsl(var(--border))] bg-white">
-            <div className="mx-auto max-w-7xl px-5 py-12 @3xl:px-8 @3xl:py-16">
+          <header className="mx-auto max-w-7xl px-5 pt-12 @3xl:px-8">
+            <h1
+              className={`text-balance text-4xl font-semibold leading-tight @4xl:text-6xl ${styles.display}`}
+            >
+              Модули Code Framework
+            </h1>
+            <div className="mt-16 max-w-3xl @3xl:mt-24">
               <p
                 className={`text-xs font-medium uppercase tracking-widest ${styles.muted}`}
               >
-                {copy.introduction.paragraphs[0]}
+                {showFilters
+                  ? copy.introduction.paragraphs[0]
+                  : "Функции для вашего бизнеса"}
               </p>
-              <h1
-                className={`mt-4 max-w-4xl text-balance text-4xl leading-tight @3xl:text-5xl ${styles.display}`}
-              >
+              <h2 className={`mt-3 text-3xl ${styles.display}`}>
                 {copy.introduction.title}
-              </h1>
-              <p
-                className={`mt-5 max-w-3xl text-base leading-8 ${styles.muted}`}
-              >
-                {copy.introduction.paragraphs[1]}
+              </h2>
+              <p className={`mt-3 max-w-lg leading-6 ${styles.muted}`}>
+                Выберите модуль и посмотрите, какие задачи он решает, как
+                работает в продукте и что можно добавить позже.
               </p>
-              <div className="mt-8 max-w-2xl">
-                <label
-                  htmlFor="module-search"
-                  className="mb-3 block text-sm font-semibold"
+            </div>
+            {showFilters && (
+              <div className="mt-4">
+                <div className="max-w-2xl">
+                  <label htmlFor="module-search" className="sr-only">
+                    {labels.search}
+                  </label>
+                  <div className="flex items-center gap-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--muted))] px-4 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[hsl(var(--foreground))]">
+                    <Icon name="magnifying-glass" size={20} />
+                    <input
+                      id="module-search"
+                      type="search"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder={labels["search-placeholder"]}
+                      className="min-h-12 w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-[hsl(var(--muted-foreground))]"
+                    />
+                  </div>
+                </div>
+                <div
+                  role="group"
+                  aria-label={labels.groups}
+                  className="mt-5 flex flex-wrap gap-2"
                 >
-                  {labels.search}
-                </label>
-                <div className="flex items-center gap-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--muted))] px-4 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[hsl(var(--foreground))]">
-                  <Icon name="magnifying-glass" size={20} />
-                  <input
-                    id="module-search"
-                    type="search"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder={labels["search-placeholder"]}
-                    className="min-h-12 w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-[hsl(var(--muted-foreground))]"
-                  />
+                  {["", ...new Set(modules.map((item) => item.group))].map(
+                    (name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        aria-pressed={name === group}
+                        onClick={() => setGroup(name)}
+                        className={name === group ? kit.button : kit.secondary}
+                      >
+                        {name || labels["all-modules"]}
+                      </button>
+                    ),
+                  )}
                 </div>
               </div>
-              <div
-                role="group"
-                aria-label={labels.groups}
-                className="mt-5 flex flex-wrap gap-2"
-              >
-                {["", ...new Set(modules.map((item) => item.group))].map(
-                  (name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      aria-pressed={name === group}
-                      onClick={() => setGroup(name)}
-                      className={name === group ? kit.button : kit.secondary}
-                    >
-                      {name || labels["all-modules"]}
-                    </button>
-                  ),
-                )}
-              </div>
-            </div>
-          </section>
+            )}
+          </header>
           <section
             className="mx-auto max-w-7xl px-5 py-8 @3xl:px-8 @3xl:py-10"
             aria-label={labels["all-modules"]}
@@ -130,43 +156,46 @@ export default function ModulesPage({
             <p
               role="status"
               aria-live="polite"
-              className={`mb-5 text-sm ${styles.muted}`}
+              className={`sr-only text-sm ${styles.muted}`}
             >
               {labels.results} {visible.length}
             </p>
-            <div className="grid gap-5 @5xl:grid-cols-2">
+            <div className="grid gap-5 @2xl:grid-cols-2 @5xl:grid-cols-4">
               {visible.map((item) => (
                 <PreviewLink
                   key={item.id}
                   href={`/framework/modules/${item.id}`}
                   resolveLink={resolveLink}
-                  className={`group grid min-w-0 overflow-hidden rounded-3xl border border-[hsl(var(--border))] bg-white transition-colors hover:border-[hsl(var(--foreground))] @xl:grid-cols-[0.75fr_1.25fr] ${styles.focus}`}
+                  className={`group flex flex-col min-w-0 overflow-hidden rounded-2xl border border-[hsl(var(--border))] bg-white transition-colors hover:border-[hsl(var(--foreground))] ${styles.focus}`}
                 >
-                  <div className="min-h-40 border-b border-[hsl(var(--border))] @xl:border-b-0 @xl:border-r">
+                  <div className="min-h-40 p-4">
                     <ModuleVisual
                       moduleId={item.id}
                       scene={copy.guides[item.id]?.scenes[0]}
                       compact
                     />
                   </div>
-                  <div className="flex min-w-0 flex-col p-5 @3xl:p-6">
-                    <p className={`text-xs ${styles.muted}`}>{item.name}</p>
+                  <div className="flex min-w-0 flex-1 flex-col p-4">
                     <h2
-                      className={`mt-2 text-xl leading-snug ${styles.display}`}
+                      className={`mt-2 text-base leading-snug ${styles.display}`}
                     >
-                      {item.responsibility}
+                      {item.id === "social"
+                        ? copy.social.hero.title
+                        : copy.guides[item.id]?.article.title || item.name}
                     </h2>
                     <p
-                      className={`mt-3 flex-1 text-sm leading-7 ${styles.muted}`}
+                      className={`mt-1 flex-1 text-base leading-6 ${styles.muted}`}
                     >
-                      {item.description}
+                      {item.responsibility}
                     </p>
-                    <span className="mt-5 flex items-center justify-between gap-3 text-sm font-semibold">
-                      {labels["explore-module"]}
-                      <span className="rounded-full bg-[hsl(var(--primary))] p-2 transition-colors group-hover:bg-[hsl(var(--foreground))] group-hover:text-white">
-                        <Icon name="arrow-right" size={20} />
+                    {showFilters && (
+                      <span className="mt-5 flex items-center justify-between gap-3 text-sm font-semibold">
+                        {labels["explore-module"]}
+                        <span className="rounded-full bg-[hsl(var(--primary))] p-2 transition-colors group-hover:bg-[hsl(var(--foreground))] group-hover:text-white">
+                          <Icon name="arrow-right" size={20} />
+                        </span>
                       </span>
-                    </span>
+                    )}
                   </div>
                 </PreviewLink>
               ))}

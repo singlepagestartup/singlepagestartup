@@ -153,6 +153,7 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
     ...defaultCartDrawerDefaultProps,
     ...props,
   };
+  const ru = items.length === 0 && props?.emptyLanguage === "ru";
   const [clearOpen, setClearOpen] = useState(false);
   const totals = getCartTotals(items);
   const [demoOpen, setDemoOpen] = useState(isOpen);
@@ -184,12 +185,14 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
         <Dialog.Content asChild>
           <aside className="relative flex h-full w-full max-w-lg flex-col rounded-l-3xl bg-card shadow-2xl">
             <Dialog.Description className="sr-only">
-              Review items, adjust quantities and continue to checkout.
+              {ru
+                ? "Добавьте товары из каталога, чтобы оформить заказ."
+                : "Review items, adjust quantities and continue to checkout."}
             </Dialog.Description>
             <div className="flex h-20 shrink-0 items-center justify-between border-b border-border bg-card px-6">
               <div className="flex items-center gap-3">
                 <Dialog.Title className="text-2xl font-semibold text-foreground">
-                  Cart
+                  {ru ? "Корзина" : "Cart"}
                 </Dialog.Title>
                 {totals.itemCount > 0 ? (
                   <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-primary text-primary-foreground px-2 text-sm font-semibold">
@@ -198,7 +201,7 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
                 ) : null}
               </div>
               <button
-                aria-label="Close cart"
+                aria-label={ru ? "Закрыть корзину" : "Close cart"}
                 className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                 onClick={() => {
                   onClose?.();
@@ -217,10 +220,12 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
                 </div>
                 <div className="text-center">
                   <p className="text-2xl font-semibold text-foreground">
-                    Your cart is empty
+                    {ru ? "Корзина пуста" : "Your cart is empty"}
                   </p>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    Browse products and add something you like.
+                    {ru
+                      ? "Выберите товар в каталоге и добавьте его в корзину."
+                      : "Browse products and add something you like."}
                   </p>
                 </div>
                 <a
@@ -228,7 +233,7 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
                   href={productsHref}
                   target="_top"
                 >
-                  Browse products
+                  {ru ? "К каталогу" : "Browse products"}
                   <ArrowRight className="h-5 w-5" />
                 </a>
               </div>

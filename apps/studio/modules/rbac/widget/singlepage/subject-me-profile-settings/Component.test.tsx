@@ -61,12 +61,11 @@ test("website settings expose the current-user profile, methods and data control
   expect(html).toContain("Изменить пароль");
   expect(html).toContain("Добавить способ входа");
   expect(html).toContain("Посмотрите покупки и чеки.");
-  expect(html).toContain("Удалить аккаунт");
-  const deletion = html.match(
-    /<article\b[^>]*data-ds-block="rbac.subject.me-delete"[^>]*>/,
-  )?.[0];
-  expect(deletion).toContain('data-subject-id="current-subject"');
-  expect(html).toContain("Если изменение не сохраняется");
+  expect(html).toContain("Материалы и удаление");
+  expect(html).toContain(
+    "modules-host-models-page-singlepage-privacy--default",
+  );
+  expect(html).not.toContain("Удалить аккаунт");
   expect(html).not.toContain('name="current-password"');
   expect(html).not.toContain("Change avatar");
 });
