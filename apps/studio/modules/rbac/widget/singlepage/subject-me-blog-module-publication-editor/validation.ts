@@ -1,5 +1,6 @@
 import { Parser } from "htmlparser2";
-import type { IText, ISection } from "./interface";
+import type { JSONContent } from "@tiptap/core";
+import type { ISection } from "./interface";
 
 const nonContent = new Set(["script", "style", "template", "noscript", "head"]);
 
@@ -24,7 +25,7 @@ function hasArticleContent(html: string): boolean {
 }
 
 // Tiptap may return an empty paragraph object. A photo is valid on its own.
-export function hasBody(body: IText["body"]): boolean {
+export function hasBody(body: string | JSONContent): boolean {
   if (typeof body === "string") return hasArticleContent(body);
   return Boolean(
     body.text?.trim() ||
@@ -37,10 +38,8 @@ export function hasBody(body: IText["body"]): boolean {
 export function hasSection(section: ISection): boolean {
   return (
     !section.removed &&
-    Boolean(
-      section.title.trim() ||
-      hasBody(section.body) ||
-      section.items.some((item) => item.trim()),
-    )
+    (section.kind === "divider" ||
+      Boolean(section.media?.length) ||
+      Object.values(section.body ?? {}).some(hasBody))
   );
 }

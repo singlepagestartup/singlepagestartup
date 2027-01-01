@@ -18,6 +18,7 @@ export interface IContentFeatureMedia {
 export interface IComponentProps {
   variant?: typeof variant;
   id?: string;
+  recordId?: string;
   className?: string;
   eyebrow?: string;
   title: string;

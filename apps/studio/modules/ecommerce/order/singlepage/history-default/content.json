@@ -74,9 +74,9 @@
     },
     {
       "id": "ORDER-C",
-      "title": "AI tokens · 100,000",
+      "title": "Website template kit",
       "seller": "SinglePageStartup",
-      "offerId": "sps-tokens-100k",
+      "offerId": "sps-web-templates",
       "quantity": 1,
       "currency": "USD",
       "amount": 20,
@@ -84,11 +84,11 @@
       "invoiceId": "INV-USD-414",
       "date": "17 November 2026",
       "fulfilment": "Digital delivery · No postal address required",
-      "note": "Tokens are issued after this invoice is paid.",
+      "note": "Your download will be available after payment.",
       "charges": [
         {
           "id": "c-product",
-          "title": "AI tokens · 100,000",
+          "title": "Website template kit",
           "kind": "product",
           "quantity": 1,
           "amount": 20,
@@ -112,7 +112,7 @@
       "amount": 20,
       "status": "awaiting-payment",
       "orderIds": ["ORDER-C"],
-      "description": "AI tokens · 100,000"
+      "description": "Website template kit"
     }
   ],
   "legacyOrders": [

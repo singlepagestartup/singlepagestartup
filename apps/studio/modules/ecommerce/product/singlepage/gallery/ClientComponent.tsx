@@ -93,7 +93,8 @@ export function Component(props?: IComponentProps) {
   if (total === 0) return null;
   return (
     <section
-      className="w-full py-12 sm:py-16"
+      className={props?.embedded ? "min-w-0" : "w-full py-12 sm:py-16"}
+      data-id={props?.productId}
       data-ds-block={blockId}
       data-ds-imports={props?.importedBlockId}
       data-ds-layer="singlepage"
@@ -101,20 +102,37 @@ export function Component(props?: IComponentProps) {
       data-model="product"
       data-variant={props?.variant ?? "gallery"}
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:gap-8 lg:px-8">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-muted-foreground">
-            {props?.eyebrow ?? "A closer look"}
-          </p>
-          <h2 className="mt-3 text-3xl font-semibold leading-tight text-foreground sm:text-4xl">
-            {props?.title ?? "Project gallery"}
-          </h2>
-        </div>
+      <div
+        className={
+          props?.embedded
+            ? "min-w-0"
+            : "mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:gap-8 lg:px-8"
+        }
+      >
+        {!props?.embedded && (
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-muted-foreground">
+              {props?.eyebrow ?? "A closer look"}
+            </p>
+            <h2 className="mt-3 text-3xl font-semibold leading-tight text-foreground sm:text-4xl">
+              {props?.title ?? "Project gallery"}
+            </h2>
+          </div>
+        )}
         <div
-          className="min-w-0 overflow-hidden rounded-3xl border border-border bg-card"
+          className={
+            props?.embedded
+              ? "min-w-0"
+              : "min-w-0 overflow-hidden rounded-3xl border border-border bg-card"
+          }
           onKeyDown={handleGalleryKeyDown}
         >
-          <div className="group relative">
+          <div
+            className={twMerge(
+              "group relative",
+              props?.embedded && "overflow-hidden rounded-2xl",
+            )}
+          >
             <Carousel
               aria-label={props?.title ?? "Project gallery"}
               setApi={setApi}
@@ -123,10 +141,21 @@ export function Component(props?: IComponentProps) {
             >
               <CarouselContent className="ml-0">
                 {images.map((image) => (
-                  <CarouselItem key={image.src} className="pl-0">
+                  <CarouselItem
+                    key={image.src}
+                    className="pl-0"
+                    data-module="ecommerce"
+                    data-relation="products-to-file-storage-module-files"
+                    data-id={image.placementId}
+                    data-variant="default"
+                  >
                     <img
                       src={image.src}
                       alt={image.alt}
+                      data-module="file-storage"
+                      data-model="file"
+                      data-id={image.id}
+                      data-variant="default"
                       className="block aspect-square w-full object-cover"
                     />
                   </CarouselItem>
@@ -154,29 +183,37 @@ export function Component(props?: IComponentProps) {
               </div>
             ) : null}
           </div>
-          <div className="space-y-4 border-t border-border p-5">
-            <div className="flex flex-wrap gap-2" aria-label="Gallery images">
-              {images.map((image, index) => (
-                <button
-                  key={image.src}
-                  aria-current={index === active ? "true" : undefined}
-                  aria-label={`Show gallery image ${index + 1}`}
-                  className={`h-16 w-16 cursor-pointer overflow-hidden rounded-xl border-2 transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${index === active ? "border-foreground" : "border-transparent opacity-70 hover:opacity-100"}`}
-                  onClick={() => handleSelect(index)}
-                  type="button"
-                >
-                  <img
-                    src={image.src}
-                    alt=""
-                    className="h-full w-full object-cover"
-                  />
-                </button>
-              ))}
+          {total > 1 && (
+            <div
+              className={
+                props?.embedded
+                  ? "pt-3"
+                  : "space-y-4 border-t border-border p-5"
+              }
+            >
+              <div className="flex flex-wrap gap-2" aria-label="Gallery images">
+                {images.map((image, index) => (
+                  <button
+                    key={image.src}
+                    aria-current={index === active ? "true" : undefined}
+                    aria-label={`Show gallery image ${index + 1}`}
+                    className={`h-16 w-16 cursor-pointer overflow-hidden rounded-xl border-2 transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${index === active ? "border-foreground" : "border-transparent opacity-70 hover:opacity-100"}`}
+                    onClick={() => handleSelect(index)}
+                    type="button"
+                  >
+                    <img
+                      src={image.src}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+              <p aria-live="polite" className="sr-only">
+                Image {active + 1} of {total}
+              </p>
             </div>
-            <p aria-live="polite" className="sr-only">
-              Image {active + 1} of {total}
-            </p>
-          </div>
+          )}
         </div>
       </div>
     </section>

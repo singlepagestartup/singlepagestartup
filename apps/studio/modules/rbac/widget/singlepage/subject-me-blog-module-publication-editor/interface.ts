@@ -1,31 +1,33 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ISearchSelectOption } from "@sps/shared-ui-shadcn/select/SearchMultiSelect";
 
+export type TLocale = "ru" | "en";
 export interface IText {
   title: string;
   summary: string;
-  body: string | JSONContent;
 }
 
-export interface ISection extends IText {
+export interface ISection {
   id: string;
-  kind: "text" | "slider" | "features" | "buttons" | "media" | "logotype";
-  items: string[];
+  placementId?: string;
+  kind: "text" | "photo" | "video" | "slider" | "file" | "divider";
+  body?: Partial<Record<TLocale, string | JSONContent>>;
+  media?: { id: string; name: string }[];
+  caption?: Partial<Record<TLocale, string>>;
   removed?: boolean;
   protected?: boolean;
 }
 
 export interface IPublication {
-  draft: Record<"ru" | "en", IText>;
+  id?: string;
+  draft: Record<TLocale, IText>;
   access: "public" | "private" | "paid";
   published: boolean;
-  bodyLocked?: boolean;
   slug?: string;
   coverId?: string;
-  seo?: Partial<Record<"ru" | "en", { title?: string; description?: string }>>;
-  sections?: ISection[];
+  seo?: Partial<Record<TLocale, { title?: string; description?: string }>>;
+  sections: ISection[];
   selected?: ISearchSelectOption[];
-  files?: { id: string; name: string }[];
 }
 
 export const variant = "subject-me-blog-module-publication-editor" as const;
@@ -40,6 +42,6 @@ export interface IComponentProps {
   saveError?: boolean;
   onDelete?: () => void;
   onBack?: () => void;
-  language?: "en" | "ru";
+  language?: TLocale;
 }
 export interface IComponentPropsExtended extends IComponentProps {}

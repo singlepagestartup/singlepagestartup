@@ -34,14 +34,22 @@ test("each visible Host URL is accounted for once, including non-story URLs", ()
     .map((page) => page.url)
     .sort();
   expect([...Object.keys(hostPages), ...withoutStory].sort()).toEqual(paths);
-  expect(new Set(Object.values(hostPages)).size).toBe(
-    Object.keys(hostPages).length,
+  expect(hostPages["/framework/modules/billing"]).toBe(
+    hostPages["/blog/articles/[blog.articles.slug]"],
+  );
+  expect(hostPages["/framework/modules/agent"]).toBe(
+    hostPages["/framework/modules/billing"],
+  );
+  expect(hostPages["/rbac/subjects/publications/[social.profiles.id]"]).toBe(
+    hostPages["/rbac/subjects/publications"],
   );
   for (const path of Object.keys(hostPages)) {
     expect(matchHostPage(path.replace(/\[[^\]]+\]/g, "example"))).toBe(path);
   }
   for (const item of workspaceLinks)
-    expect(hostPages[item.path]).toBe(item.story + "--default");
+    expect(hostPages[item.path]).toBe(
+      item.story + (item.path === "/ecommerce" ? "--deposit" : "--default"),
+    );
 });
 
 test("more specific nested pages win, and authentication secrets stay out of story links", () => {
@@ -110,6 +118,38 @@ test.if(Boolean(process.env.SPS_STUDIO_URL))(
       if (id.startsWith(storyPrefix)) expect(entry.type, id).toBe("story");
     }
     const rootTitle = "Modules/Host/Page/Singlepage/";
+    const visible = Object.values(entries).filter(
+      (entry) => entry.tags.includes("dev") && entry.type === "story",
+    );
+    const seen = new Set<string>();
+    for (const entry of visible.filter((entry) =>
+      entry.title.startsWith("Modules/"),
+    )) {
+      const key = entry.title + "/" + entry.name;
+      expect(seen.has(key), key).toBe(false);
+      seen.add(key);
+      expect(entry.name, entry.title).not.toMatch(
+        /^(English|Russian|Long Values|Long Names?|Long Text)$/,
+      );
+      expect(entry.title).not.toMatch(/\/(Detail|Token|Legal|Framework)(\/|$)/);
+    }
+    function names(path: string) {
+      return visible
+        .filter((entry) => entry.title === rootTitle + path)
+        .map((entry) => entry.name)
+        .sort();
+    }
+    for (const path of [
+      "Blog/Article/Overview",
+      "Blog/Category/Overview",
+      "RBAC/Subject/Me/Authentication/Registration",
+    ])
+      expect(names(path), path).toEqual(["Default"]);
+    expect(names("Ecommerce/Product/Overview")).toEqual([
+      "Default Deposit",
+      "Default Physical Product",
+      "Default Service",
+    ]);
     expect(entries[storyPrefix + "admin-dashboard--default"].title).toBe(
       rootTitle + "Admin/Dashboard",
     );

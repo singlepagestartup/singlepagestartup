@@ -27,7 +27,7 @@ import {
   Component as Editor,
   type IPublication,
 } from "../subject-me-blog-module-publication-editor";
-import { articles, author, longArticle, type IArticle } from "./fixtures";
+import { articles, author, type IArticle } from "./fixtures";
 import { variant, type IComponentProps } from "./interface";
 
 const columns =
@@ -35,7 +35,6 @@ const columns =
 
 export function Component({
   empty,
-  longValues,
   create: startNew,
   articleId,
   accessState,
@@ -45,9 +44,7 @@ export function Component({
 }: IComponentProps) {
   const create = useRef<HTMLButtonElement>(null);
   const en = language === "en";
-  const [items, setItems] = useState<IArticle[]>(() =>
-    empty ? [] : longValues ? [...articles, longArticle] : articles,
-  );
+  const [items, setItems] = useState<IArticle[]>(() => (empty ? [] : articles));
   const [editor, setEditor] = useState<string | undefined>(
     startNew ? "new" : articleId,
   );

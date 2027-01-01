@@ -30,6 +30,7 @@ export function EcommerceProductFindCard({
     <div data-module="host" data-model="page" data-variant={variant}>
       <Layout
         variant="website"
+        language="en"
         activeHref="/ecommerce/products"
         footer="compact"
       >

@@ -1,4 +1,4 @@
-/** Host pages with standalone previews have one canonical story. Other states are examples. */
+/** Map Host routes to UI examples. Several routes can share the same presentation. */
 export const hostPages = {
   "/": "framework--default",
   "/authors/[social.profiles.id]": "social-module-profile-slug-author--default",
@@ -10,7 +10,7 @@ export const hostPages = {
     "rbac-module-subject-me-crm-module-store-workspace--default",
   "/crm/workspace/new":
     "rbac-module-subject-me-crm-module-store-workspace--create",
-  "/ecommerce": "ecommerce-module-token-find--default",
+  "/ecommerce": "ecommerce-module-product-slug--deposit",
   "/ecommerce/categories/[ecommerce.categories.slug]":
     "ecommerce-module-category-slug--default",
   "/ecommerce/products/[ecommerce.products.slug]":
@@ -60,27 +60,26 @@ export const hostPages = {
   "/ecommerce/stores/[ecommerce.stores.slug]/settings":
     "rbac-module-subject-me-crm-module-store-workspace--settings",
   "/framework/blog/articles/[blog.articles.slug]":
-    "blog-module-article-private-slug--default",
-  "/framework/modules": "framework-module-find--default",
-  "/framework/modules/agent": "framework-module-slug--agent",
-  "/framework/modules/analytic": "framework-module-slug--analytic",
-  "/framework/modules/billing": "framework-module-slug--billing",
-  "/framework/modules/blog": "framework-module-slug--blog",
-  "/framework/modules/broadcast": "framework-module-slug--broadcast",
-  "/framework/modules/crm": "framework-module-slug--crm",
-  "/framework/modules/ecommerce": "framework-module-slug--ecommerce",
-  "/framework/modules/file-storage": "framework-module-slug--file-storage",
-  "/framework/modules/host": "framework-module-slug--host",
-  "/framework/modules/knowledge": "framework-module-slug--knowledge",
-  "/framework/modules/notification": "framework-module-slug--notification",
-  "/framework/modules/rbac": "framework-module-slug--default",
-  "/framework/modules/social": "framework-module-slug--social",
-  "/framework/modules/startup": "framework-module-slug--startup",
-  "/framework/modules/website-builder":
-    "framework-module-slug--website-builder",
-  "/framework/services": "framework-service-list--default",
+    "blog-module-article-slug--default",
+  "/framework/modules": "blog-module-article-find--default",
+  "/framework/modules/agent": "blog-module-article-slug--default",
+  "/framework/modules/analytic": "blog-module-article-slug--default",
+  "/framework/modules/billing": "blog-module-article-slug--default",
+  "/framework/modules/blog": "blog-module-article-slug--default",
+  "/framework/modules/broadcast": "blog-module-article-slug--default",
+  "/framework/modules/crm": "blog-module-article-slug--default",
+  "/framework/modules/ecommerce": "blog-module-article-slug--default",
+  "/framework/modules/file-storage": "blog-module-article-slug--default",
+  "/framework/modules/host": "blog-module-article-slug--default",
+  "/framework/modules/knowledge": "blog-module-article-slug--default",
+  "/framework/modules/notification": "blog-module-article-slug--default",
+  "/framework/modules/rbac": "blog-module-article-slug--default",
+  "/framework/modules/social": "blog-module-article-slug--default",
+  "/framework/modules/startup": "blog-module-article-slug--default",
+  "/framework/modules/website-builder": "blog-module-article-slug--default",
+  "/framework/services": "ecommerce-module-product-find--default",
   "/framework/services/[ecommerce.products.slug]":
-    "framework-service-detail--default",
+    "ecommerce-module-product-slug--service",
   "/rbac/subject/authentication/email-and-password":
     "rbac-module-subject-me-authentication-select-method-split--default",
   "/rbac/subject/authentication/email-and-password/forgot-password":
@@ -123,13 +122,13 @@ export const hostPages = {
   "/rbac/subjects/publications":
     "rbac-module-subject-me-blog-module-publication-workspace--default",
   "/rbac/subjects/publications/[social.profiles.id]":
-    "rbac-module-subject-me-blog-module-publication-workspace--profile",
+    "rbac-module-subject-me-blog-module-publication-workspace--default",
   "/rbac/subjects/publications/[social.profiles.id]/edit/[blog.articles.id]":
-    "rbac-module-subject-me-blog-module-publication-workspace--edit-article",
+    "rbac-module-subject-me-blog-module-publication-editor--default",
   "/rbac/subjects/publications/[social.profiles.id]/new":
-    "rbac-module-subject-me-blog-module-publication-workspace--new-article",
+    "rbac-module-subject-me-blog-module-publication-editor--new",
   "/rbac/subjects/publications/[social.profiles.id]/products":
-    "rbac-module-subject-me-blog-module-publication-workspace--products",
+    "rbac-module-subject-me-crm-module-store-workspace--default",
   "/rbac/subjects/settings": "rbac-module-subject-me-settings--default",
   "/social/chats": "social-module-chat-list--default",
   "/social/chats/[social.chats.id]": "social-module-chat-list--conversation",

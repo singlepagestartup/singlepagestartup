@@ -8,8 +8,8 @@
   "description": {},
   "id": "9f135202-a8f1-4e80-a151-360c0c701e88",
   "createdAt": "2026-10-24T01:06:18.033Z",
-  "updatedAt": "2026-12-02T00:46:42.872Z",
-  "variant": "subject-me-ecommerce-module-token-find",
+  "updatedAt": "2027-01-01T18:59:00.000Z",
+  "variant": "subject-me-ecommerce-module-deposit-find",
   "adminTitle": "Top up your RUB wallet",
-  "slug": "framework-journey-token-catalog"
+  "slug": "framework-journey-deposit-catalog"
 }

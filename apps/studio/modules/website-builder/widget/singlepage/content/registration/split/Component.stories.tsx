@@ -6,6 +6,7 @@ const meta = {
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {
+    language: "en",
     variant: "content-registration-split",
     children: (
       <div className="rounded-2xl border border-dashed border-border p-6">

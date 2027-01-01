@@ -5,7 +5,7 @@ const meta = {
   title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Billing/Wallet/Accounts",
   id: "modules-rbac-models-widget-singlepage-subject-me-wallet-accounts",
   component: Widget,
-  args: { variant: "subject-me-wallet-accounts" },
+  args: { language: "en", variant: "subject-me-wallet-accounts" },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<
   Extract<
@@ -15,7 +15,7 @@ const meta = {
 >;
 
 export default meta;
-export const Default: StoryObj<typeof meta> = { name: "Account overview" };
+export const Default: StoryObj<typeof meta> = {};
 
 export const BidOnly: StoryObj<typeof meta> = {
   name: "Bank buys USD only",
@@ -26,13 +26,8 @@ export const LostResponse: StoryObj<typeof meta> = {
 };
 
 export const FirstOwner: StoryObj<typeof meta> = {
-  name: "Store account · Anna K.",
+  name: "Store account",
   args: { scenario: "first-owner" },
-};
-
-export const SecondOwner: StoryObj<typeof meta> = {
-  name: "Store account · Boris K.",
-  args: { scenario: "second-owner" },
 };
 
 export const AccessRevoked: StoryObj<typeof meta> = {
@@ -51,7 +46,6 @@ export const Funded: StoryObj<typeof meta> = {
   args: { funded: true, view: "list" },
 };
 export const Empty: StoryObj<typeof meta> = { args: { empty: true } };
-export const English: StoryObj<typeof meta> = { args: { language: "en" } };
 
 export const NoBank: StoryObj<typeof meta> = {
   name: "Reserve account without a bank",

@@ -4,69 +4,87 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Component as Page } from "../..";
 import { variant } from "./interface";
 
-function page(productSlug?: string, withImage = false, language?: "ru" | "en") {
-  return JSDOM.fragment(
-    renderToStaticMarkup(
-      <Page
-        variant={variant}
-        productSlug={productSlug}
-        withImage={withImage}
-        language={language}
-      />,
-    ),
-  ).querySelector("main")!;
-}
-
-test("the business brief shows the correct category and blocks a purchase without a rate", () => {
-  const main = page();
+function page(productSlug?: string) {
+  const root = JSDOM.fragment(
+    renderToStaticMarkup(<Page variant={variant} productSlug={productSlug} />),
+  );
+  expect(root.querySelectorAll("main")).toHaveLength(1);
+  const main = root.querySelector("main")!;
+  expect(main.querySelectorAll("h1")).toHaveLength(1);
   expect(
     main.querySelector("[data-ds-route]")?.getAttribute("data-ds-route"),
-  ).toBe("/ecommerce/products/[ecommerce.products.slug]");
-  expect(main.querySelectorAll("h1")).toHaveLength(1);
-  expect(main.querySelector("h1")?.textContent).toBe("Бриф бизнеса");
-  expect(main.querySelector("article header img")).toBeNull();
-  expect(main.querySelector("article nav a")?.textContent).toBe(
-    "Бизнес и предложение",
+  ).toBe(
+    productSlug === "wallet-rub-deposit"
+      ? "/ecommerce"
+      : "/ecommerce/products/[ecommerce.products.slug]",
   );
+  return main;
+}
+
+test("a single physical product includes gallery, product relations, seller options and checkout", () => {
+  const main = page();
+  expect(main.querySelector("h1")?.textContent).toBe("Moss stoneware mug");
   expect(
-    decodeURIComponent(
-      main.querySelector("article nav a")!.getAttribute("href")!,
+    main.querySelectorAll(
+      '[data-relation="products-to-file-storage-module-files"][data-id] img[data-model="file"][data-id]',
     ),
-  ).toContain("args=categorySlug:framework-business");
-  expect(main.textContent).toContain("Оплата в USD по расходу модели");
-  expect(main.querySelector("#product-purchase select")?.textContent).toBe(
-    "Услуги ИИ-агентов",
+  ).toHaveLength(2);
+  expect(
+    main.querySelectorAll(
+      '[data-relation="products-to-attributes"][data-id] [data-model="attribute"][data-id]',
+    ),
+  ).toHaveLength(6);
+  expect(
+    main.querySelectorAll(
+      '[data-relation="attribute-keys-to-attributes"][data-id] [data-model="attribute-key"][data-id]',
+    ),
+  ).toHaveLength(6);
+  expect(
+    main.querySelectorAll(
+      '[data-relation="stores-to-products"][data-id] [data-model="store"][data-id]',
+    ),
+  ).toHaveLength(2);
+  const widgets = main.querySelectorAll(
+    '[data-relation="products-to-website-builder-module-widgets"][data-id] [data-module="website-builder"][data-model="widget"][data-id]',
   );
+  expect(Array.from(widgets, (n) => n.getAttribute("data-variant"))).toEqual([
+    "content-feature-split",
+    "content-rich",
+  ]);
+  const purchase = main.querySelector("#product-purchase")!;
+  for (const value of [
+    "$38",
+    "USD",
+    "EUR",
+    "Gift box",
+    "Add to cart",
+    "Buy now",
+  ])
+    expect(purchase.textContent).toContain(value);
   expect(
-    main.querySelector("#product-purchase [role=status]")?.textContent,
-  ).toBe("Тариф сейчас недоступен.");
-  expect(
-    main.querySelector("#product-purchase button:disabled")?.textContent,
-  ).toBe("Добавить в корзину");
-  expect(
-    page(undefined, true).querySelector("article header img"),
-  ).toBeTruthy();
-  expect(page(undefined, false, "en").querySelector("h1")?.textContent).toBe(
-    "Business brief",
-  );
+    purchase
+      .querySelector('[aria-label="Increase quantity"]')
+      ?.hasAttribute("disabled"),
+  ).toBe(false);
 });
 
-test("product slug identifies the service, deposit or cart demonstration", () => {
-  expect(page("framework-landing").querySelector("h1")?.textContent).toBe(
-    "Лендинг",
+test("service offers and deposits share an overview with different actions", () => {
+  const service = page("website-development");
+  expect(service.querySelector("h1")?.textContent).toBe("Website development");
+  expect(service.querySelector("#product-purchase")?.textContent).toContain(
+    "90 days",
   );
-  expect(page("framework-startup").querySelector("h1")?.textContent).toBe(
-    "Разработка стартапа",
+  expect(service.querySelector("#product-purchase")?.textContent).toContain(
+    "$4,999",
+  );
+  const deposit = page("wallet-rub-deposit");
+  expect(deposit.querySelector("h1")?.textContent).toBe(
+    "Top up your RUB wallet",
   );
   expect(
-    page("wallet-rub-deposit")
-      .querySelector("#product-purchase a")
-      ?.getAttribute("href"),
-  ).toContain("ecommerce-module-token-find--default");
-  expect(page("website-development").querySelector("h1")?.textContent).toBe(
-    "Website Development",
-  );
-  expect(page("missing").querySelector("h1")?.textContent).toBe(
-    "Страница не найдена",
-  );
+    deposit.querySelector(
+      "[data-variant=deposit-find] form button[type=submit]:enabled",
+    ),
+  ).toBeTruthy();
+  expect(deposit.querySelector("#product-purchase")).toBeNull();
 });

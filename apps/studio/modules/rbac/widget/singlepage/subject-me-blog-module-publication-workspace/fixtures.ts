@@ -1,4 +1,5 @@
 import type { IPublication } from "../subject-me-blog-module-publication-editor";
+import { exampleArticle } from "../subject-me-blog-module-publication-editor/fixture";
 
 export interface IArticle extends IPublication {
   id: string;
@@ -17,44 +18,24 @@ export const articles: IArticle[] = [
       ru: {
         title: "Редакционный календарь",
         summary: "Как мы готовим еженедельные выпуски.",
-        body: "<p>В понедельник собираем идеи, а к пятнице готовим письмо читателям.</p>",
       },
       en: {
         title: "Editorial calendar",
         summary: "How we prepare each issue.",
-        body: "<p>We collect ideas on Monday and prepare the newsletter by Friday.</p>",
       },
     },
-  },
-  {
-    id: "design",
-    date: "2025-12-10",
-    access: "paid",
-    selected: [{ id: "design-practice", label: "Практика дизайна · Подписка" }],
     sections: [
       {
-        id: "review",
+        id: "schedule",
         kind: "text",
-        title: "Проверка перед выпуском",
-        summary: "",
-        body: "<p>Пройдите сценарий с клавиатуры и проверьте его на телефоне.</p>",
-        items: [],
+        body: {
+          ru: "<p>В понедельник собираем идеи, а к пятнице готовим письмо читателям.</p>",
+          en: "<p>We collect ideas on Monday and prepare the newsletter by Friday.</p>",
+        },
       },
     ],
-    published: true,
-    draft: {
-      ru: {
-        title: "Дизайн-система в работе",
-        summary: "Как команда использует общие компоненты каждый день.",
-        body: "<p>Вместе с дизайнерами провели ревизию всех карточек в личном кабинете.</p>",
-      },
-      en: {
-        title: "A design system in use",
-        summary: "How our team uses shared components.",
-        body: "<p>We reviewed every account card with the design team.</p>",
-      },
-    },
   },
+  { ...exampleArticle, date: "2025-12-10" },
   {
     id: "notes",
     date: "2025-12-08",
@@ -64,34 +45,51 @@ export const articles: IArticle[] = [
       ru: {
         title: "Заметки к следующему выпуску",
         summary: "Вопросы для интервью.",
-        body: "<p>Как собирали первую библиотеку материалов?</p>",
       },
       en: {
         title: "Notes for the next issue",
         summary: "Interview questions.",
-        body: "<p>How did you build your first library?</p>",
       },
     },
+    sections: [
+      {
+        id: "interview",
+        placementId: "notes-interview-placement",
+        kind: "text",
+        protected: true,
+        body: {
+          ru: "<p>Как собирали первую библиотеку материалов?</p>",
+          en: "<p>How did you build your first library?</p>",
+        },
+      },
+    ],
+  },
+  {
+    id: "design-review",
+    date: "2025-12-07",
+    access: "public",
+    published: true,
+    draft: {
+      ru: {
+        title:
+          "Практическое руководство по подготовке макетов к обсуждению с командой разработки",
+        summary: "Что взять с собой на первую встречу.",
+      },
+      en: {
+        title:
+          "A practical guide to preparing your designs for review with the development team",
+        summary: "What to bring to the first review.",
+      },
+    },
+    sections: [
+      {
+        id: "checklist",
+        kind: "text",
+        body: {
+          ru: "<p>Подготовьте примеры с реальными данными для каждого состояния.</p>",
+          en: "<p>Prepare examples with realistic data for each state.</p>",
+        },
+      },
+    ],
   },
 ];
-
-export const longArticle: IArticle = {
-  id: "design-review",
-  date: "2025-12-07",
-  access: "public",
-  published: true,
-  draft: {
-    ru: {
-      title:
-        "Практическое руководство по подготовке макетов к обсуждению с командой разработки",
-      summary: "",
-      body: "",
-    },
-    en: {
-      title:
-        "A practical guide to preparing your designs for review with the development team",
-      summary: "",
-      body: "",
-    },
-  },
-};

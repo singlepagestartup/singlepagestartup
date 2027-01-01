@@ -117,20 +117,22 @@ function CollectionToolbar({
   const id = useId();
   return (
     <div className="mb-6 grid gap-3 rounded-3xl border border-border bg-card p-3">
-      <div
-        role="group"
-        aria-label="Filter by category"
-        className="flex flex-wrap gap-1 rounded-xl bg-muted p-1"
-      >
-        {categories.map((item) => (
-          <CategoryChoice
-            key={item.slug}
-            {...item}
-            active={category === item.slug}
-            onSelect={onCategoryChange}
-          />
-        ))}
-      </div>
+      {categories.length > 0 && (
+        <div
+          role="group"
+          aria-label="Filter by category"
+          className="flex flex-wrap gap-1 rounded-xl bg-muted p-1"
+        >
+          {categories.map((item) => (
+            <CategoryChoice
+              key={item.slug}
+              {...item}
+              active={category === item.slug}
+              onSelect={onCategoryChange}
+            />
+          ))}
+        </div>
+      )}
       <label htmlFor={id} className="relative">
         <span className="sr-only">{searchLabel}</span>
         <Icon
@@ -224,32 +226,57 @@ export function Component(props: IComponentProps) {
         searchLabel="Search articles"
       />
       <p className={`mb-6 text-sm ${kit.muted}`} aria-live="polite">
-        {filtered.length} articles
+        {filtered.length} {filtered.length === 1 ? "article" : "articles"}
       </p>
       {filtered.length > 0 ? (
-        <div className="grid items-stretch gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {visible.map((article) => (
-            <Article
-              variant="card"
-              key={article.id}
-              href={article.href ?? articleOverviewStoryHref}
-              slug={article.slug}
-              coverImage={article.coverImage}
-              category={article.category}
-              date={article.date}
-              createdAt={article.createdAt}
-              title={article.title}
-              excerpt={article.excerpt}
-              excerptContent={article.excerptContent}
-              media={article.media}
-              authorName={article.authorName}
-              authorAvatar={article.authorAvatar}
-              authorSlug={article.authorSlug}
-              commentCount={article.commentCount}
-              readTime={article.readTime}
-              target="_top"
-            />
-          ))}
+        <div
+          className={
+            props.embedded && articles.length <= 2
+              ? "grid items-stretch gap-6 md:grid-cols-2"
+              : "grid items-stretch gap-6 md:grid-cols-2 lg:grid-cols-3"
+          }
+        >
+          {visible.map((article) => {
+            const card = (
+              <Article
+                variant="card"
+                key={article.id}
+                id={article.id}
+                href={article.href ?? articleOverviewStoryHref}
+                slug={article.slug}
+                coverImage={article.coverImage}
+                category={article.category}
+                date={article.date}
+                createdAt={article.createdAt}
+                title={article.title}
+                excerpt={article.excerpt}
+                excerptContent={article.excerptContent}
+                media={article.media}
+                authorName={article.authorName}
+                authorAvatar={article.authorAvatar}
+                authorSlug={article.authorSlug}
+                commentCount={article.commentCount}
+                readTime={article.readTime}
+                target="_top"
+              />
+            );
+            return article.categoryPlacementId &&
+              props.categorySlug &&
+              props.categorySlug === article.categorySlug ? (
+              <div
+                key={article.categoryPlacementId}
+                className="min-w-0"
+                data-module="blog"
+                data-relation="categories-to-articles"
+                data-id={article.categoryPlacementId}
+                data-variant="default"
+              >
+                {card}
+              </div>
+            ) : (
+              card
+            );
+          })}
         </div>
       ) : (
         <div className="rounded-3xl border border-border bg-card p-8 text-center">
@@ -269,12 +296,14 @@ export function Component(props: IComponentProps) {
           </Button>
         </div>
       )}
-      <CollectionPagination
-        page={activePage}
-        pageSize={pageSize}
-        total={filtered.length}
-        onPageChange={setPage}
-      />
+      {filtered.length > pageSize && (
+        <CollectionPagination
+          page={activePage}
+          pageSize={pageSize}
+          total={filtered.length}
+          onPageChange={setPage}
+        />
+      )}
     </section>
   );
 }

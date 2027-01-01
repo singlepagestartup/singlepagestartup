@@ -7,12 +7,18 @@ test("account links open whole Host pages with a single main and page title", ()
   expect(new Set(workspaceLinks.map((link) => link.story)).size).toBe(7);
   for (const { path, story } of workspaceLinks) {
     expect(resolveFrameworkLink(path)).toEqual({
-      href: `/?path=/story/modules-host-models-page-singlepage-${story}--default`,
+      href: `/?path=/story/modules-host-models-page-singlepage-${story}--${path === "/ecommerce" ? "deposit" : "default"}`,
       target: "_top",
     });
     for (const language of ["ru", "en"] as const) {
       const html = renderToStaticMarkup(
-        <Page variant={story} language={language} />,
+        <Page
+          variant={story}
+          language={language}
+          {...(path === "/ecommerce"
+            ? { productSlug: "wallet-rub-deposit" }
+            : {})}
+        />,
       );
       expect(html.match(/<main\b/g)).toHaveLength(1);
       const content = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? "";

@@ -58,6 +58,7 @@ export function Component(props?: IComponentProps) {
         [&_.ProseMirror_hr]:my-10 [&_.ProseMirror_hr]:border-border"
       data-module="website-builder"
       data-model="widget"
+      data-id={props?.recordId}
       data-variant={props?.variant ?? "content-rich"}
     >
       <EditorContent editor={editor} />

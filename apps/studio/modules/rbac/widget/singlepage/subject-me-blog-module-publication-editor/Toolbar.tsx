@@ -1,4 +1,5 @@
 "use client";
+import { RadioGroup, RadioGroupItem } from "@sps/shared-ui-shadcn/radio-group";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { Tabs, TabsList, TabsTrigger } from "@sps/shared-ui-shadcn/tabs";
 import { Eye } from "lucide-react";
@@ -16,7 +17,6 @@ interface IToolbarProps {
   published: boolean;
   hasArticle: boolean;
   access: IPublication["access"];
-  hasPrivateAttachments: boolean;
   publicAccessBlocked: boolean;
   productChoice: ReactNode;
   preview: "reader" | "guest" | null;
@@ -35,7 +35,6 @@ export function Toolbar({
   published,
   hasArticle,
   access,
-  hasPrivateAttachments,
   publicAccessBlocked,
   productChoice,
   preview,
@@ -44,12 +43,8 @@ export function Toolbar({
   onPreviewChange,
   onSave,
 }: IToolbarProps) {
-  const statusGroup = useId();
   const text = publicationText(language);
   const accessGroup = useId();
-  const blockedHelp = hasPrivateAttachments
-    ? text.existingProtected
-    : text.pendingProtected;
   return (
     <aside
       aria-label={text.articleControls}
@@ -59,37 +54,40 @@ export function Toolbar({
         <div className="grid min-w-0 gap-3 p-4 lg:px-5">
           <div className="grid min-w-0 gap-2">
             <h3 className="text-sm font-semibold">{text.publicationStatus}</h3>
-            <div
-              role="radiogroup"
+            <RadioGroup
               aria-label={text.publicationStatus}
               className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+              value={published ? "published" : "hidden"}
+              onValueChange={(value) => onStatusChange(value === "published")}
             >
               {(["hidden", "published"] as const).map((value) => (
                 <label
                   key={value}
-                  className="relative flex min-h-9 cursor-pointer items-center justify-center rounded-md px-1 text-sm font-medium text-muted-foreground has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-not-allowed"
+                  className="relative flex min-h-9 cursor-pointer items-center justify-center rounded-md px-1 text-sm font-medium text-muted-foreground has-[[data-state=checked]]:bg-card has-[[data-state=checked]]:text-foreground has-[[data-state=checked]]:shadow-sm has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-not-allowed"
                 >
-                  <input
-                    type="radio"
-                    name={statusGroup}
+                  <RadioGroupItem
                     value={value}
                     className="absolute inset-0 size-full cursor-pointer opacity-0"
-                    checked={published === (value === "published")}
-                    onChange={() => onStatusChange(value === "published")}
+                    aria-label={
+                      value === "hidden" ? text.draft : text.published
+                    }
                   />
                   {value === "hidden" ? text.draft : text.published}
                 </label>
               ))}
-            </div>
+            </RadioGroup>
           </div>
           <div className="grid min-w-0 gap-3 border-t border-border pt-3">
             <h3 id={accessGroup} className="text-sm font-semibold">
               {text.access}
             </h3>
-            <div
-              role="radiogroup"
+            <RadioGroup
               aria-labelledby={accessGroup}
-              className="grid min-w-0 gap-1"
+              className="min-w-0 gap-1"
+              value={access}
+              onValueChange={(value) =>
+                onAccessChange(value as IPublication["access"])
+              }
             >
               {accessChoices.map((choice) => {
                 const id = `${accessGroup}-${choice}`;
@@ -99,13 +97,9 @@ export function Toolbar({
                     key={choice}
                     className="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg py-1 text-sm has-disabled:cursor-not-allowed"
                   >
-                    <input
-                      type="radio"
-                      name={accessGroup}
+                    <RadioGroupItem
+                      className="mt-0.5 size-4 shrink-0 border-muted-foreground text-primary-foreground data-[state=checked]:border-primary data-[state=checked]:bg-primary"
                       data-article-access
-                      checked={access === choice}
-                      onChange={() => onAccessChange(choice)}
-                      className="mt-0.5 size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-primary bg-card p-0.5 checked:bg-primary checked:bg-clip-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
                       value={choice}
                       disabled={blocked}
                       aria-labelledby={id}
@@ -126,13 +120,15 @@ export function Toolbar({
                         id={id + "-help"}
                         className="text-xs leading-4 text-muted-foreground"
                       >
-                        {blocked ? blockedHelp : text[`${choice}Help`]}
+                        {blocked
+                          ? text.pendingProtected
+                          : text[`${choice}Help`]}
                       </span>
                     </span>
                   </label>
                 );
               })}
-            </div>
+            </RadioGroup>
             {access === "paid" && productChoice}
           </div>
           {settings}

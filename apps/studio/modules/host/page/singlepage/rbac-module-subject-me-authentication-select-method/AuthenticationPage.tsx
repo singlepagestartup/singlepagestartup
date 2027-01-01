@@ -35,7 +35,7 @@ export function AuthenticationPage({
     event.preventDefault();
     event.stopPropagation();
     const url = new URL(link.href, window.location.href);
-    if (language === "en") url.searchParams.set("args", "language:en");
+    url.searchParams.set("args", "language:" + language);
     (window.top ?? window).location.href = url.href;
   }
   return (

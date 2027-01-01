@@ -3,7 +3,6 @@ import { Component as AdminV2List } from "./admin-v2-list/index";
 import { Component as AdminV2Table } from "./admin-v2-table/index";
 import { Component as Card } from "./card/index";
 import { Component as Cover } from "./cover/index";
-import { Component as Detail } from "./detail/index";
 import { Component as Featured } from "./featured/index";
 import { Component as OverviewDefault } from "./overview-default/index";
 import { Component as PrivateContentDefault } from "./private-content-default/index";
@@ -16,7 +15,6 @@ export const variants = {
   "admin-v2-table": AdminV2Table,
   card: Card,
   cover: Cover,
-  detail: Detail,
   featured: Featured,
   "overview-default": OverviewDefault,
   "private-content-default": PrivateContentDefault,

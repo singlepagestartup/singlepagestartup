@@ -1,6 +1,7 @@
 import type { IComponentProps } from "./interface";
 import { defaultCategoryCardProps } from "../card/Component";
 export function Component({
+  id,
   title = defaultCategoryCardProps.title,
   subtitle = defaultCategoryCardProps.subtitle,
   description,
@@ -14,6 +15,7 @@ export function Component({
     <section
       data-module="blog"
       data-model="category"
+      data-id={id}
       data-variant="overview-default"
       data-ds-block="blog.category.overview-default"
       data-ds-layer="singlepage"
@@ -36,7 +38,7 @@ export function Component({
         </p>
         {count !== undefined && (
           <p className="mt-5 text-sm text-muted-foreground">
-            {count} guides with code and source links
+            {count} {count === 1 ? "article" : "articles"}
           </p>
         )}
       </header>

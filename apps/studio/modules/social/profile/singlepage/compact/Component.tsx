@@ -57,6 +57,7 @@ export function ProfileCompact(props?: IComponentProps) {
         data-ds-layer="singlepage"
         data-module="social"
         data-model="profile"
+        data-id={props?.recordId}
         data-variant={props?.variant ?? "compact"}
       >
         {content}
@@ -71,6 +72,7 @@ export function ProfileCompact(props?: IComponentProps) {
       data-ds-layer="singlepage"
       data-module="social"
       data-model="profile"
+      data-id={props?.recordId}
       data-variant={props?.variant ?? "compact"}
     >
       {content}

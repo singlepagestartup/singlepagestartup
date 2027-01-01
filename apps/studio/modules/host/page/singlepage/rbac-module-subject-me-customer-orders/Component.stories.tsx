@@ -7,7 +7,7 @@ const meta = {
   title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Customer/Orders",
   component: Page,
   parameters: { layout: "fullscreen" },
-  args: { variant: "rbac-module-subject-me-customer-orders" },
+  args: { language: "en", variant: "rbac-module-subject-me-customer-orders" },
 } satisfies Meta<
   Extract<
     ComponentProps<typeof Page>,
@@ -17,12 +17,10 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-export const English: Story = { args: { language: "en" } };
 export const Empty: Story = { args: { empty: true } };
 export const Loading: Story = { args: { state: "loading" } };
 export const Error: Story = { args: { state: "error" } };
-export const LongValues: Story = { args: { longValues: true } };
 
-export const Detail: Story = { args: { view: "detail" } };
+export const Detail: Story = { name: "Overview", args: { view: "detail" } };
 export const Subscription: Story = { args: { view: "subscription" } };
 export const Paginated: Story = { args: { view: "paginated" } };

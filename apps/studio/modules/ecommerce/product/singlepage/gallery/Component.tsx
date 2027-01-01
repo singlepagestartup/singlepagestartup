@@ -2,6 +2,8 @@ import type { IComponentProps, GalleryImage } from "./interface";
 import { Component as ClientComponent } from "./ClientComponent";
 export type { GalleryImage, ProductGalleryProps } from "./interface";
 export function ProductGallery({
+  embedded,
+  productId,
   images = defaultProductGalleryProps.images,
   title,
   eyebrow,
@@ -10,6 +12,8 @@ export function ProductGallery({
 }: IComponentProps = {}) {
   return (
     <ClientComponent
+      embedded={embedded}
+      productId={productId}
       images={images}
       title={title}
       eyebrow={eyebrow}

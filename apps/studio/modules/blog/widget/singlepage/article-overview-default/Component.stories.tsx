@@ -13,6 +13,7 @@ const meta = {
   args: {
     ...defaultArticleOverviewDefaultProps,
     variant: "article-overview-default",
+    access: "locked",
   },
 } satisfies Meta<
   Extract<

@@ -2,7 +2,7 @@
   "$schema": "../../../../../block.schema.json",
   "id": "ecommerce.product.overview-purchase",
   "title": "Ecommerce Product / Overview Purchase",
-  "description": "Singlepage product model variant for a product image, purchase controls, deliverables, and tech stack.",
+  "description": "Product options, price, quantity, cart and quick checkout.",
   "layer": "singlepage",
   "state": "draft",
   "source": {
@@ -17,34 +17,9 @@
   },
   "contentSlots": [
     {
-      "name": "image",
-      "type": "image",
-      "required": true
-    },
-    {
-      "name": "title",
-      "type": "text",
-      "required": true
-    },
-    {
-      "name": "priceLabel",
-      "type": "text",
-      "required": true
-    },
-    {
-      "name": "priceNote",
-      "type": "text",
-      "required": false
-    },
-    {
-      "name": "deliverables",
+      "name": "product",
       "type": "list",
-      "required": false
-    },
-    {
-      "name": "techStack",
-      "type": "list",
-      "required": false
+      "required": true
     }
   ],
   "figma": {

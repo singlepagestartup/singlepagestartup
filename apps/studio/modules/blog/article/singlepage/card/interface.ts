@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 export const variant = "card";
 
 export type ArticleCardProps = {
+  id?: string;
   href: string | undefined;
   slug: string;
   coverImage: string;
@@ -12,7 +13,7 @@ export type ArticleCardProps = {
   excerpt: string;
   excerptContent?: ReactNode;
   actionLabel?: string;
-  media?: { id: string; src: string; alt: string }[];
+  media?: { id: string; placementId?: string; src: string; alt: string }[];
   authorName: string;
   authorAvatar: string;
   authorSlug: string;
@@ -26,6 +27,9 @@ export type ArticleCardProps = {
 };
 
 export interface IArticlePreview extends ArticleCardProps {
+  authorId: string;
+  authorPlacementId: string;
+  categoryPlacementId: string;
   id: string;
   categorySlug: string;
   content: string;

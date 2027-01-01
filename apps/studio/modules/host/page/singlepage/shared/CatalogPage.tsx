@@ -5,7 +5,7 @@ import { Component as EcommerceModuleCart } from "../../../../ecommerce/cart";
 import { catalogHref } from "./Catalog";
 
 interface ICatalogPageProps {
-  variant: "ecommerce-module-product-slug" | "ecommerce-module-category-slug";
+  variant: "ecommerce-module-category-slug";
   language: "ru" | "en";
   children: ReactNode;
 }
@@ -16,10 +16,7 @@ export function CatalogPage({
   children,
 }: ICatalogPageProps) {
   const [open, setOpen] = useState(false);
-  const route =
-    variant === "ecommerce-module-product-slug"
-      ? "/ecommerce/products/[ecommerce.products.slug]"
-      : "/ecommerce/categories/[ecommerce.categories.slug]";
+  const route = "/ecommerce/categories/[ecommerce.categories.slug]";
   return (
     <div
       data-module="host"
@@ -47,7 +44,7 @@ export function CatalogPage({
             emptyLanguage={language}
             items={[]}
             isOpen={open}
-            productsHref={catalogHref("/ecommerce")}
+            productsHref={catalogHref("/framework/services")}
             onClose={() => setOpen(false)}
           />
         }
@@ -55,28 +52,11 @@ export function CatalogPage({
         <div
           data-ds-page={"host.page." + variant}
           data-ds-route={route}
-          className="mx-auto w-full min-w-0 max-w-7xl px-4 pt-8 pb-20 sm:px-6 lg:px-8 [overflow-wrap:anywhere]"
+          className="min-w-0 [overflow-wrap:anywhere]"
         >
           {children}
         </div>
       </Layout>
     </div>
-  );
-}
-
-export function MissingCatalogItem({ language }: { language: "ru" | "en" }) {
-  return (
-    <section className="rounded-3xl border border-border bg-card p-6 sm:p-8">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        {language === "ru" ? "Страница не найдена" : "Page not found"}
-      </h1>
-      <a
-        href={catalogHref("/ecommerce")}
-        target="_top"
-        className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        {language === "ru" ? "К каталогу" : "Browse products"}
-      </a>
-    </section>
   );
 }

@@ -66,10 +66,6 @@ const labels = {
     "Section {number} will be removed when you save.",
   ],
   cancel: ["Отмена", "Cancel"],
-  existingProtected: [
-    "У статьи есть отдельные закрытые вложения. Они должны остаться под защитой.",
-    "This article has separate private attachments and must keep restricted access.",
-  ],
   pendingProtected: [
     "Снимите замки с блоков, чтобы открыть статью.",
     "Unlock all blocks to make the article public.",
@@ -86,6 +82,52 @@ const labels = {
   saved: ["Изменения сохранены.", "Changes saved."],
   previewArticle: ["Предпросмотр", "Preview"],
   returnToEditor: ["К редактированию", "Back to editing"],
+  privateBlock: ["Только для автора", "Author only"],
+  paidBlock: ["По покупке", "Requires purchase"],
+  blockText: ["Текст", "Text"],
+  blockPhoto: ["Фото", "Photo"],
+  blockVideo: ["Видео", "Video"],
+  blockGallery: ["Карусель фото", "Photo carousel"],
+  blockFile: ["Файл для скачивания", "Downloadable file"],
+  blockDivider: ["Разделитель", "Divider"],
+  moveBlockUp: ["Поднять раздел", "Move section up"],
+  moveBlockDown: ["Опустить раздел", "Move section down"],
+  blockType: ["Тип блока", "Block type"],
+  translationMissing: ["Добавьте перевод", "Add translation"],
+  photoDescription: ["Описание фото", "Photo description"],
+  selectFile: ["Выбрать файл для блока", "Select block file"],
+  choosePhoto: [
+    "Выберите фото в формате JPG, PNG, WebP или AVIF.",
+    "Choose a JPG, PNG, WebP or AVIF photo.",
+  ],
+  chooseVideo: [
+    "Выберите видео в формате MP4 или WebM.",
+    "Choose an MP4 or WebM video.",
+  ],
+  linkedProducts: ["Товары для доступа", "Access products"],
+  chooseProducts: ["Выбрать товары", "Choose products"],
+  searchProducts: ["Поиск по товару или магазину", "Search products or stores"],
+  selectedProducts: ["Выбрано", "Selected"],
+  storeFilter: ["Фильтр по магазину", "Filter by store"],
+  allStores: ["Все магазины", "All stores"],
+  oneOff: ["Разовая покупка", "One-time purchase"],
+  subscription: ["Подписка", "Subscription"],
+  unavailableProducts: [
+    "Уберите недоступные товары перед сохранением платного доступа.",
+    "Remove unavailable products before saving paid access.",
+  ],
+  productRequired: [
+    "Выберите хотя бы один товар для платных блоков.",
+    "Choose at least one product for the paid blocks.",
+  ],
+  paidContentRequired: [
+    "Закройте хотя бы один блок замком справа.",
+    "Use the lock on the right to restrict at least one block.",
+  ],
+  addBlockAfter: [
+    "Добавить раздел после раздела {number}",
+    "Add section after section {number}",
+  ],
 } as const;
 
 export function publicationText(language: string) {

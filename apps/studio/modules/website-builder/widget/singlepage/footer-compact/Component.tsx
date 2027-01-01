@@ -17,14 +17,6 @@ export const defaultFooterCompactProps = {
   copyright: "© 2026 SinglePageStartup",
   links: [
     {
-      label: "Privacy",
-      href: "/?path=/story/modules-host-models-page-singlepage-privacy--default",
-    },
-    {
-      label: "Terms",
-      href: "/?path=/story/modules-host-models-page-singlepage-terms--default",
-    },
-    {
       label: "Framework",
       href: "/?path=/story/modules-host-models-page-singlepage-framework--default",
     },

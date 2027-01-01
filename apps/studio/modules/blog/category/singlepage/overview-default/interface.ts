@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 export const variant = "overview-default";
 export interface CategoryOverviewProps {
+  id?: string;
   slug?: string;
   count?: number;
   title?: string;

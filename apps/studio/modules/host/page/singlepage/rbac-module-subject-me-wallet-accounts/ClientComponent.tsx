@@ -67,9 +67,7 @@ export function WalletPage({
         storeId={storeId}
         role={role}
         onNavigate={setCurrent}
-        depositHref={
-          language === "en" ? href.replace(/--default$/, "--english") : href
-        }
+        depositHref={language === "ru" ? href + "&args=language:ru" : href}
         linkTarget={typeof deposit === "string" ? "_self" : deposit.target}
       />
     </WorkspacePage>

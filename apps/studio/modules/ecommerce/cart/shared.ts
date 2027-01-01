@@ -1,4 +1,9 @@
 export interface CartItem {
+  productId?: string;
+  offerId?: string;
+  currency?: string;
+  href?: string;
+  canIncrease?: boolean;
   id: string;
   slug: string;
   title: string;
@@ -41,8 +46,14 @@ export const defaultCartItems = [
   technicalConsultingCartItem,
 ] satisfies CartItem[];
 
-export function formatCartMoney(value: number) {
-  return `$${value.toLocaleString("en-US")}`;
+export function formatCartMoney(value: number, currency = "USD") {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
 
 export function getCartTotals(items: CartItem[]): CartTotals {
@@ -51,7 +62,15 @@ export function getCartTotals(items: CartItem[]): CartTotals {
     (sum, item) => sum + item.price * item.quantity,
     0,
   );
-  const discount = Math.round(subtotal * 0.1);
+  const discount = Math.round(
+    items.reduce(
+      (sum, item) =>
+        item.id === technicalConsultingCartItem.id
+          ? sum + item.price * item.quantity * 0.1
+          : sum,
+      0,
+    ),
+  );
 
   return {
     itemCount,
@@ -63,9 +82,7 @@ export function getCartTotals(items: CartItem[]): CartTotals {
 
 export type CartPurchaseScenario =
   | "wardrobe-city"
-  | "wardrobe-region"
   | "two-one-assembly"
-  | "two-both-assembly"
   | "seller-comparison"
   | "tariff-changed"
   | "sold-out"
@@ -73,7 +90,6 @@ export type CartPurchaseScenario =
   | "currency-unavailable"
   | "mixed-currencies"
   | "distance-tariff"
-  | "tokens-only"
   | "electronic-delivery"
   | "subscription"
   | "incomplete-selection"
@@ -90,13 +106,13 @@ export interface CartPurchaseQuote {
 export interface CartPurchaseLine {
   id: string;
   title: string;
-  kind: "wardrobe" | "distance" | "chair" | "tokens" | "electronic" | "coffee";
+  kind: "wardrobe" | "distance" | "chair" | "electronic" | "coffee";
   seller: "a" | "b";
   currency: "RUB" | "USD";
   quantity: 1 | 2;
   assemblyQuantity: 0 | 1 | 2;
   destination: "city" | "region" | "missing";
-  fulfillment: "delivery" | "pickup" | "electronic" | "none";
+  fulfillment: "delivery" | "pickup" | "electronic";
   maxQuantity?: number;
   error?: "stock" | "currency" | "quote";
   requiredDelivery?: boolean;
@@ -171,7 +187,7 @@ export const wardrobePurchaseQuotes: Record<string, CartPurchaseQuote> = {
 
 export const wardrobePurchaseLine: CartPurchaseLine = {
   id: "order-a",
-  title: "Шкаф «Линия», дуб, 120 см",
+  title: "Line wardrobe · oak · 120 cm",
   kind: "wardrobe",
   seller: "a",
   currency: "RUB",
@@ -190,37 +206,25 @@ const secondWardrobePurchaseLine: CartPurchaseLine = {
   quote: wardrobePurchaseQuotes["a/1/region/0"],
 };
 
-const tokensPurchaseLine: CartPurchaseLine = {
+const digitalPurchaseLine: CartPurchaseLine = {
   ...wardrobePurchaseLine,
   id: "order-c",
-  title: "100 000 токенов",
-  kind: "tokens",
+  title: "Website templates",
+  kind: "electronic",
   currency: "USD",
   assemblyQuantity: 0,
-  fulfillment: "none",
+  fulfillment: "electronic",
   quote: { product: 20, delivery: 0, assembly: 0, total: 20 },
 };
 
 export const cartPurchaseScenarios: Record<
   CartPurchaseScenario,
-  { description: string; lines: CartPurchaseLine[] }
+  { lines: CartPurchaseLine[] }
 > = {
   "wardrobe-city": {
-    description: "Шкаф, доставка в Петербург и сборка одной единицы.",
     lines: [wardrobePurchaseLine],
   },
-  "wardrobe-region": {
-    description: "Доставка в область меняет стоимость только этого заказа.",
-    lines: [
-      {
-        ...wardrobePurchaseLine,
-        destination: "region",
-        quote: wardrobePurchaseQuotes["a/1/region/1"],
-      },
-    ],
-  },
   "two-one-assembly": {
-    description: "Два шкафа, одна доставка и сборка одного шкафа.",
     lines: [
       {
         ...wardrobePurchaseLine,
@@ -229,33 +233,16 @@ export const cartPurchaseScenarios: Record<
       },
     ],
   },
-  "two-both-assembly": {
-    description: "Два шкафа, одна доставка и сборка обоих шкафов.",
-    lines: [
-      {
-        ...wardrobePurchaseLine,
-        quantity: 2,
-        assemblyQuantity: 2,
-        quote: wardrobePurchaseQuotes["a/2/city/2"],
-      },
-    ],
-  },
   "seller-comparison": {
-    description: "Смена магазина в первом заказе сохраняет выбор второго.",
     lines: [wardrobePurchaseLine, secondWardrobePurchaseLine],
   },
   "tariff-changed": {
-    description:
-      "Новый тариф между сравнением и сохранением требует повторного подтверждения.",
     lines: [wardrobePurchaseLine, secondWardrobePurchaseLine],
   },
   "sold-out": {
-    description: "Шкаф распродан. Выбор сохранён, доступен другой магазин.",
     lines: [{ ...wardrobePurchaseLine, maxQuantity: 0, error: "stock" }],
   },
   "stock-shortage": {
-    description:
-      "Из двух выбранных шкафов доступен один. Количество можно исправить.",
     lines: [
       {
         ...wardrobePurchaseLine,
@@ -267,27 +254,22 @@ export const cartPurchaseScenarios: Record<
     ],
   },
   "currency-unavailable": {
-    description:
-      "Для шкафа с доставкой и сборкой доступен только рублёвый расчёт.",
     lines: [{ ...wardrobePurchaseLine, currency: "USD", error: "currency" }],
   },
   "mixed-currencies": {
-    description:
-      "Шкаф и стул образуют рублёвый счёт, токены — отдельный долларовый.",
     lines: [
       wardrobePurchaseLine,
       {
         ...secondWardrobePurchaseLine,
-        title: "Стул «Линия», дуб",
+        title: "Line chair · oak",
         kind: "chair",
         fulfillment: "pickup",
         quote: { product: 3000, delivery: 0, assembly: 0, total: 3000 },
       },
-      tokensPurchaseLine,
+      digitalPurchaseLine,
     ],
   },
   "distance-tariff": {
-    description: "Маршрут 24 км, доставка 1 000 ₽ и сборка 10% от товара.",
     lines: [
       {
         ...wardrobePurchaseLine,
@@ -296,17 +278,11 @@ export const cartPurchaseScenarios: Record<
       },
     ],
   },
-  "tokens-only": {
-    description: "Цифровой товар сразу поступает на баланс аккаунта.",
-    lines: [tokensPurchaseLine],
-  },
   "electronic-delivery": {
-    description:
-      "Платная электронная выдача цифрового товара без почтового адреса.",
     lines: [
       {
-        ...tokensPurchaseLine,
-        title: "Цифровой комплект с электронной выдачей",
+        ...digitalPurchaseLine,
+        title: "Digital design kit",
         kind: "electronic",
         fulfillment: "electronic",
         quote: { product: 20, delivery: 2, assembly: 0, total: 22 },
@@ -314,12 +290,10 @@ export const cartPurchaseScenarios: Record<
     ],
   },
   subscription: {
-    description:
-      "Кофе каждые четыре недели. Упаковка только в первой поставке.",
     lines: [
       {
         ...wardrobePurchaseLine,
-        title: "Кофе, 1 кг · каждые 4 недели",
+        title: "Coffee, 1 kg every four weeks",
         kind: "coffee",
         assemblyQuantity: 0,
         recurringDelivery: true,
@@ -328,16 +302,12 @@ export const cartPurchaseScenarios: Record<
     ],
   },
   "incomplete-selection": {
-    description: "Для расчёта доставки нужен адрес этого заказа.",
     lines: [{ ...wardrobePurchaseLine, destination: "missing" }],
   },
   "required-delivery": {
-    description: "Для этого предложения обязательна доставка продавцом.",
     lines: [{ ...wardrobePurchaseLine, requiredDelivery: true }],
   },
   "quote-error": {
-    description:
-      "Ошибка расчёта относится к первому заказу. Выбор второго сохранён.",
     lines: [
       { ...wardrobePurchaseLine, error: "quote" },
       secondWardrobePurchaseLine,

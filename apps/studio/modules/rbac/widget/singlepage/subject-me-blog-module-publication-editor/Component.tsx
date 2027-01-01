@@ -4,6 +4,7 @@ import { Component as ClientComponent } from "./ClientComponent";
 export function Component(props: IComponentProps) {
   return (
     <ClientComponent
+      key={props.language}
       onDelete={props.onDelete}
       saveError={props.saveError}
       variant={props.variant}

@@ -17,6 +17,7 @@ export function ProductCard(props: IComponentProps = {}) {
       media={product.media}
       categories={product.categories}
       showMedia={product.showMedia}
+      purchaseOnly={product.purchaseOnly}
       badge={props.badge}
       category={product.category}
       title={product.title}
@@ -59,12 +60,54 @@ export const defaultProductCardProps: ProductCardProps = {
   shortDescription: "Design, development and a CMS your team can use.",
   techStack: ["React", "Next.js", "Tailwind CSS", "TypeScript", "Vercel"],
   attributes: [
-    { id: "delivery", label: "Delivery", value: "15–20 business days" },
-    { id: "pages", label: "Pages", value: "Up to 8 unique pages" },
-    { id: "cms", label: "Content editing", value: "CMS included" },
-    { id: "responsive", label: "Devices", value: "Desktop, tablet & mobile" },
-    { id: "handoff", label: "Handoff", value: "Source code & documentation" },
-    { id: "support", label: "Support", value: "30 days after launch" },
+    {
+      id: "delivery",
+      placementId: "product-attr-delivery",
+      keyId: "key-delivery",
+      keyPlacementId: "key-attr-delivery",
+      label: "Delivery",
+      value: "15–20 business days",
+    },
+    {
+      id: "pages",
+      placementId: "product-attr-pages",
+      keyId: "key-pages",
+      keyPlacementId: "key-attr-pages",
+      label: "Pages",
+      value: "Up to 8 unique pages",
+    },
+    {
+      id: "cms",
+      placementId: "product-attr-cms",
+      keyId: "key-cms",
+      keyPlacementId: "key-attr-cms",
+      label: "Content editing",
+      value: "CMS included",
+    },
+    {
+      id: "responsive",
+      placementId: "product-attr-responsive",
+      keyId: "key-responsive",
+      keyPlacementId: "key-attr-responsive",
+      label: "Devices",
+      value: "Desktop, tablet & mobile",
+    },
+    {
+      id: "handoff",
+      placementId: "product-attr-handoff",
+      keyId: "key-handoff",
+      keyPlacementId: "key-attr-handoff",
+      label: "Handoff",
+      value: "Source code & documentation",
+    },
+    {
+      id: "support",
+      placementId: "product-attr-support",
+      keyId: "key-support",
+      keyPlacementId: "key-attr-support",
+      label: "Support",
+      value: "30 days after launch",
+    },
   ],
   options: [
     {

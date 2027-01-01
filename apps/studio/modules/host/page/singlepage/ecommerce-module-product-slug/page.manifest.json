@@ -1,9 +1,9 @@
 {
   "id": "ecommerce-module-product-slug",
-  "title": "Страница товара",
+  "title": "Product overview",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Категория, описание товара, характеристики и оформление заказа в соответствии с доступностью предложения.",
+  "description": "A physical product, a service or a wallet deposit with product media, specifications, offers and linked Website Builder widgets.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
@@ -40,6 +40,22 @@
     {
       "id": "ecommerce.product.overview-default",
       "path": "../../../../ecommerce/product/singlepage/overview-default"
+    },
+    {
+      "id": "ecommerce.product.gallery",
+      "path": "../../../../ecommerce/product/singlepage/gallery"
+    },
+    {
+      "id": "ecommerce.product.card",
+      "path": "../../../../ecommerce/product/singlepage/card"
+    },
+    {
+      "id": "rbac.widget.subject-me-ecommerce-module-deposit-find",
+      "path": "../../../../rbac/widget/singlepage/subject-me-ecommerce-module-deposit-find"
+    },
+    {
+      "id": "ecommerce.widget.deposit-find",
+      "path": "../../../../ecommerce/widget/singlepage/deposit-find"
     }
   ],
   "figma": {

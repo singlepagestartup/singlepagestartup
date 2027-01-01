@@ -234,15 +234,15 @@ reviewTask.costs = [
     at: "2026-11-19T10:39:00+03:00",
     title: "Подготовка ответа · OpenRouter",
     status: "Завершена",
-    amount: "12 токенов",
-    transfer: "12 токенов · Мастерская Север → Ассистент студии",
+    amount: "12 USD",
+    transfer: "12 USD · Мастерская Север → Ассистент студии",
   },
   {
     id: "RUN-2183",
     at: "2026-11-19T10:37:00+03:00",
     title: "Подготовка ответа · OpenRouter",
     status: "Отказ провайдера",
-    amount: "0 токенов",
+    amount: "0 USD",
   },
 ];
 reviewTask.terms =

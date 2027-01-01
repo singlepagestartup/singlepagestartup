@@ -5,9 +5,9 @@ import {
   render as renderSubjectMeCrmModuleFormRequestCreate,
 } from "./subject-me-crm-module-form-request-create";
 import {
-  policy as policySubjectMeEcommerceModuleTokenFind,
-  render as renderSubjectMeEcommerceModuleTokenFind,
-} from "./subject-me-ecommerce-module-token-find";
+  policy as policySubjectMeEcommerceModuleDepositFind,
+  render as renderSubjectMeEcommerceModuleDepositFind,
+} from "./subject-me-ecommerce-module-deposit-find";
 import {
   policy as policySubjectMeEcommerceModuleProductListDefault,
   render as renderSubjectMeEcommerceModuleProductListDefault,
@@ -93,8 +93,8 @@ export const content = {
   variants: {
     "subject-me-crm-module-form-request-create":
       policySubjectMeCrmModuleFormRequestCreate,
-    "subject-me-ecommerce-module-token-find":
-      policySubjectMeEcommerceModuleTokenFind,
+    "subject-me-ecommerce-module-deposit-find":
+      policySubjectMeEcommerceModuleDepositFind,
     "subject-me-ecommerce-module-product-list-default":
       policySubjectMeEcommerceModuleProductListDefault,
     "subject-me-ecommerce-module-product-overview-default":
@@ -111,8 +111,8 @@ export const content = {
   renderers: {
     "subject-me-crm-module-form-request-create":
       renderSubjectMeCrmModuleFormRequestCreate,
-    "subject-me-ecommerce-module-token-find":
-      renderSubjectMeEcommerceModuleTokenFind,
+    "subject-me-ecommerce-module-deposit-find":
+      renderSubjectMeEcommerceModuleDepositFind,
     "subject-me-ecommerce-module-product-list-default":
       renderSubjectMeEcommerceModuleProductListDefault,
     "subject-me-ecommerce-module-product-overview-default":

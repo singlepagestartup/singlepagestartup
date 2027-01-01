@@ -8,6 +8,7 @@ export function ArticleFindCardDefault(props: IComponentProps = {}) {
       categories={p.categories}
       articles={p.articles}
       embedded={props.embedded}
+      categorySlug={props.categorySlug}
       title={props.title}
       description={props.description}
       pageSize={props.pageSize}

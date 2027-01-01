@@ -91,7 +91,7 @@ async function run() {
             {
               column: "variant",
               method: "eq",
-              value: "subject-me-ecommerce-module-token-find",
+              value: "subject-me-ecommerce-module-deposit-find",
             },
           ],
         },

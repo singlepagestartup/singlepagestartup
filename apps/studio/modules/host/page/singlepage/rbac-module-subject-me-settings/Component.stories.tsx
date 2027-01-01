@@ -8,7 +8,7 @@ const meta = {
   title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Settings",
   component: Model,
   parameters: { layout: "fullscreen" },
-  args: { variant: "rbac-module-subject-me-settings" },
+  args: { language: "en", variant: "rbac-module-subject-me-settings" },
 } satisfies Meta<
   Extract<
     ComponentProps<typeof Model>,
@@ -19,7 +19,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-export const English: Story = { args: { language: "en" } };
 export const SignInMethods: Story = { args: { initialSection: "sign-in" } };
 export const Purchases: Story = { args: { initialSection: "purchases" } };
 export const Privacy: Story = { args: { initialSection: "data" } };
@@ -29,18 +28,14 @@ export const Error: Story = { args: { state: "error" } };
 export const SaveProfile: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement.querySelector("main")!);
-    const field = await canvas.findByRole("textbox", { name: "Имя" });
+    const field = await canvas.findByRole("textbox", { name: "Name" });
     await userEvent.clear(field);
-    await userEvent.type(field, "Алекс");
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Сохранить профиль" }),
-    );
-    await expect(await canvas.findByText("Профиль сохранён.")).toBeVisible();
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Открыть профиль" }),
-    );
+    await userEvent.type(field, "Alex");
+    await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
+    await expect(await canvas.findByText("Profile saved.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Open profile" }));
     await expect(
-      await canvas.findByRole("heading", { name: "Алекс" }),
+      await canvas.findByRole("heading", { name: "Alex" }),
     ).toBeVisible();
   },
 };

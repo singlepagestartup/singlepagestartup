@@ -60,6 +60,6 @@ export const variants = [
   "subject-me-ecommerce-module-store-product-detail",
   "subject-me-ecommerce-module-store-product-edit",
   "subject-me-ecommerce-module-store-products",
-  "subject-me-ecommerce-module-token-find",
+  "subject-me-ecommerce-module-deposit-find",
   "subject-overview-ecommerce-module-product-list-card-default",
 ];

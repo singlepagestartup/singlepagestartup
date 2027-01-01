@@ -218,7 +218,7 @@ test("Dummy зачисляет точную сумму и отправляет �
       currency === "USD" ? "?depositWalletId=" + fixture.walletId : "";
     await page.waitForURL(host + "/ru/ecommerce" + query + "#wallet-plans");
     const catalog = page.locator(
-      '[data-module="rbac"][data-variant="subject-me-ecommerce-module-token-find"]',
+      '[data-module="rbac"][data-variant="subject-me-ecommerce-module-deposit-find"]',
     );
     await catalog
       .getByRole("heading", { level: 1, name: "Пополнить счёт", exact: true })

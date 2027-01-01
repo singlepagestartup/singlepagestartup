@@ -7,8 +7,8 @@ export function Component(props: IComponentProps = {}) {
     <AuthenticationPresentation
       variant="content-registration-split"
       content={props.language === "en" ? englishContent : content}
-      media="stack"
-      asideIcon="shield-check"
+      media="cover"
+      asideIcon="envelope"
     >
       {props.children}
     </AuthenticationPresentation>

@@ -1,6 +1,9 @@
 export const variant = "card";
 
 export interface IProductCardAttribute {
+  placementId?: string;
+  keyId?: string;
+  keyPlacementId?: string;
   id: string;
   label: string;
   value: string;
@@ -86,6 +89,9 @@ export interface ProductCardProps {
   showMedia?: boolean;
   badge?: string;
   category: string;
+  categoryId?: string;
+  categoryPlacementId?: string;
+  purchaseOnly?: boolean;
   priceLabel: string;
   title: string;
   subtitle: string;
@@ -107,7 +113,14 @@ export interface ProductCardProps {
   maxQuantity?: number;
   available?: boolean;
   className?: string;
-  onAddToCart?: (selection: IProductCardSelection) => void | Promise<void>;
+  onAddToCart?: (
+    selection: IProductCardSelection,
+    quote: {
+      currency: string;
+      unitPrice: number;
+      description: string;
+    },
+  ) => void | Promise<void>;
   onCheckout?: (checkout: IProductCardCheckout) => void | Promise<void>;
 }
 

@@ -108,6 +108,7 @@ export const ProductCartDefault = memo(function ProductCartDefault(
       data-ds-layer="singlepage"
       data-module="ecommerce"
       data-model="product"
+      data-id={item.productId}
       data-variant={props.variant ?? "cart-default"}
     >
       <a
@@ -177,6 +178,7 @@ export const ProductCartDefault = memo(function ProductCartDefault(
                 variant="plain"
                 aria-label={`Increase ${item.title} quantity`}
                 className="h-11 w-11 px-0"
+                disabled={item.canIncrease === false}
                 onClick={() => onIncrease?.(item)}
               >
                 <Plus className="h-5 w-5" />
@@ -184,7 +186,7 @@ export const ProductCartDefault = memo(function ProductCartDefault(
             </div>
           )}
           <span className="text-sm font-semibold text-foreground">
-            {formatCartMoney(item.price * item.quantity)}
+            {formatCartMoney(item.price * item.quantity, item.currency)}
           </span>
         </div>
       </div>

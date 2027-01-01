@@ -1,25 +1,19 @@
 {
   "intro": {
     "title": "Создайте аккаунт",
-    "paragraphs": ["Укажите электронную почту и придумайте пароль."]
+    "paragraphs": ["Подтвердите почту, затем придумайте пароль."]
   },
   "images": [
     {
       "src": "/module-assets/images/singlepage/generated/living-focus/singlepagestartup-photography-project-start-v1-square.png",
       "alt": "Женщина работает над проектом с ноутбуком и блокнотом.",
       "assetId": "singlepage-generated-living-focus-photography-project-start-v1-square"
-    },
-    {
-      "src": "/module-assets/images/singlepage/generated/living-focus/singlepagestartup-photography-project-progress-v1-square.png",
-      "alt": "Мужчина изучает набросок проекта рядом с ноутбуком.",
-      "assetId": "singlepage-generated-living-focus-photography-project-progress-v1-square"
     }
   ],
   "aside": {
-    "title": "Перед загрузкой файлов",
+    "title": "Какую почту указать?",
     "paragraphs": [
-      "Прочитайте, как обрабатываются и хранятся материалы: какие сведения передаются провайдерам ИИ и как долго резервные копии могут храниться после удаления.",
-      "[Обработка материалов](/materials-processing)"
+      "Выберите адрес, к которому у вас всегда есть доступ. Он пригодится для входа и восстановления пароля."
     ]
   }
 }

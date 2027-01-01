@@ -1,17 +1,11 @@
-import type { BlogCommentData } from "../../../../blog/article";
+import type { ArticleContentAccess } from "../../../../blog/article";
+
 export const variant = "blog-module-article-slug";
 
-export interface IComponentVariantProps {
-  variant?: "blog-module-article-slug";
+export interface IComponentProps {
+  variant?: typeof variant;
   articleSlug?: string;
-  comments?: BlogCommentData[];
-  totalComments?: number;
-}
-
-type IVariantInputs = NonNullable<IComponentVariantProps>;
-
-export interface IComponentProps extends Omit<IVariantInputs, "variant"> {
-  variant?: "blog-module-article-slug";
+  access?: ArticleContentAccess;
 }
 
 export interface IComponentPropsExtended extends IComponentProps {}

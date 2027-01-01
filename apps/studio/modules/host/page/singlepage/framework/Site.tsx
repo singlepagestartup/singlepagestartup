@@ -49,7 +49,7 @@ interface ISiteShellProps {
   skipLink?: ReactNode;
   content?: ICodeFrameworkWebsiteContent;
   resolveLink?: IFrameworkPageViewProps["resolveLink"];
-  active?: "framework" | "services" | "modules" | "blog" | "tokens";
+  active?: "framework" | "services" | "modules" | "blog";
   acquisition?: boolean;
   lang?: "en" | "ru";
 }

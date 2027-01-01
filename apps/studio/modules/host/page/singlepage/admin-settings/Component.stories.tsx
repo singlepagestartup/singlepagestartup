@@ -23,8 +23,8 @@ export const Running: Story = {
   args: { scanState: "running" },
 };
 
-export const FailedRussian: Story = {
-  args: { scanState: "failed", language: "ru" },
+export const Failed: Story = {
+  args: { scanState: "failed" },
 };
 
 export const Baseline: Story = {

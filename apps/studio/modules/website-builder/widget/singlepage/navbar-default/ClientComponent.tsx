@@ -92,7 +92,7 @@ export function NavbarDefault({
             <a
               className="hidden min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 lg:inline-flex"
               target="_top"
-              href="/?path=/story/modules-host-models-page-singlepage-framework-service-list--default"
+              href="/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-find--default"
             >
               Каталог агентов <Icon name="arrow-right" className="size-4" />
             </a>

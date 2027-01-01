@@ -1,6 +1,9 @@
 export const variant = "cart-default";
 
 export interface ProductCartDefaultItem {
+  currency?: string;
+  productId?: string;
+  canIncrease?: boolean;
   id: string;
   slug: string;
   title: string;

@@ -3,7 +3,6 @@ import { Component as Widget } from "../../../widget/index";
 import type { Meta, StoryObj } from "@storybook/react";
 
 import { defaultArticleOverviewDefaultProps } from "./Component";
-import { frameworkArticlePreviews } from "../../index";
 
 const meta = {
   id: "modules-blog-models-article-singlepage-overview-default",
@@ -37,5 +36,3 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-export const Hono: Story = { args: frameworkArticlePreviews[2] };
-export const LocalStack: Story = { args: frameworkArticlePreviews[4] };

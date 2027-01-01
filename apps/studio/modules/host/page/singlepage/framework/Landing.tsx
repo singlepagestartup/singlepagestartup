@@ -8,7 +8,6 @@ import {
   productExamplePreviews,
   parseCodeFrameworkWebsite,
 } from "./content";
-import { frameworkModules } from "./Modules/content";
 import { SiteShell, PreviewLink, siteStyles } from "./Site";
 import { Icon, kit } from "./primitives";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
@@ -44,15 +43,12 @@ export default function CodeFrameworkLanding({
       <span className="sr-only">({label["external-link-hint"]})</span>
     </a>
   );
-  const featuredModules = content.articles.links
-    .map((link) =>
-      frameworkModules.find(
-        (module) => link.href === `/framework/modules/${module.id}`,
-      ),
-    )
-    .filter((module): module is (typeof frameworkModules)[number] =>
-      Boolean(module),
-    );
+  const featuredModules = content.articles.links.flatMap(({ href, text }) => {
+    const id = href.split("/").pop();
+    if (!id || !landingArtwork.articles[id]) return [];
+    const [name, responsibility] = text.split(": ");
+    return [{ id, name, responsibility: responsibility ?? name }];
+  });
   return (
     <SiteShell
       active="framework"

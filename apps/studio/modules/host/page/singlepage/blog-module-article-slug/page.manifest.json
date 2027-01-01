@@ -1,9 +1,9 @@
 {
   "id": "blog-module-article-slug",
-  "title": "Blog: Find By Id Article Overview",
+  "title": "Blog Article Overview",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Supplied Framework architecture guide, with code, linked sources, author, date, contents and adjacent guides.",
+  "description": "A public article with linked Website Builder blocks, a private continuation and a Social discussion.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
@@ -18,10 +18,6 @@
       "path": "../../../../blog/widget/singlepage/article-overview-default"
     },
     {
-      "id": "website-builder.widget.content-offer",
-      "path": "../../../../website-builder/widget/singlepage/content-offer"
-    },
-    {
       "id": "social.profile.article-find-by-id-comment-form-default",
       "path": "../../../../social/profile/singlepage/article-find-by-id-comment-form-default"
     },
@@ -30,12 +26,16 @@
       "path": "../../../../social/profile/singlepage/compact"
     },
     {
-      "id": "social.profile.card",
-      "path": "../../../../social/profile/singlepage/card"
-    },
-    {
       "id": "social.widget.profile-article-find-by-id-comment-find-default",
       "path": "../../../../social/widget/singlepage/profile-article-find-by-id-comment-find-default"
+    },
+    {
+      "id": "website-builder.widget.content-definition-grid",
+      "path": "../../../../website-builder/widget/singlepage/content-definition-grid"
+    },
+    {
+      "id": "website-builder.widget.content-rich",
+      "path": "../../../../website-builder/widget/singlepage/content-rich"
     }
   ],
   "figma": {

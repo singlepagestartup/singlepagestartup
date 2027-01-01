@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { formatWalletTokens } from "@sps/shared-utils";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { orderPaymentProviderLabel } from "@sps/rbac/models/subject/sdk/model";
 import { ReceiptDownload } from "../../ReceiptDownload";
@@ -29,7 +28,7 @@ export function OrderCheckoutDetails({
 }: IDetailsProps) {
   const ru = language === "ru";
   const checkout = order.customerDetails?.checkout;
-  const workExpenses = checkout?.workExpenses ?? checkout?.tokenExpenses;
+  const workExpenses = checkout?.workExpenses;
   const delivery = checkout?.delivery ?? [];
   const receipts = checkout?.receipts ?? [];
   const period = [
@@ -64,13 +63,9 @@ export function OrderCheckoutDetails({
           <Field label={ru ? "Оплачено по заказу" : "Paid for this order"}>
             {workExpenses.exactAmount !== undefined
               ? formatCurrencyAmount(workExpenses.exactAmount, language)
-              : workExpenses.currencySlug === "token"
-                ? formatWalletTokens(workExpenses.amount, language, {
-                    approximate: true,
-                  })
-                : new Intl.NumberFormat(language, {
-                    maximumFractionDigits: workExpenses.precision,
-                  }).format(workExpenses.amount)}
+              : new Intl.NumberFormat(language, {
+                  maximumFractionDigits: workExpenses.precision,
+                }).format(workExpenses.amount)}
              {workExpenses.symbol}
           </Field>
         )}

@@ -1,14 +1,18 @@
 {
   "id": "blog-module-category-slug",
-  "title": "Host Page / blog-module-category-slug",
+  "title": "Blog Category Overview",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Framework page composed from public Studio model and widget entries.",
+  "description": "Category membership, search and related topics.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
   },
   "blocks": [
+    {
+      "id": "host.layout.website",
+      "path": "../../../layout/singlepage/website"
+    },
     {
       "id": "blog.widget.category-overview-default",
       "path": "../../../../blog/widget/singlepage/category-overview-default"
@@ -20,10 +24,6 @@
     {
       "id": "blog.widget.category-find-card",
       "path": "../../../../blog/widget/singlepage/category-find-card"
-    },
-    {
-      "id": "website-builder.widget.content-offer",
-      "path": "../../../../website-builder/widget/singlepage/content-offer"
     }
   ],
   "figma": {

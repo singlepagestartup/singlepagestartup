@@ -8,7 +8,7 @@ const meta = {
   title: "Modules/Host/Page/Singlepage/Social/Chat/List",
   component: Model,
   parameters: { layout: "fullscreen" },
-  args: { variant: "social-module-chat-list" },
+  args: { language: "en", variant: "social-module-chat-list" },
 } satisfies Meta<
   Extract<ComponentProps<typeof Model>, { variant: "social-module-chat-list" }>
 >;
@@ -16,7 +16,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-export const English: Story = { args: { language: "en" } };
 export const Conversation: Story = { args: { conversation: true } };
 export const WithMessages: Story = {
   args: { populated: true, conversation: true },
@@ -32,23 +31,23 @@ export const SearchAndOpen: Story = {
   args: { populated: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement.querySelector("main")!);
-    const input = await canvas.findByRole("searchbox", { name: "Поиск чатов" });
-    await userEvent.type(input, "неизвестный");
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Сбросить поиск" }),
-    );
+    const input = await canvas.findByRole("searchbox", {
+      name: "Search chats",
+    });
+    await userEvent.type(input, "unknown");
+    await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
     await expect(input).toHaveValue("");
-    await userEvent.type(input, "Разраб");
-    const row = canvas.getByRole("button", { name: /Разработка/ });
+    await userEvent.type(input, "Engin");
+    const row = canvas.getByRole("button", { name: /Engineering/ });
     await userEvent.click(row);
     await expect(
-      await canvas.findByRole("heading", { name: "Разработка" }),
+      await canvas.findByRole("heading", { name: "Engineering" }),
     ).toBeVisible();
-    const back = canvas.queryByRole("button", { name: "К списку чатов" });
+    const back = canvas.queryByRole("button", { name: "Back to chats" });
     if (back && back.getClientRects().length > 0) {
       await userEvent.click(back);
       const selected = await canvas.findByRole("button", {
-        name: /Разработка/,
+        name: /Engineering/,
       });
       await expect(selected).toHaveAttribute("aria-pressed", "true");
       await expect(selected).toBeVisible();

@@ -25,8 +25,8 @@ test("settings use the plural route and full-page navigation in both languages",
       expect(html).toContain(
         "modules-host-models-page-singlepage-" +
           story +
-          "--" +
-          (language === "en" ? "english" : "default"),
+          "--default" +
+          (language === "ru" ? "&amp;args=language:ru" : ""),
       );
     }
   }

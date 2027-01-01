@@ -135,10 +135,10 @@ export function CartDrawerDefault(props?: IComponentProps) {
       />
     );
   }
-  return <LegacyCartDrawerDefault {...props} />;
+  return <ItemCartDrawer {...props} />;
 }
 
-function LegacyCartDrawerDefault(props?: IComponentProps) {
+function ItemCartDrawer(props?: IComponentProps) {
   const {
     items,
     isOpen,
@@ -155,9 +155,16 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
   };
   const ru = items.length === 0 && props?.emptyLanguage === "ru";
   const [clearOpen, setClearOpen] = useState(false);
-  const totals = getCartTotals(items);
+  const [review, setReview] = useState(false);
+  const count = items.reduce((sum, item) => sum + item.quantity, 0);
+  const currencies = Array.from(
+    new Set(items.map((item) => item.currency ?? "USD")),
+  );
   const [demoOpen, setDemoOpen] = useState(isOpen);
-  useEffect(() => setDemoOpen(isOpen), [isOpen]);
+  useEffect(() => {
+    setDemoOpen(isOpen);
+    if (!isOpen) setReview(false);
+  }, [isOpen]);
   const open = isOpen && (onClose ? true : demoOpen);
   if (!open) {
     return null;
@@ -192,11 +199,11 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
             <div className="flex h-20 shrink-0 items-center justify-between border-b border-border bg-card px-6">
               <div className="flex items-center gap-3">
                 <Dialog.Title className="text-2xl font-semibold text-foreground">
-                  {ru ? "Корзина" : "Cart"}
+                  {ru ? "Корзина" : review ? "Order review" : "Cart"}
                 </Dialog.Title>
-                {totals.itemCount > 0 ? (
+                {count > 0 ? (
                   <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-primary text-primary-foreground px-2 text-sm font-semibold">
-                    {totals.itemCount}
+                    {count}
                   </span>
                 ) : null}
               </div>
@@ -245,8 +252,10 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
                       <li key={item.id} className="py-5 first:pt-0 last:pb-0">
                         <Product
                           variant="cart-default"
-                          href={productOverviewStoryHref}
+                          href={item.href ?? productOverviewStoryHref}
                           item={item}
+                          compact={review}
+                          showRemove={!review}
                           onDecrease={onDecrease}
                           onIncrease={onIncrease}
                           onRemove={onRemove}
@@ -258,42 +267,67 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
                 </div>
 
                 <div className="shrink-0 border-t border-border bg-card px-6 py-5">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-sm text-muted-foreground">
-                      <span>
-                        Subtotal ({totals.itemCount}{" "}
-                        {totals.itemCount === 1 ? "item" : "items"})
-                      </span>
-                      <span>{formatCartMoney(totals.subtotal)}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-sm text-muted-foreground">
-                      <span>Consultation discount</span>
-                      <span className="text-foreground">-10%</span>
-                    </div>
-                    <div className="border-t border-border pt-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-base text-foreground">Total</span>
-                        <span className="text-3xl font-semibold text-foreground">
-                          {formatCartMoney(totals.total)}
-                        </span>
+                  {review && (
+                    <p
+                      role="status"
+                      className="mb-4 text-sm text-muted-foreground"
+                    >
+                      {currencies.length > 1 &&
+                        "Each currency gets its own invoice. "}
+                      This is a preview. No payment has been taken.
+                    </p>
+                  )}
+                  {currencies.map((currency) => {
+                    const group = items.filter(
+                      (item) => (item.currency ?? "USD") === currency,
+                    );
+                    const { discount, total } = getCartTotals(group);
+                    return (
+                      <div key={currency} className="space-y-3">
+                        {discount > 0 && (
+                          <div className="flex items-center justify-between text-sm text-muted-foreground">
+                            <span>Consultation discount</span>
+                            <span>−{formatCartMoney(discount, currency)}</span>
+                          </div>
+                        )}
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="text-sm text-muted-foreground">
+                            Total · {currency}
+                          </span>
+                          <span className="text-2xl font-semibold tabular-nums">
+                            {formatCartMoney(total, currency)}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    );
+                  })}
 
-                  <a
-                    className={kit.button + " mt-6 w-full"}
-                    href={checkoutHref}
-                    target="_top"
-                  >
-                    Proceed to checkout
-                  </a>
-                  <button
-                    className={kit.danger + " mt-3 w-full"}
-                    onClick={() => setClearOpen(true)}
-                    type="button"
-                  >
-                    Clear cart
-                  </button>
+                  {items.some((item) => item.currency) ? (
+                    <button
+                      className={kit.button + " mt-6 w-full"}
+                      type="button"
+                      onClick={() => setReview(!review)}
+                    >
+                      {review ? "Edit cart" : "Review order"}
+                    </button>
+                  ) : (
+                    <a
+                      className={kit.button + " mt-6 w-full"}
+                      href={checkoutHref}
+                      target="_top"
+                    >
+                      Proceed to checkout
+                    </a>
+                  )}
+                  {!review && (
+                    <button
+                      className={kit.danger + " mt-3 w-full"}
+                      onClick={() => setClearOpen(true)}
+                      type="button"
+                    >
+                      Clear cart
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -301,7 +335,7 @@ function LegacyCartDrawerDefault(props?: IComponentProps) {
               open={clearOpen}
               onOpenChange={setClearOpen}
               title="Clear cart?"
-              description={`Remove all ${items.length} items from your cart? You can add products again from Services.`}
+              description={`Remove all ${items.length} items from your cart? You can add them again later.`}
               confirmLabel="Clear cart"
               onConfirm={() => onClear?.()}
             />
@@ -339,4 +373,4 @@ const Button = forwardRefControl<
   );
 });
 const productOverviewStoryHref =
-  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--default";
+  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--service";

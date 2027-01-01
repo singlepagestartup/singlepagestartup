@@ -10,10 +10,11 @@ export interface ArticleFindCardDefaultArticle {
   title: string;
   excerpt: string;
   excerptContent?: ReactNode;
-  media?: { id: string; src: string; alt: string }[];
+  media?: { id: string; placementId?: string; src: string; alt: string }[];
   coverImage: string;
   category: string;
   categorySlug?: string;
+  categoryPlacementId?: string;
   date: string;
   createdAt?: string;
   content?: string;
@@ -26,6 +27,7 @@ export interface ArticleFindCardDefaultArticle {
 
 export type ArticleFindCardDefaultProps = {
   embedded?: boolean;
+  categorySlug?: string;
   title?: string;
   description?: ReactNode;
   categories: BlogCategoryTab[];

@@ -26,10 +26,7 @@ import {
   type IFunnelDefinition,
   type IFunnelStage,
 } from "@sps/crm/models/funnel/sdk/model";
-import {
-  CUSTOMER_WORK_OFFER_CHOICE_REQUIRED,
-  formatWalletTokens,
-} from "@sps/shared-utils";
+import { CUSTOMER_WORK_OFFER_CHOICE_REQUIRED } from "@sps/shared-utils";
 import {
   assertSingleUnitPerOrder,
   getHttpErrorType,
@@ -4077,10 +4074,7 @@ export class Service {
       throw new Error("Conflict error. The paid order currency is unavailable");
     }
     const code = currency.slug.toUpperCase();
-    const amount =
-      currency.slug === "token"
-        ? formatWalletTokens(payment.price, "ru", { approximate: true })
-        : new Decimal(payment.price).toFixed().replace(".", ",");
+    const amount = new Decimal(payment.price).toFixed().replace(".", ",");
     return this.postOrderNotice(task, {
       key: orderPaymentMessageKey(payment.id),
       text: `Оплата заказа подтверждена. Получено ${amount} ${currency.symbol || code}.`,

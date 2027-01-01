@@ -2,7 +2,7 @@
   "$schema": "../../../../../block.schema.json",
   "id": "ecommerce.product.overview-default",
   "title": "Ecommerce Product / Overview Default",
-  "description": "Singlepage product model variant that composes the full service detail overview from product model parts and shared content sections.",
+  "description": "A product with gallery, seller options, specifications and Website Builder content.",
   "layer": "singlepage",
   "state": "draft",
   "source": {
@@ -17,27 +17,17 @@
   },
   "contentSlots": [
     {
-      "name": "hero",
+      "name": "product",
       "type": "list",
       "required": true
     },
     {
-      "name": "purchase",
-      "type": "list",
-      "required": true
-    },
-    {
-      "name": "stats",
+      "name": "gallery",
       "type": "list",
       "required": false
     },
     {
-      "name": "related",
-      "type": "list",
-      "required": false
-    },
-    {
-      "name": "cta",
+      "name": "widgets",
       "type": "list",
       "required": false
     }

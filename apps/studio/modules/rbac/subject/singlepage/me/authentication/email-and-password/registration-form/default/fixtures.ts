@@ -3,7 +3,7 @@ import type { ISubjectRegistrationFormDefaultProps } from "./interface";
 export const defaultSubjectRegistrationFormDefaultProps: ISubjectRegistrationFormDefaultProps =
   {
     variant: "me-authentication-email-and-password-registration-form-default",
-    title: "Create an account",
+    title: "Email verification",
     description: "We’ll send a verification code to your email address.",
     demoNote: "Registration preview. It uses a sample code.",
     emailLabel: "Email address",

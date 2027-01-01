@@ -9,9 +9,9 @@ const meta = {
     data: {
       id: "strategy",
       slug: "marketing-strategy",
-      title: { ru: "Маркетинговая стратегия" },
+      title: { en: "Marketing strategy" },
     },
-    language: "ru",
+    language: "en",
     quantity: 2,
     priceLabel: "9 800 ₽",
     coverUrl:
@@ -28,7 +28,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Historical: Story = {
   args: {
-    data: { id: "audit", title: { und: "Аудит сайта" } },
+    data: { id: "audit", title: { und: "Website audit" } },
     coverUrl: undefined,
     priceLabel: undefined,
   },

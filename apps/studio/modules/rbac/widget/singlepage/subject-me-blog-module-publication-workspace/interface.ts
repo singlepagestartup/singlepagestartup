@@ -2,7 +2,6 @@ export const variant = "subject-me-blog-module-publication-workspace" as const;
 export interface IComponentProps {
   variant?: typeof variant;
   empty?: boolean;
-  longValues?: boolean;
   articleId?: string;
   accessState?: "no-profile" | "denied";
   settingsHref?: string;

@@ -18,14 +18,13 @@ export function ProductOverviewDefaultWidget(props: IComponentProps = {}) {
       data-model="widget"
       data-variant={props.variant ?? "product-overview-default"}
     >
-      {props.purchase?.catalogOffer && (
-        <h2 className="mb-6 text-2xl font-semibold tracking-tight sm:text-3xl">
-          {props.purchase.catalogOffer.language === "ru"
-            ? "Страница товара"
-            : "Product page"}
-        </h2>
-      )}
-      <Product {...props} variant="overview-default" />
+      <Product
+        variant="overview-default"
+        product={props.product ?? defaultProductOverviewDefaultProps.product}
+        gallery={props.gallery ?? defaultProductOverviewDefaultProps.gallery}
+        widgets={props.widgets ?? defaultProductOverviewDefaultProps.widgets}
+        purchase={props.purchase}
+      />
     </div>
   );
 }

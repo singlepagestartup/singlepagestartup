@@ -3,22 +3,17 @@ export type { INavbarButtonsProps } from "./interface";
 import { Component as Button } from "../../../button/index";
 
 const defaultLinks = [
-  { label: "Framework", href: "/framework", story: "framework" },
+  { label: "Framework", href: "/framework", story: "framework--default" },
+  { label: "Blog", href: "/blog", story: "blog-module-article-find--default" },
   {
-    label: "Modules",
-    href: "/framework/modules",
-    story: "framework-module-find",
-  },
-  { label: "Blog", href: "/blog", story: "blog-module-article-find" },
-  {
-    label: "Tokens",
+    label: "Add funds",
     href: "/ecommerce",
-    story: "ecommerce-module-token-find",
+    story: "ecommerce-module-product-slug--deposit",
   },
   {
-    label: "AI agent services",
+    label: "Services",
     href: "/framework/services",
-    story: "framework-service-list",
+    story: "ecommerce-module-product-find--default",
   },
 ];
 export function Component({
@@ -32,20 +27,19 @@ export function Component({
   const links =
     language === "ru"
       ? [
-          { label: "Главная", href: "/", story: "framework" },
+          { label: "Главная", href: "/", story: "framework--default" },
           {
-            label: "Модули",
-            href: "/framework/modules",
-            story: "framework-module-find",
+            label: "Блог",
+            href: "/blog",
+            story: "blog-module-article-find--default",
           },
-          { label: "Блог", href: "/blog", story: "blog-module-article-find" },
           ...(catalog && orientation === "horizontal"
             ? []
             : [
                 {
                   label: catalog ? "Каталог агентов" : "Услуги",
                   href: "/framework/services",
-                  story: "framework-service-list",
+                  story: "ecommerce-module-product-find--default",
                 },
               ]),
         ]
@@ -66,7 +60,7 @@ export function Component({
           label={link.label}
           href={
             link.story
-              ? `/?path=/story/modules-host-models-page-singlepage-${link.story}--default`
+              ? `/?path=/story/modules-host-models-page-singlepage-${link.story}`
               : link.href
           }
           target={link.story ? "_top" : undefined}

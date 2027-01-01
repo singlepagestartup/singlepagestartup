@@ -46,6 +46,7 @@ export function Component({
         {articles.map((article) => (
           <Article
             key={article.id}
+            id={article.id}
             variant="card"
             layout={cardLayout}
             title={article.title}
@@ -55,6 +56,7 @@ export function Component({
             coverImage={article.coverImage}
             target={article.target}
             category={article.category}
+            media={article.media}
             actionLabel={articleActionLabel}
           />
         ))}

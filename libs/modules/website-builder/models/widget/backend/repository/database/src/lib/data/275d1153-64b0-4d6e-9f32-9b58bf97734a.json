@@ -4,18 +4,18 @@
     "ru": "Создайте аккаунт"
   },
   "subtitle": {
-    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Enter your email address and choose a password.\"}]}]}",
-    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Укажите электронную почту и придумайте пароль.\"}]}]}"
+    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Verify your email, then choose a password.\"}]}]}",
+    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Подтвердите почту, затем придумайте пароль.\"}]}]}"
   },
   "description": {
-    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Before uploading files\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Read how materials are processed and stored: what information is shared with AI providers and how long backups may remain after deletion.\"}]}]}",
-    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Перед загрузкой файлов\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Прочитайте, как обрабатываются и хранятся материалы: какие сведения передаются провайдерам ИИ и как долго резервные копии могут храниться после удаления.\"}]}]}"
+    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Which email should I use?\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Choose an address you can always access. You’ll use it to sign in and reset your password.\"}]}]}",
+    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Какую почту указать\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Выберите адрес, к которому у вас всегда есть доступ. Он пригодится для входа и восстановления пароля.\"}]}]}"
   },
   "anchor": null,
   "className": null,
   "id": "275d1153-64b0-4d6e-9f32-9b58bf97734a",
   "createdAt": "2026-10-17T21:43:19.593Z",
-  "updatedAt": "2026-12-22T20:04:19.984Z",
+  "updatedAt": "2027-01-01T18:59:00.000Z",
   "variant": "content-authentication-default",
   "adminTitle": "Create an account",
   "slug": "ai-chat-9aa9a2dd-adca-4b3f-8138-b6b1cbd080ba-content"

@@ -1,25 +1,19 @@
 {
   "intro": {
     "title": "Create an account",
-    "paragraphs": ["Enter your email address and choose a password."]
+    "paragraphs": ["Verify your email, then choose a password."]
   },
   "images": [
     {
       "src": "/module-assets/images/singlepage/generated/living-focus/singlepagestartup-photography-project-start-v1-square.png",
       "alt": "A woman working on her project with a notebook and laptop.",
       "assetId": "singlepage-generated-living-focus-photography-project-start-v1-square"
-    },
-    {
-      "src": "/module-assets/images/singlepage/generated/living-focus/singlepagestartup-photography-project-progress-v1-square.png",
-      "alt": "A man reviewing his sketches.",
-      "assetId": "singlepage-generated-living-focus-photography-project-progress-v1-square"
     }
   ],
   "aside": {
-    "title": "Before uploading files",
+    "title": "Which email should I use?",
     "paragraphs": [
-      "Read how materials are processed and stored: what information is shared with AI providers and how long backups may remain after deletion.",
-      "[Processing materials](/materials-processing)"
+      "Choose an address you can always access. You’ll use it to sign in and reset your password."
     ]
   }
 }

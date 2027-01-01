@@ -1,70 +1,30 @@
 import { variant, type IComponentProps } from "./interface";
-import { Component as Layout } from "../../../layout";
 import { Component as EcommerceModuleWidget } from "../../../../ecommerce/widget";
-import { getCatalogCategory } from "../shared/Catalog";
-import { CatalogPage, MissingCatalogItem } from "../shared/CatalogPage";
+import { CatalogPage } from "../shared/CatalogPage";
+import { catalogHref } from "../shared/Catalog";
 
-export function Component({
-  language = "ru",
-  categorySlug = "design",
-}: IComponentProps = {}) {
-  if (categorySlug === "development")
-    return (
-      <div data-module="host" data-model="page" data-variant={variant}>
-        <Layout
-          variant="website"
-          activeHref="/ecommerce/products"
-          footer="compact"
-        >
-          <EcommerceModuleWidget variant="category-overview-default" />
-        </Layout>
-      </div>
-    );
-  const data = getCatalogCategory(categorySlug, language);
+export function Component({ language = "en" }: IComponentProps = {}) {
+  const ru = language === "ru";
   return (
     <CatalogPage variant={variant} language={language}>
-      {data ? (
-        <EcommerceModuleWidget
-          variant="category-overview-default"
-          category={{
-            title: data.title,
-            subtitle: "",
-            language,
-            embedded: true,
-            media: data.image ? (
-              <img src={data.image} alt="" className="size-full object-cover" />
-            ) : null,
-          }}
-          description={
-            data.description ? (
-              <p className="text-sm leading-5 text-muted-foreground sm:text-base sm:leading-6">
-                {data.description}
-              </p>
-            ) : null
-          }
-          products={data.products.map((product) => ({
-            id: product.slug,
-            slug: product.slug,
-            href: product.href,
-            language,
-            title: product.title,
-            subtitle: "",
-            category: data.title,
-            categories: product.category ? [product.category] : [],
-            image: product.image,
-            showMedia: Boolean(product.image),
-            priceLabel: "",
-            shortDescription: product.summary,
-            techStack: [],
-            available: false,
-            priceNote: product.priceLabel,
-            className:
-              "rounded-3xl [&>a]:mx-3 [&>a]:mt-3 [&>a]:aspect-[4/3] [&>a]:rounded-2xl",
-          }))}
-        />
-      ) : (
-        <MissingCatalogItem language={language} />
-      )}
+      <EcommerceModuleWidget
+        variant="category-overview-default"
+        category={{
+          language,
+          title: ru ? "Разработка" : "Development",
+          subtitle: ru
+            ? "Сайты и приложения для вашего проекта."
+            : "Websites and applications for your project.",
+          backHref: catalogHref("/framework/services"),
+        }}
+        description={
+          <p>
+            {ru
+              ? "Найдите услугу и сравните доступные предложения."
+              : "Search the collection, then open a service to compare prices and options."}
+          </p>
+        }
+      />
     </CatalogPage>
   );
 }

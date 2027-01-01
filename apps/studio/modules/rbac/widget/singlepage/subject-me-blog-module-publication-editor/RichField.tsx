@@ -182,7 +182,7 @@ export function RichField({
         "aria-label": label,
         "aria-multiline": "true",
         class:
-          "prose dark:prose-invert scroll-mt-24 min-h-8 max-w-none text-lg leading-8 text-foreground outline-none [&_p]:my-4 [&_p:first-child]:mt-0 [&_blockquote]:border-primary/40 [&_blockquote]:text-muted-foreground",
+          "prose dark:prose-invert scroll-mt-24 min-h-8 max-w-none text-lg leading-8 text-foreground outline-none [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:leading-tight [&_p]:my-4 [&_p:first-child]:mt-0 [&_blockquote]:border-primary/40 [&_blockquote]:text-muted-foreground",
       },
       handleKeyDown(view, event) {
         const { empty, $from } = view.state.selection;

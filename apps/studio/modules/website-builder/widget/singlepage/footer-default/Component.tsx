@@ -15,9 +15,13 @@ import {
 import { Component as Logotype } from "../../../logotype/index";
 
 const repository = "https://github.com/singlepagestartup/singlepagestartup";
-const storyLink = (label: string, story: string): IFooterLink => ({
+const storyLink = (
+  label: string,
+  story: string,
+  example = "default",
+): IFooterLink => ({
   label,
-  href: `/?path=/story/modules-host-models-page-singlepage-${story}--default`,
+  href: `/?path=/story/modules-host-models-page-singlepage-${story}--${example}`,
   target: "_top",
 });
 
@@ -31,15 +35,14 @@ export const defaultFooterDefaultProps: FooterDefaultProps = {
       title: "Build",
       links: [
         storyLink("Code Framework", "framework"),
-        storyLink("Modules", "framework-module-find"),
         { label: "Get the code", href: repository, target: "_top" },
       ],
     },
     {
       title: "Prepare",
       links: [
-        storyLink("AI agent services", "framework-service-list"),
-        storyLink("Plans and tokens", "ecommerce-module-token-find"),
+        storyLink("Services", "ecommerce-module-product-find"),
+        storyLink("Add funds", "ecommerce-module-product-slug", "deposit"),
       ],
     },
     {
@@ -60,8 +63,6 @@ export const defaultFooterDefaultProps: FooterDefaultProps = {
     },
   ] satisfies IFooterColumn[],
   legalLinks: [
-    storyLink("Privacy", "privacy"),
-    storyLink("Terms", "terms"),
     {
       label: "MIT License",
       href: `${repository}/blob/main/LICENSE`,

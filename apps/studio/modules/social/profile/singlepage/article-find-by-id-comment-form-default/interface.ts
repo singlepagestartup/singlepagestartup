@@ -3,6 +3,8 @@ export const variant = "article-find-by-id-comment-form-default";
 export type ProfileArticleFindByIdCommentFormDefaultProps = {
   placeholder: string;
   submitLabel: string;
+  onPost?: (text: string) => void;
+  replyingTo?: string;
 };
 
 type IVariantInputs = NonNullable<

@@ -21,6 +21,7 @@ export function ArticleRelatedDefault(props?: IComponentProps) {
       data-ds-layer="singlepage"
       data-module="blog"
       data-model="article"
+      data-id={props?.id}
       data-variant={props?.variant ?? "related-default"}
     >
       <div className="mb-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">

@@ -21,11 +21,9 @@ const routes = {
     "rbac-module-subject-me-authentication-select-method-split",
   "/rbac/subject/authentication/email-and-password/registration":
     "rbac-module-subject-me-authentication-registration-split",
-  "/rbac/subject/settings": "rbac-module-subject-me-settings",
+  "/rbac/subjects/settings": "rbac-module-subject-me-settings",
   "/reset-password": "rbac-module-subject-me-authentication-reset-password",
   "/framework": "framework",
-  "/privacy": "privacy",
-  "/terms": "terms",
 } as const;
 
 export function AccountPreview({

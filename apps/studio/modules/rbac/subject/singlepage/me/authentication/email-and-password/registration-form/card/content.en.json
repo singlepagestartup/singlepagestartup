@@ -1,5 +1,5 @@
 {
-  "title": "Create an account",
+  "title": "Email verification",
   "description": ["We will send a verification code to your email address."],
   "successDescription": ["Open your account to set up your profile."],
   "labels": {

@@ -4,7 +4,7 @@ import { Component as Page } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-crm-module-store-workspace",
-  title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/CRM/Store/Workspace",
+  title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/CRM/Store/Management",
   component: Page,
   argTypes: {
     storeId: { control: false },
@@ -14,7 +14,10 @@ const meta = {
     },
   },
   parameters: { layout: "fullscreen" },
-  args: { variant: "rbac-module-subject-me-crm-module-store-workspace" },
+  args: {
+    language: "en",
+    variant: "rbac-module-subject-me-crm-module-store-workspace",
+  },
 } satisfies Meta<
   Extract<
     ComponentProps<typeof Page>,
@@ -24,11 +27,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-export const English: Story = { args: { language: "en" } };
 export const Empty: Story = { args: { empty: true } };
 export const Loading: Story = { args: { state: "loading" } };
 export const Error: Story = { args: { state: "error" } };
-export const LongValues: Story = { args: { longValues: true } };
 
 export const Create: Story = {
   name: "Create company",
@@ -42,6 +43,7 @@ export const ProductCreate: Story = {
   args: { screen: "productCreate" },
 };
 export const ProductDetail: Story = {
+  name: "Product Overview",
   args: { screen: "productDetail" },
 };
 export const ProductEdit: Story = {
@@ -60,12 +62,14 @@ export const Orders: Story = {
   args: { screen: "orders" },
 };
 export const OrderDetail: Story = {
+  name: "Order Overview",
   args: { screen: "orderDetail" },
 };
 export const Customers: Story = {
   args: { screen: "customers" },
 };
 export const CustomerDetail: Story = {
+  name: "Customer Overview",
   args: { screen: "customerDetail" },
 };
 export const Employees: Story = {
@@ -75,6 +79,7 @@ export const EmployeeCreate: Story = {
   args: { screen: "employeeCreate" },
 };
 export const EmployeeDetail: Story = {
+  name: "Employee Overview",
   args: { screen: "employeeDetail" },
 };
 export const Tasks: Story = {
@@ -84,6 +89,7 @@ export const TaskCreate: Story = {
   args: { screen: "taskCreate" },
 };
 export const TaskDetail: Story = {
+  name: "Task Overview",
   args: { screen: "taskDetail" },
 };
 export const Funnels: Story = { args: { screen: "funnels" } };

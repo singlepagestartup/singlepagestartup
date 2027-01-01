@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { ArticleCover } from "../cover/Component";
 import { Component as SharedIcon } from "../../../../shared/icon";
 import type {
   IComponentProps,
@@ -35,28 +36,28 @@ export const ArticleCard = memo<IComponentProps>(function ArticleCard(
     target,
     layout = "balanced",
   } = { ...defaultArticleCardProps, ...props };
+  const cover = (
+    <ArticleCover
+      id={props?.id}
+      layout={layout}
+      placementId={media?.[0]?.placementId}
+      fileId={media?.[0]?.id}
+      coverImage={media?.[0]?.src ?? coverImage}
+      title={media?.[0]?.alt ?? ""}
+    />
+  );
   if (layout === "module" || layout === "guide")
     return (
       <article
         className={`group relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card hover:border-foreground ${layout === "guide" ? "flex flex-col p-5" : "p-4"}`}
         data-module="blog"
         data-model="article"
+        data-id={props?.id}
         data-variant="card"
         data-ds-block="blog.article.card"
         data-card-layout={layout}
       >
-        <img
-          src={media?.[0]?.src ?? coverImage}
-          alt={media?.[0]?.alt ?? ""}
-          width={1254}
-          height={1254}
-          loading="lazy"
-          className={
-            layout === "guide"
-              ? "mb-4 aspect-[4/3] w-full rounded-xl bg-default object-contain"
-              : "aspect-square w-full object-contain"
-          }
-        />
+        {cover}
         {layout === "guide" ? (
           <span className="text-xs text-muted-foreground">{category}</span>
         ) : null}
@@ -114,6 +115,7 @@ export const ArticleCard = memo<IComponentProps>(function ArticleCard(
       data-card-layout={layout}
       data-module="blog"
       data-model="article"
+      data-id={props?.id}
       data-variant={props?.variant ?? "card"}
     >
       {editorial && (
@@ -135,15 +137,7 @@ export const ArticleCard = memo<IComponentProps>(function ArticleCard(
           </h3>
         </div>
       )}
-      <div
-        className={`aspect-square overflow-hidden ${compact ? "rounded-xl" : ""}`}
-      >
-        <img
-          src={media?.[0]?.src ?? coverImage}
-          alt={media?.[0]?.alt ?? ""}
-          className="h-full w-full object-cover"
-        />
-      </div>
+      {cover}
       <div className={`flex min-w-0 flex-col ${compact ? "" : "p-5 sm:p-6"}`}>
         {!editorial && (
           <>
@@ -183,12 +177,15 @@ export const ArticleCard = memo<IComponentProps>(function ArticleCard(
                 href={item.src}
                 target="_blank"
                 rel="noreferrer"
-                className="relative z-10 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                className="relative z-10 block size-16 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
               >
-                <img
-                  src={item.src}
-                  alt={item.alt}
-                  className="size-16 rounded-lg object-cover"
+                <ArticleCover
+                  id={props?.id}
+                  layout="compact"
+                  placementId={item.placementId}
+                  fileId={item.id}
+                  coverImage={item.src}
+                  title={item.alt}
                 />
               </a>
             ))}
@@ -229,13 +226,17 @@ export const frameworkArticlePreviews: IArticlePreview[] = fixture.records.map(
       coverImage: presentation.coverImage,
       media: [
         {
-          id: `${record.id}:cover`,
+          id: presentation.coverId,
+          placementId: presentation.coverPlacementId,
           src: presentation.coverImage,
           alt: presentation.coverAlt,
         },
       ],
       category: presentation.categoryLabel,
       categorySlug: presentation.categorySlug,
+      categoryPlacementId: presentation.categoryPlacementId,
+      authorPlacementId: presentation.authorPlacementId,
+      authorId: fixture.presentation.author.id,
       createdAt,
       date: createdAt
         ? new Intl.DateTimeFormat("en-US", {

@@ -27,7 +27,7 @@ export const workspaceLinks = [
   },
   {
     path: "/ecommerce",
-    story: "ecommerce-module-token-find",
+    story: "ecommerce-module-product-slug",
     ru: "Пополнить счёт",
     en: "Add funds",
   },
@@ -59,19 +59,21 @@ export const resolveFrameworkLink: FrameworkLinkResolver = (href) => {
     return { href: storyHref(adminStory), target: "_top" };
   const route = matchHostPage(pathname);
   if (!route) return href;
-  const arg = route.startsWith("/framework/modules/")
-    ? "moduleSlug"
-    : route.startsWith("/framework/services/") ||
-        route.startsWith("/ecommerce/products/")
-      ? "productSlug"
-      : route.startsWith("/blog/categories/") ||
-          route.startsWith("/ecommerce/categories/")
-        ? "categorySlug"
-        : route.startsWith("/blog/articles/") ||
-            route.startsWith("/framework/blog/articles/")
-          ? "articleSlug"
-          : undefined;
   const slug = pathname.slice(pathname.lastIndexOf("/") + 1);
+  if (route === "/ecommerce/products/[ecommerce.products.slug]") {
+    const product =
+      slug === "wallet-rub-deposit"
+        ? "/ecommerce"
+        : slug === "website-development" || slug.startsWith("framework-")
+          ? "/framework/services/[ecommerce.products.slug]"
+          : route;
+    return { href: storyHref(hostPages[product]), target: "_top" };
+  }
+  const arg = route.startsWith("/blog/categories/")
+    ? "categorySlug"
+    : route.startsWith("/blog/articles/")
+      ? "articleSlug"
+      : undefined;
   // Storybook args are for fixture slugs only. Never forward a query or a token.
   const args =
     arg && /^[a-zA-Z0-9_-]+$/.test(slug)

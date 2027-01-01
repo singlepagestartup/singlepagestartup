@@ -40,7 +40,9 @@ export function SubjectMeProfileSettings({
       typeof target === "string"
         ? target
         : (target?.href ?? fallbackStory + story + "--default");
-    return en ? href.replace(/--default$/, "--english") : href;
+    return !en && href.startsWith("/?path=/story/")
+      ? href + "&args=language:ru"
+      : href;
   }
   const sections = [
     {
@@ -131,19 +133,19 @@ export function SubjectMeProfileSettings({
           </h2>
           <p className="max-w-prose text-sm leading-6 text-muted-foreground">
             {en
-              ? "The service shares the materials needed to process your requests with external AI providers. Read "
-              : "Для выполнения ваших запросов сервис передаёт нужные материалы внешним ИИ-провайдерам. Прочитайте, "}
-            <a
-              className="font-medium text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              href={fallbackStory + "privacy--default"}
-              target="_top"
-            >
-              {en
-                ? "how your materials are processed and stored"
-                : "как обрабатываются и хранятся ваши материалы"}
-            </a>
-            .
+              ? "The service sends the materials needed to process your requests to external AI providers."
+              : "Для выполнения ваших запросов сервис передаёт нужные материалы внешним ИИ-провайдерам."}
           </p>
+          <details className="text-sm leading-6">
+            <summary className="cursor-pointer font-medium">
+              {en ? "Before you share a file" : "Перед отправкой файла"}
+            </summary>
+            <p className="mt-2 text-muted-foreground">
+              {en
+                ? "Remove passwords and personal details that aren’t needed for the task. Only share files you have permission to use."
+                : "Уберите пароли и лишние персональные данные. Отправляйте только те файлы, на использование которых у вас есть разрешение."}
+            </p>
+          </details>
         </div>
       ),
     },

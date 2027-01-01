@@ -57,6 +57,7 @@ const pureEntries = new Map([
     "button",
     "calendar",
     "checkbox",
+    "radio-group",
     "command",
     "dialog",
     "dropdown-menu",
@@ -150,6 +151,7 @@ export function isPureStudioExternal(specifier: string): boolean {
   return [
     "@radix-ui/react-alert-dialog",
     "@radix-ui/react-checkbox",
+    "@radix-ui/react-radio-group",
     "@radix-ui/react-dialog",
     "@radix-ui/react-select",
     "@radix-ui/react-dropdown-menu",

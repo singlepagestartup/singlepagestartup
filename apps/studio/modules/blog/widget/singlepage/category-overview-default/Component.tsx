@@ -43,6 +43,7 @@ export function Component({
         <ArticleWidget
           variant="article-find-card-default"
           embedded
+          categorySlug={selected.slug}
           title="Articles in this category"
           categories={[]}
           articles={collection}

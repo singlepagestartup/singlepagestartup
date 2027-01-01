@@ -5,10 +5,13 @@ import type { variant } from "./interface";
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-blog-module-publication-workspace",
-  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Blog/Publication/Workspace",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Blog/Publication/Find",
   component: Widget,
   parameters: { layout: "fullscreen" },
-  args: { variant: "subject-me-blog-module-publication-workspace" },
+  args: {
+    language: "en",
+    variant: "subject-me-blog-module-publication-workspace",
+  },
 } satisfies Meta<
   Extract<ComponentProps<typeof Widget>, { variant: typeof variant }>
 >;

@@ -1,138 +1,122 @@
 "use client";
+import { useState } from "react";
+import { variant } from "./interface";
+import { Component as EcommerceModuleCart } from "../../../../ecommerce/cart";
+import type { CartItem } from "../../../../ecommerce/cart/shared";
+import type {
+  ProductOverviewDefaultProps,
+  ProductCardProps,
+} from "../../../../ecommerce/product";
+import { Component as Widget } from "../../../widget";
+import { Component as Layout } from "../../../layout";
+import { catalogHref } from "../shared/Catalog";
 
-import type { IComponentProps, IComponentVariantProps } from "./interface";
-export type { IComponentVariantProps } from "./interface";
-import { Component as EcommerceModuleCart } from "../../../../ecommerce/cart/index";
-import { defaultProductOverviewDefaultProps } from "../../../../ecommerce/product/index";
-import { Component as Widget } from "../../../widget/index";
-import { Component as Layout } from "../../../layout/index";
-import { useCallback, useState } from "react";
-
-import {
-  type CartItem,
-  websiteDevelopmentCartItem,
-} from "../../../../ecommerce/cart/shared";
-
-function getItemCount(items: CartItem[]) {
-  return items.reduce((sum, item) => sum + item.quantity, 0);
-}
-
-function upsertCartItem(
-  items: CartItem[],
-  item: Omit<CartItem, "quantity">,
-  quantity: number,
-) {
-  const existingItem = items.find((cartItem) => cartItem.id === item.id);
-
-  if (!existingItem) {
-    return [...items, { ...item, quantity }];
-  }
-
-  return items.map((cartItem) =>
-    cartItem.id === item.id
-      ? { ...cartItem, quantity: cartItem.quantity + quantity }
-      : cartItem,
-  );
-}
-
-function decreaseCartItem(items: CartItem[], item: CartItem) {
-  return items
-    .map((cartItem) =>
-      cartItem.id === item.id
-        ? { ...cartItem, quantity: cartItem.quantity - 1 }
-        : cartItem,
-    )
-    .filter((cartItem) => cartItem.quantity > 0);
-}
-
-const productOverviewStoryHref =
-  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--website-development";
-
-const productOverviewRelatedProducts =
-  defaultProductOverviewDefaultProps.related.map((product) => ({
-    ...product,
-    href: productOverviewStoryHref,
-    target: "_top" as const,
-  }));
+const route = "/ecommerce/products/[ecommerce.products.slug]";
 
 export function EcommerceCartFlowDefault({
-  variant = "ecommerce-module-product-slug",
-}: IComponentProps = {}) {
+  overview,
+}: {
+  overview: ProductOverviewDefaultProps;
+}) {
   const [items, setItems] = useState<CartItem[]>([]);
-  const [isCartOpen, setIsCartOpen] = useState(false);
-  const cartCount = getItemCount(items);
-
-  const handleAddToCart = useCallback(
-    (item: Omit<CartItem, "quantity">, quantity: number) => {
-      setItems((currentItems) => upsertCartItem(currentItems, item, quantity));
-      setIsCartOpen(true);
-    },
-    [],
-  );
-
-  const handleIncrease = useCallback((item: CartItem) => {
-    setItems((currentItems) =>
-      currentItems.map((cartItem) =>
-        cartItem.id === item.id
-          ? { ...cartItem, quantity: cartItem.quantity + 1 }
-          : cartItem,
-      ),
+  const [open, setOpen] = useState(false);
+  const { product } = overview;
+  const offers = product.offers?.map((offer) => ({
+    ...offer,
+    availableQuantity:
+      offer.availableQuantity == null
+        ? null
+        : offer.availableQuantity -
+          items.reduce(
+            (sum, item) =>
+              sum + (item.offerId === offer.id ? item.quantity : 0),
+            0,
+          ),
+  }));
+  function adjust(item: CartItem, delta: number) {
+    setItems((current) =>
+      current
+        .map((line) =>
+          line.id === item.id
+            ? { ...line, quantity: line.quantity + delta }
+            : line,
+        )
+        .filter((line) => line.quantity > 0),
     );
-  }, []);
-
-  const handleDecrease = useCallback((item: CartItem) => {
-    setItems((currentItems) => decreaseCartItem(currentItems, item));
-  }, []);
-
-  const handleRemove = useCallback((item: CartItem) => {
-    setItems((currentItems) =>
-      currentItems.filter((cartItem) => cartItem.id !== item.id),
-    );
-  }, []);
-
+  }
+  const add: ProductCardProps["onAddToCart"] = (selection, quote) => {
+    const id = JSON.stringify([
+      selection.productId,
+      selection.offerId,
+      selection.currencyId,
+      selection.optionValues,
+    ]);
+    const existing = items.find((item) => item.id === id);
+    if (existing) adjust(existing, selection.quantity);
+    else
+      setItems((current) => [
+        ...current,
+        {
+          id,
+          productId: selection.productId,
+          offerId: selection.offerId,
+          slug: product.slug,
+          title: product.title,
+          image: product.image,
+          quantity: selection.quantity,
+          price: quote.unitPrice,
+          priceLabel: quote.description,
+          currency: quote.currency,
+          href: catalogHref("/ecommerce/products/" + product.slug),
+        },
+      ]);
+    setOpen(true);
+  };
   return (
-    <div data-module="host" data-model="page" data-variant={variant}>
+    <div data-module="host" data-model="page" data-variant={variant} lang="en">
       <Layout
         variant="website"
-        activeHref="/ecommerce/products"
+        language="en"
+        activeHref={route}
+        footer="default"
+        signedIn={false}
         cartButton={
           <EcommerceModuleCart
             variant="button-default"
-            count={cartCount}
-            onClick={() => setIsCartOpen(true)}
+            label="Open cart"
+            count={items.reduce((sum, item) => sum + item.quantity, 0)}
+            onClick={() => setOpen(true)}
           />
         }
         cartDrawer={
           <EcommerceModuleCart
             variant="drawer-default"
-            items={items}
-            isOpen={isCartOpen}
+            isOpen={open}
+            onClose={() => setOpen(false)}
             onClear={() => setItems([])}
-            onClose={() => setIsCartOpen(false)}
-            onDecrease={handleDecrease}
-            onIncrease={handleIncrease}
-            onRemove={handleRemove}
+            items={items.map((item) => ({
+              ...item,
+              canIncrease:
+                offers?.find((offer) => offer.id === item.offerId)
+                  ?.availableQuantity !== 0,
+            }))}
+            onDecrease={(item) => adjust(item, -1)}
+            onIncrease={(item) => adjust(item, 1)}
+            onRemove={(item) => adjust(item, -item.quantity)}
           />
         }
       >
         <div
-          className="min-w-0"
           data-ds-page="host.page.ecommerce-module-product-slug"
+          data-ds-route={route}
+          className="min-w-0"
         >
           <Widget
             variant="default"
             externalModule="ecommerce"
             productProps={{
-              related: productOverviewRelatedProducts,
-              purchase: {
-                id: websiteDevelopmentCartItem.id,
-                slug: websiteDevelopmentCartItem.slug,
-                image: websiteDevelopmentCartItem.image,
-                title: websiteDevelopmentCartItem.title,
-                priceLabel: websiteDevelopmentCartItem.priceLabel,
-                price: websiteDevelopmentCartItem.price,
-                onAddToCart: handleAddToCart,
-              },
+              ...overview,
+              product: { ...product, offers, onAddToCart: add },
             }}
           />
         </div>

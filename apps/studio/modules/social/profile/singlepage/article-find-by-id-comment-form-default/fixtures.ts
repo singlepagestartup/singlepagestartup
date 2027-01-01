@@ -1,4 +1,4 @@
 export const defaultProfileArticleFindByIdCommentFormDefaultProps = {
-  placeholder: "Напишите комментарий…",
-  submitLabel: "Отправить комментарий",
+  placeholder: "Share your thoughts…",
+  submitLabel: "Post comment",
 };

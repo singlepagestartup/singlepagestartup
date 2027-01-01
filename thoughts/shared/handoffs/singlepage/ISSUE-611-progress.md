@@ -104,3 +104,11 @@ completed_date: 2026-12-30T23:55:57Z
 Для проверки в Modules → Host → Page → Singlepage откройте Social → Chat → List → Conversation или RBAC → Subject → Me → Billing → Wallet → Accounts. В обоих случаях основной пример воспроизводит состояние нового аккаунта. Для наполненных примеров выберите With Messages или Funded. Названия в дереве на английском, локализованные примеры доступны внутри групп. Для проверки атрибутов записи в инспекторе используйте селектор `[data-module][data-model][data-variant][data-id]`.
 
 Выполнена сборка Next.js с Webpack. Для съёмки запущен Host через `next start` и локальный API. Формы проверены без внешнего входа, оплаты или отправки писем. Тестовые записи удалены. [Различия экранов](../../research/singlepage/ISSUE-611.md#сверка-с-запущенным-host) и [порядок обновления данных](../../prs/singlepage/625_description.md#downstream-migration).
+
+## Проверка после объединения историй
+
+В Modules → Host → Page → Singlepage откройте Blog → Article → Overview. Переключатель `access` в Controls показывает закрытый блок с позиции гостя или читателя с доступом. В RBAC → Subject → Me → Blog → Publication откройте Find для списка, Edit для проверки черновика и публикации. В редакторе снимите замок с закрытого блока и проверьте, как меняется доступ. Отдельные демонстрации публикации и удаления заменены действиями формы и строки списка.
+
+В Ecommerce → Product → Overview доступны Default Physical Product, Default Service и Default Deposit. В первом примере выберите Gift box и две штуки. После добавления в корзину поменяйте продавца и валюту, затем нажмите Buy now. В корзине должен сохраниться прежний заказ в долларах. В Default Deposit выберите счёт перед переходом к оплате. Все платежи в примерах локальные.
+
+Перенос данных для действующих установок описан в [описании PR](../../prs/singlepage/625_description.md#downstream-migration).

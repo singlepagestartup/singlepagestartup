@@ -1,18 +1,25 @@
-import type { ArticleCoverProps } from "../cover/interface";
-
-import type { ArticleDetailProps } from "../detail/interface";
+import type { ReactNode } from "react";
+import type { IArticlePreview } from "../card/interface";
 
 export const variant = "overview-default";
 
-export type ArticleOverviewDefaultProps = ArticleDetailProps &
-  Pick<ArticleCoverProps, "coverImage">;
+export interface ArticleOverviewDefaultProps extends IArticlePreview {
+  tags: string[];
+  relatedArticles: IArticlePreview[];
+  widgets?: ReactNode;
+  tagsCard?: ReactNode;
+  breadcrumb?: ReactNode;
+  navigation?: ReactNode;
+  author?: ReactNode;
+  commentsContent?: ReactNode;
+}
 
-type IVariantInputs = NonNullable<
-  Partial<ArticleOverviewDefaultProps> & { variant?: "overview-default" }
->;
-
-export interface IComponentProps extends Omit<IVariantInputs, "variant"> {
+export interface IComponentProps extends Partial<ArticleOverviewDefaultProps> {
   variant?: "overview-default";
 }
 
 export interface IComponentPropsExtended extends IComponentProps {}
+
+export interface IContentsProps {
+  sections: IArticlePreview["outline"];
+}

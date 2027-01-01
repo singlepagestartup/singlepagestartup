@@ -18,7 +18,7 @@ export const Component = memo(function CustomerOrderLine({
     Object.values(data.title ?? {}).find(Boolean) ||
     (ru ? `Товар ${data.id}` : `Product ${data.id}`);
   const href = data.slug
-    ? "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--default"
+    ? "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--service"
     : undefined;
   const rowClass =
     "grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_fit-content(38%)] items-center gap-2 px-1 py-3 sm:gap-4 sm:px-2";

@@ -3,15 +3,14 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-page-singlepage-ecommerce-module-product-slug",
-  title: "Modules/Host/Page/Singlepage/Ecommerce/Product/Detail",
+  title: "Modules/Host/Page/Singlepage/Ecommerce/Product/Overview",
   component: Page,
   parameters: {
     layout: "fullscreen",
   },
   args: {
     variant: "ecommerce-module-product-slug",
-    language: "ru",
-    productSlug: "framework-business-brief",
+    productSlug: "stoneware-mug",
   },
 } satisfies Meta<
   Extract<
@@ -24,19 +23,12 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "Default",
+export const Default: Story = { name: "Default Physical Product" };
+export const Service: Story = {
+  name: "Default Service",
+  args: { productSlug: "website-development" },
 };
-export const English: Story = { args: { language: "en" } };
-export const WithImage: Story = { args: { withImage: true } };
-export const Landing: Story = { args: { productSlug: "framework-landing" } };
-export const Startup: Story = { args: { productSlug: "framework-startup" } };
-export const Deposit: Story = { args: { productSlug: "wallet-rub-deposit" } };
-export const WebsiteDevelopment: Story = {
-  args: { productSlug: "website-development", language: "en" },
-};
-export const NotFound: Story = { args: { productSlug: "missing-product" } };
-
-export const OfferAnalysis: Story = {
-  args: { productSlug: "framework-offer-analysis" },
+export const Deposit: Story = {
+  name: "Default Deposit",
+  args: { productSlug: "wallet-rub-deposit", language: "en", state: "ready" },
 };

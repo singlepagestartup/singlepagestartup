@@ -62,9 +62,7 @@ test("website settings expose the current-user profile, methods and data control
   expect(html).toContain("Добавить способ входа");
   expect(html).toContain("Посмотрите покупки и чеки.");
   expect(html).toContain("Материалы и удаление");
-  expect(html).toContain(
-    "modules-host-models-page-singlepage-privacy--default",
-  );
+  expect(html).toContain("Перед отправкой файла");
   expect(html).not.toContain("Удалить аккаунт");
   expect(html).not.toContain('name="current-password"');
   expect(html).not.toContain("Change avatar");

@@ -77,7 +77,7 @@ export function OrderSummaryDefault(props?: IComponentProps) {
             <Product
               variant="cart-default"
               compact={compact}
-              href={productOverviewStoryHref}
+              href={item.href ?? productOverviewStoryHref}
               item={item}
               onDecrease={onDecrease}
               onIncrease={onIncrease}
@@ -132,7 +132,7 @@ export function OrderSummaryDefault(props?: IComponentProps) {
 const ShieldCheck = createIcon("shield-check");
 const Lock = createIcon("lock-key");
 const productOverviewStoryHref =
-  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--default";
+  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--service";
 export const defaultOrderSummaryDefaultProps: OrderSummaryDefaultProps = {
   items: defaultCheckoutItems,
   compact: false,

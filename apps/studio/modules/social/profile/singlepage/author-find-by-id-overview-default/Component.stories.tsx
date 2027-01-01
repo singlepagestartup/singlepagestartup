@@ -6,7 +6,7 @@ import { defaultProfileAuthorFindByIdOverviewDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-social-models-profile-singlepage-author-find-by-id-overview-default",
-  title: "Modules/Social/Profile/Singlepage/Author/Detail",
+  title: "Modules/Social/Profile/Singlepage/Author/Find by ID/Overview",
   component: Profile,
   parameters: { layout: "fullscreen" },
   args: {

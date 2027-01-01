@@ -6,7 +6,10 @@ const meta = {
     "Modules/RBAC/Widget/Singlepage/Subject/Me/Authentication/Registration",
   component: Widget,
   parameters: { layout: "fullscreen" },
-  args: { variant: "subject-me-authentication-registration-split" },
+  args: {
+    language: "en",
+    variant: "subject-me-authentication-registration-split",
+  },
 } satisfies Meta<
   Extract<
     React.ComponentProps<typeof Widget>,

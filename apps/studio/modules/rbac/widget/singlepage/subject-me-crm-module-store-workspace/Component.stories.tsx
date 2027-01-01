@@ -6,7 +6,7 @@ import { demoWorkflows } from "../../../../crm/shared/demo-workflows";
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-crm-module-store-workspace",
-  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/CRM/Store/Workspace",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/CRM/Store/Management",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -18,6 +18,7 @@ const meta = {
     },
   },
   args: {
+    language: "en",
     variant: "subject-me-crm-module-store-workspace",
     companies,
     workflows: demoWorkflows,
@@ -31,5 +32,4 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-export const English: Story = { args: { language: "en" } };
 export const Empty: Story = { args: { companies: [] } };

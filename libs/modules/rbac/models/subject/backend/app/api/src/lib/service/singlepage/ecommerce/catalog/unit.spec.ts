@@ -190,7 +190,7 @@ function newStoreProduct(onCommit?: () => void) {
   const secondCurrency = randomUUID();
   const categoryId = randomUUID();
   const attributeId = randomUUID();
-  tables.currencies.push({ id: secondCurrency, slug: "token", title: "Token" });
+  tables.currencies.push({ id: secondCurrency, slug: "eur", title: "Euro" });
   tables.categories.push({ id: categoryId, variant: "default" });
   tables.attributes.push({ id: attributeId, string: { en: "Blue" } });
   const findAttributes = jest.fn().mockResolvedValue([{ id: attributeId }]);
@@ -337,7 +337,7 @@ describe("seller catalogue ownership and atomic writes", () => {
           adminTitle: "Основной магазин | Desk | 90.25 RUB",
         }),
         expect.objectContaining({
-          adminTitle: "Основной магазин | Desk | 100 Token",
+          adminTitle: "Основной магазин | Desk | 100 EUR",
         }),
       ]),
     );

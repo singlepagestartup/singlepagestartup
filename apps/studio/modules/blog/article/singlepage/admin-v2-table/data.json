@@ -229,7 +229,8 @@
       "name": "SinglePageStartup editorial",
       "slug": "sps-editorial",
       "role": "Architecture and implementation notes",
-      "avatar": "/module-assets/images/singlepage/intake/operator-logo-square-black.svg"
+      "avatar": "/module-assets/images/singlepage/intake/operator-logo-square-black.svg",
+      "id": "3a29176d-038a-4c17-8beb-3b361e644b9b"
     },
     "articles": [
       {
@@ -268,7 +269,11 @@
             "id": "guide-source-code"
           }
         ],
-        "categoryLabel": "Frontend"
+        "categoryLabel": "Frontend",
+        "coverId": "eb012eab-157e-4cae-84bd-3d0e82bd2e2c",
+        "coverPlacementId": "54235550-45f7-4f1f-b4f6-bdbf431fddc4",
+        "categoryPlacementId": "b3744504-65a9-4813-a53d-a5c8b5b6f02f",
+        "authorPlacementId": "f40466a8-204f-41d6-acc3-0b3eeeca5b7f"
       },
       {
         "id": "95811553-6412-4430-a8db-0c1be5631d80",
@@ -306,7 +311,11 @@
             "id": "guide-source-code"
           }
         ],
-        "categoryLabel": "Frontend"
+        "categoryLabel": "Frontend",
+        "coverId": "3c5c325f-03cf-4051-94a6-0ca4d426be5d",
+        "coverPlacementId": "4be92980-633e-4433-8201-b6f98e76935d",
+        "categoryPlacementId": "6405ef1a-f5fd-4bde-874f-d7b05fe2c94a",
+        "authorPlacementId": "43f7f628-ada7-4975-afbb-ec410c82e3a0"
       },
       {
         "id": "7de719b9-6c7f-4925-a97f-0d4d7dae93f0",
@@ -344,7 +353,11 @@
             "id": "guide-source-code"
           }
         ],
-        "categoryLabel": "Backend"
+        "categoryLabel": "Backend",
+        "coverId": "c2af153a-73e6-4d5f-bf82-103db6fd1db4",
+        "coverPlacementId": "44377ef4-16d6-4eb3-9edd-ff374770d440",
+        "categoryPlacementId": "c7241f32-e49d-490e-ab5d-b412fa74717c",
+        "authorPlacementId": "f21627d7-38ef-44fb-b0e2-e68e359c1d7d"
       },
       {
         "id": "0ae451d3-d56c-46b4-a3a6-750c3528f32d",
@@ -378,7 +391,11 @@
             "id": "guide-source-code"
           }
         ],
-        "categoryLabel": "Backend"
+        "categoryLabel": "Backend",
+        "coverId": "1f285862-49a3-4934-8c63-089cdd88ba54",
+        "coverPlacementId": "45aaaff2-9b39-4684-afec-35f74033edea",
+        "categoryPlacementId": "9cfaf434-6d88-429c-b5f3-90a676214933",
+        "authorPlacementId": "d19d21f5-6190-4cff-852e-8f7de693ff77"
       },
       {
         "id": "de6af517-d13f-4670-a0ee-5ddcb69d947a",
@@ -416,7 +433,11 @@
             "id": "guide-source-code"
           }
         ],
-        "categoryLabel": "DevOps"
+        "categoryLabel": "DevOps",
+        "coverId": "da5d79ba-0f21-4adb-ba93-261ce8171004",
+        "coverPlacementId": "ac2b696d-0cec-4e78-a1f5-5ac1682ae7d2",
+        "categoryPlacementId": "3b25a1e4-3f7c-4e87-afbf-11cb22a4c08d",
+        "authorPlacementId": "3e5e733f-6aad-4faf-9912-09744375ce3d"
       },
       {
         "id": "725ff2a9-5542-45b6-a3cf-26922238e4da",
@@ -450,7 +471,11 @@
             "id": "guide-source-code"
           }
         ],
-        "categoryLabel": "DevOps"
+        "categoryLabel": "DevOps",
+        "coverId": "694e5c50-8c3a-4441-b668-ad753bb5dcef",
+        "coverPlacementId": "94eb38d9-f458-4d40-8eff-dcbd6bdf68eb",
+        "categoryPlacementId": "54605c9f-b212-4523-959e-e6e7d14d331b",
+        "authorPlacementId": "94512694-63b2-4195-bbd1-711aca5fcec4"
       }
     ]
   }

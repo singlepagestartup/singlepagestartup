@@ -10,7 +10,7 @@ const meta = {
   },
   args: {
     variant: "social-module-profile-slug-author",
-    authorSlug: "sps-editorial",
+    authorSlug: "studio-author",
   },
   argTypes: { authorSlug: { control: "text" } },
 } satisfies Meta<
@@ -24,10 +24,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "Author profile",
-  args: { authorSlug: "studio-author" },
-};
-export const Missing: Story = { args: { authorSlug: "not-in-the-journal" } };
-
-export const Editorial: Story = { name: "Editorial team" };
+export const Default: Story = {};

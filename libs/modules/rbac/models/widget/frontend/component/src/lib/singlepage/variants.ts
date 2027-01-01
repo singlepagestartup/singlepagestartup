@@ -36,7 +36,7 @@ import { Component as SubjectMeEcommerceModuleStoreOverviewDefault } from "./sub
 import { Component as SubjectMeEcommerceModuleCategoryOverviewDefault } from "./subject-me-ecommerce-module-category-overview-default";
 import { Component as SubjectMeEcommerceModuleProductOverviewDefault } from "./subject-me-ecommerce-module-product-overview-default";
 import { Component as SubjectMeEcommerceModuleProductListDefault } from "./subject-me-ecommerce-module-product-list-default";
-import { Component as SubjectMeEcommerceModuleTokenFind } from "./subject-me-ecommerce-module-token-find";
+import { Component as SubjectMeEcommerceModuleDepositFind } from "./subject-me-ecommerce-module-deposit-find";
 import { Component as SubjectEcommerceOrder } from "./subject-ecommerce-order";
 import { Component as SubjectEcommerceProductListDefault } from "./subject-ecommerce-product-list-default";
 import { Component as SubjectMeAuthenticationResetPasswordDefault } from "./subject-me-authentication-reset-password-default";
@@ -142,7 +142,8 @@ export const variants = {
     SubjectMeEcommerceModuleProductOverviewDefault,
   "subject-me-ecommerce-module-product-list-default":
     SubjectMeEcommerceModuleProductListDefault,
-  "subject-me-ecommerce-module-token-find": SubjectMeEcommerceModuleTokenFind,
+  "subject-me-ecommerce-module-deposit-find":
+    SubjectMeEcommerceModuleDepositFind,
   "subject-ecommerce-order": SubjectEcommerceOrder,
   "subject-ecommerce-product-list-default": SubjectEcommerceProductListDefault,
   "subject-me-authentication-reset-password-default":

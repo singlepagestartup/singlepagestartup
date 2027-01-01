@@ -14,7 +14,7 @@ const meta = {
     },
   },
   parameters: { layout: "fullscreen" },
-  args: { variant: "rbac-module-subject-me-wallet-accounts" },
+  args: { language: "en", variant: "rbac-module-subject-me-wallet-accounts" },
 } satisfies Meta<
   Extract<
     ComponentProps<typeof Page>,
@@ -24,11 +24,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-export const English: Story = { args: { language: "en" } };
 export const Empty: Story = { args: { empty: true } };
 export const Loading: Story = { args: { state: "loading" } };
 export const Error: Story = { args: { state: "error" } };
-export const LongValues: Story = { args: { longValues: true } };
 
 export const Balance: Story = { args: { view: "balance" } };
 export const Funded: Story = { args: { funded: true, view: "list" } };

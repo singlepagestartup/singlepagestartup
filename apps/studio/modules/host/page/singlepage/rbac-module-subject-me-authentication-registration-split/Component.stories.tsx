@@ -6,7 +6,10 @@ const meta = {
     "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Authentication/Registration",
   component: Page,
   parameters: { layout: "fullscreen" },
-  args: { variant: "rbac-module-subject-me-authentication-registration-split" },
+  args: {
+    language: "en",
+    variant: "rbac-module-subject-me-authentication-registration-split",
+  },
 } satisfies Meta<
   Extract<
     React.ComponentProps<typeof Page>,
@@ -15,5 +18,4 @@ const meta = {
 >;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = { name: "Russian" };
-export const English: Story = { args: { language: "en" } };
+export const Default: Story = {};

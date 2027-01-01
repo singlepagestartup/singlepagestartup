@@ -1,4 +1,7 @@
 "use client";
+import { Button } from "@sps/shared-ui-shadcn/button";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import { LockKeyhole } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Component as Layout } from "../../../layout";
 import { Component as RbacModuleSubject } from "../../../../rbac/subject";
@@ -49,7 +52,7 @@ export function WorkspacePage({
     const target = resolveFrameworkLink(item.path);
     const href = typeof target === "string" ? target : target.href;
     return {
-      href: en ? href.replace(/--default$/, "--english") : href,
+      href: en ? href : href + "&args=language:ru",
       label: item[language],
     };
   });
@@ -111,27 +114,51 @@ export function WorkspacePage({
         >
           <div data-ds-page={"host.page." + variant} data-ds-route={path}>
             {!authenticated ? (
-              <WebsiteBuilderModuleWidget
-                variant="content-ecommerce-default"
-                title={title}
-              >
-                <p role="status">
-                  {en
-                    ? "Sign in to open this page."
-                    : "Войдите, чтобы открыть страницу."}{" "}
-                  <a
-                    className="font-medium underline underline-offset-4"
-                    target="_top"
-                    href={storyHref(
-                      hostPages[
-                        "/rbac/subject/authentication/email-and-password"
-                      ],
-                    )}
+              <section className="mx-auto grid min-h-[26rem] w-full max-w-lg items-center px-4 py-12 sm:px-6">
+                <div className="grid min-w-0 justify-items-center rounded-3xl border border-border bg-card px-6 py-8 text-center text-card-foreground sm:p-10">
+                  <span className="mb-5 grid size-12 place-items-center rounded-2xl bg-muted text-muted-foreground">
+                    <LockKeyhole aria-hidden className="size-5" />
+                  </span>
+                  <h1 className="text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]">
+                    {title}
+                  </h1>
+                  <p
+                    role="status"
+                    className="mt-2 text-sm leading-6 text-muted-foreground"
                   >
-                    {en ? "Sign in again" : "Войти снова"}
-                  </a>
-                </p>
-              </WebsiteBuilderModuleWidget>
+                    {loggedOut
+                      ? en
+                        ? "You’ve signed out. Sign in again to continue."
+                        : "Вы вышли из аккаунта. Войдите снова, чтобы продолжить."
+                      : en
+                        ? "Sign in to view this page."
+                        : "Чтобы открыть эту страницу, войдите в аккаунт."}
+                  </p>
+                  <Button
+                    asChild
+                    className={
+                      settingsFormStyles.primary + " mt-6 w-full sm:w-auto"
+                    }
+                  >
+                    <a
+                      target="_top"
+                      href={storyHref(
+                        hostPages[
+                          "/rbac/subject/authentication/email-and-password"
+                        ],
+                      )}
+                    >
+                      {loggedOut
+                        ? en
+                          ? "Sign in again"
+                          : "Войти снова"
+                        : en
+                          ? "Sign in"
+                          : "Войти"}
+                    </a>
+                  </Button>
+                </div>
+              </section>
             ) : state === "loading" || (state === "error" && !recovered) ? (
               <WebsiteBuilderModuleWidget
                 variant="content-ecommerce-default"

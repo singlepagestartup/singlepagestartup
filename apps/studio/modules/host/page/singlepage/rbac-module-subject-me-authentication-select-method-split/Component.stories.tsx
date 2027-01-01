@@ -7,6 +7,7 @@ const meta = {
   component: Page,
   parameters: { layout: "fullscreen" },
   args: {
+    language: "en",
     variant: "rbac-module-subject-me-authentication-select-method-split",
   },
 } satisfies Meta<
@@ -17,5 +18,4 @@ const meta = {
 >;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = { name: "Russian" };
-export const English: Story = { args: { language: "en" } };
+export const Default: Story = {};

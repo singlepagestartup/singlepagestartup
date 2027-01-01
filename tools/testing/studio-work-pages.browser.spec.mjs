@@ -31,9 +31,9 @@ const pages = {
     "Account settings",
   ],
   topup: [
-    "ecommerce-module-token-find",
-    "Подготовьте бизнес перед разработкой.",
-    "Prepare your business before you build.",
+    "ecommerce-module-product-slug",
+    "Пополнить счёт",
+    "Top up your RUB wallet",
   ],
   wallets: [
     "rbac-module-subject-me-wallet-accounts",
@@ -66,17 +66,72 @@ const main = page.locator("#storybook-root main");
 const role = (type, name) =>
   main.getByRole(type, { name, exact: typeof name === "string" });
 const button = (name) => role("button", name);
-async function open(key, state = "default") {
+async function open(key, state = "default", language = "ru") {
   const story = pages[key][0];
+  const example = key === "topup" ? "deposit" : state;
+  const args =
+    "language:" +
+    language +
+    (key === "topup" && state !== "default" ? ";state:" + state : "");
+  await openExample(story, example, args);
+}
+async function openExample(story, example = "default", args = "") {
   const url = new URL("iframe.html", base);
   url.searchParams.set(
     "id",
-    "modules-host-models-page-singlepage-" + story + "--" + state,
+    "modules-host-models-page-singlepage-" + story + "--" + example,
   );
   url.searchParams.set("viewMode", "story");
+  if (args) url.searchParams.set("args", args);
   await page.goto(url.href);
   await main.locator("h1").waitFor();
   await page.evaluate(() => document.fonts.ready);
+}
+async function exerciseProductAndArticle() {
+  await openExample("ecommerce-module-product-slug");
+  await checkLayout();
+  await button("Show gallery image 2").click();
+  await main.getByText("Gift box", { exact: false }).first().click();
+  await button("Increase quantity").click();
+  const purchase = main.locator("#product-purchase");
+  assert.match(await purchase.innerText(), /\$86/);
+  await button("Add to cart").click();
+  const cart = page.getByRole("dialog");
+  await cart.getByText(/\$86/).first().waitFor();
+  await cart.getByRole("button", { name: "Close cart" }).click();
+  await main.getByText("Field House", { exact: true }).click();
+  await main.getByText("EUR", { exact: true }).click();
+  assert.match(await purchase.innerText(), /€80/);
+  await button("Buy now").click();
+  await page.locator("input[type=email]").fill("buyer@example.test");
+  await page.getByRole("button", { name: /Review order/ }).click();
+  await page.getByText("Your order is ready to review").waitFor();
+  await page.getByRole("button", { name: "Open cart", exact: true }).click();
+  assert.equal(await cart.getByRole("listitem").count(), 1);
+  assert.match(await cart.innerText(), /\$86/);
+  assert.doesNotMatch(await cart.innerText(), /€80/);
+
+  await openExample("ecommerce-module-product-slug", "service");
+  await checkLayout();
+  assert.equal(await main.locator("h1").innerText(), "Website development");
+  assert.match(await purchase.innerText(), /\$4,999/);
+
+  await openExample("rbac-module-subject-me-blog-module-publication-editor");
+  assert(await role("radio", "Paid blocks").isChecked());
+  await button("Preview").click();
+  await role("tab", "Guest").click();
+  await main
+    .getByText("Purchase a linked product to read this section.")
+    .waitFor();
+  assert.equal(
+    await main.getByText("Pre-release checklist", { exact: true }).count(),
+    0,
+  );
+  await role("tab", "With access").click();
+  await main.getByText("Pre-release checklist", { exact: true }).waitFor();
+  await button("Back to editing").click();
+  await button("Make block public 2").click();
+  assert(await role("radio", "Public article").isChecked());
 }
 async function checkLayout() {
   assert.equal(await main.count(), 1, page.url());
@@ -927,7 +982,7 @@ async function exercise(width) {
   } else assert(await search.isVisible());
 
   await open("topup");
-  const deposit = main.locator('[data-variant="token-find"]');
+  const deposit = main.locator('[data-variant="deposit-find"]');
   const add = deposit.getByRole("button", {
     name: "Добавить в корзину",
     exact: true,
@@ -1005,31 +1060,30 @@ async function exercise(width) {
   await open("publications");
   assert.equal(await main.getByRole("combobox").count(), 0);
   const articles = role("list", "Мои публикации");
-  assert.equal(await articles.getByRole("listitem").count(), 3);
+  assert.equal(await articles.getByRole("listitem").count(), 4);
   const remove = button("Удалить статью · Дизайн-система в работе");
   await expectDanger(remove);
   await remove.press("Enter");
   const dialog = page.getByRole("alertdialog");
   await dialog.getByRole("button", { name: "Отмена" }).click();
   await expectFocus(remove);
-  assert.equal(await articles.getByRole("listitem").count(), 3);
+  assert.equal(await articles.getByRole("listitem").count(), 4);
   await remove.click();
   await dialog.getByRole("button", { name: "Удалить статью" }).click();
   await remove.waitFor({ state: "detached" });
-  assert.equal(await articles.getByRole("listitem").count(), 2);
-  await open("publications", "long-values");
+  assert.equal(await articles.getByRole("listitem").count(), 3);
   await checkLayout();
   await open("publications", "empty");
   await checkEmptyCollection("Публикаций пока нет.");
   assert.equal(await main.getByRole("combobox").count(), 0);
   await button("Новая статья").click();
-  await role("radio", "Черновик").check();
+  await role("radio", "Черновик").click();
   await role("textbox", "Заголовок").fill("Новый выпуск");
   await button("Сохранить черновик").click();
   await button("Мои публикации").click();
   await button(/Новый выпуск.*Черновик/).click();
   assert.equal(await role("textbox", "Заголовок").inputValue(), "Новый выпуск");
-  await role("radio", "Опубликована").check();
+  await role("radio", "Опубликована").click();
   const body = role("textbox", "Текст статьи");
   await body.fill("Что изменилось в этом выпуске.");
   await button("Опубликовать статью").click();
@@ -1042,20 +1096,21 @@ try {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 940 });
     if (width === 1500) await exerciseDesignBookmarks();
     await exerciseDesign(width);
+    await exerciseProductAndArticle();
     await exercise(width);
     for (const [key, [, ru, en]] of Object.entries(pages)) {
       for (const state of ["default", "english", "loading", "error"]) {
-        await open(key, state);
+        await open(
+          key,
+          state === "english" ? "default" : state,
+          state === "english" ? "en" : "ru",
+        );
         await checkLayout();
         const title = main.locator("h1");
         assert.equal(await title.innerText(), state === "english" ? en : ru);
         assert.equal(
           await title.evaluate((node) => getComputedStyle(node).fontSize),
-          key === "topup" && (state === "default" || state === "english")
-            ? width === 390
-              ? "40px"
-              : "64px"
-            : "30px",
+          "30px",
         );
         if (state === "loading") await main.getByText("Загрузка…").waitFor();
         else if (state === "error") {

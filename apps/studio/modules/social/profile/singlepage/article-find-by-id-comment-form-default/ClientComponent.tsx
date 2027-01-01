@@ -1,97 +1,67 @@
 "use client";
-
-import { defaultProfileArticleFindByIdCommentFormDefaultProps } from "./fixtures";
-import type {
-  IComponentProps,
-  ProfileArticleFindByIdCommentFormDefaultProps,
-} from "./interface";
-export type { ProfileArticleFindByIdCommentFormDefaultProps } from "./interface";
-
+import { useId, useState } from "react";
 import { Component as SharedIcon } from "../../../../shared/icon";
+import type { IComponentProps } from "./interface";
 
-import { forwardRef, type SVGProps, useState } from "react";
-import { twMerge as twMerge } from "tailwind-merge";
-import type IconGlyphs from "../../../../shared/icon/singlepage/phosphor/icons.json";
-interface IModuleIconProps extends SVGProps<SVGSVGElement> {
-  size?: number;
-}
-type IconName = keyof typeof IconGlyphs;
-function createIcon(name: IconName) {
-  const Component = forwardRef<SVGSVGElement, IModuleIconProps>(
-    function ModuleGlyph({ className, size = 20, children, ...props }, ref) {
-      return (
-        <span className="contents">
-          <Icon
-            name={name}
-            className={twMerge("h-5 w-5", className)}
-            svgProps={{ ...props, ref, width: size, height: size }}
-          />
-        </span>
-      );
-    },
-  );
-  Component.displayName = `Phosphor(${name})`;
-  return Component;
-}
-function Icon(props: {
-  name: keyof typeof IconGlyphs;
-  size?: 20 | 24;
-  className?: string;
-  svgProps?: React.SVGProps<SVGSVGElement>;
-}) {
-  return <SharedIcon {...props} variant="phosphor" />;
-}
-
-export function ProfileArticleFindByIdCommentFormDefault(
-  props?: IComponentProps,
-) {
-  const { placeholder, submitLabel } = {
-    ...defaultProfileArticleFindByIdCommentFormDefaultProps,
-    ...props,
-  };
+export function ProfileArticleFindByIdCommentFormDefault({
+  placeholder,
+  submitLabel,
+  onPost,
+  replyingTo,
+}: IComponentProps) {
+  const id = useId();
   const [comment, setComment] = useState("");
-  const canSubmit = comment.trim().length > 0;
+  const [posted, setPosted] = useState("");
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!canSubmit) {
-          return;
-        }
+        if (!comment.trim()) return;
+        if (onPost) onPost(comment.trim());
+        else setPosted(comment.trim());
         setComment("");
       }}
-      className="rounded-2xl border border-border bg-card p-5"
+      className="min-w-0 space-y-3"
       data-ds-block="social.profile.article-find-by-id-comment-form-default"
       data-ds-layer="singlepage"
       data-module="social"
       data-model="profile"
-      data-variant={props?.variant ?? "article-find-by-id-comment-form-default"}
+      data-variant="article-find-by-id-comment-form-default"
     >
-      <label
-        className="mb-3 block text-sm font-semibold"
-        htmlFor="social-comment-draft"
-      >
-        Ваш комментарий
+      <label className="block text-sm font-medium" htmlFor={id}>
+        {replyingTo ? "Reply to " + replyingTo : "Your comment"}
       </label>
       <textarea
-        id="social-comment-draft"
-        rows={3}
+        id={id}
+        rows={replyingTo ? 2 : 3}
         placeholder={placeholder}
         value={comment}
-        onChange={(event) => setComment(event.target.value)}
-        className="min-h-32 w-full resize-y rounded-xl border border-border bg-card px-4 py-3 text-base text-foreground outline-none transition focus:border-border focus:ring-1 focus:ring-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground"
+        onChange={(event) => {
+          setComment(event.target.value);
+        }}
+        className="block w-full min-w-0 resize-y rounded-xl border border-border bg-card px-4 py-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-muted-foreground"
       />
-      <div className="mt-3 flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {posted && !onPost && (
+          <p
+            role="status"
+            className="mr-auto min-w-0 whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]"
+          >
+            <span className="block font-medium text-foreground">
+              Your local comment
+            </span>
+            {posted}
+          </p>
+        )}
         <button
           type="submit"
-          disabled={!canSubmit}
-          className="inline-flex items-center gap-2 rounded-xl border border-border bg-primary text-primary-foreground px-4 py-2 text-sm transition hover:bg-primary disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
+          disabled={!comment.trim()}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition enabled:hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-muted-foreground disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <Send className="h-5 w-5" />
           {submitLabel}
+          <SharedIcon variant="phosphor" name="paper-plane-tilt" />
         </button>
       </div>
     </form>
   );
 }
-const Send = createIcon("paper-plane-tilt");

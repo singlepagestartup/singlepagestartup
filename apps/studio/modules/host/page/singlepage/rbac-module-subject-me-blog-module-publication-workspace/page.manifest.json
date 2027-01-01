@@ -3,7 +3,7 @@
   "title": "My publications",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Publication list, profile, new article, editor and the destination of previous product links.",
+  "description": "Publication list and article editor with public, private and paid blocks.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
@@ -24,10 +24,6 @@
     {
       "id": "rbac.widget.subject-me-blog-module-publication-editor",
       "path": "../../../../rbac/widget/singlepage/subject-me-blog-module-publication-editor"
-    },
-    {
-      "id": "rbac.widget.subject-me-blog-module-publication-products",
-      "path": "../../../../rbac/widget/singlepage/subject-me-blog-module-publication-products"
     }
   ],
   "figma": {

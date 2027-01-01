@@ -20,9 +20,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "Default",
-  args: { language: "ru" },
-};
-
-export const English: Story = { args: { language: "en" } };
+export const Default: Story = { args: { language: "en" } };

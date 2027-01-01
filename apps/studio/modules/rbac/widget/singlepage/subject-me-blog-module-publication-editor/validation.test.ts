@@ -30,16 +30,13 @@ test("blank and deleted sections do not unlock paid publication", () => {
   const section = {
     id: "example",
     kind: "text" as const,
-    title: "",
-    summary: "",
-    body: "<p></p>",
-    items: [" "],
+    body: { en: "<p></p>" },
   };
   expect(hasSection(section)).toBe(false);
-  expect(hasSection({ ...section, body: "<p>Text</p>" })).toBe(true);
-  expect(hasSection({ ...section, body: "<p>Text</p>", removed: true })).toBe(
-    false,
-  );
+  expect(hasSection({ ...section, body: { ru: "<p>Text</p>" } })).toBe(true);
+  expect(
+    hasSection({ ...section, body: { ru: "<p>Text</p>" }, removed: true }),
+  ).toBe(false);
 });
 
 test("only article text or media count in stored markup", () => {

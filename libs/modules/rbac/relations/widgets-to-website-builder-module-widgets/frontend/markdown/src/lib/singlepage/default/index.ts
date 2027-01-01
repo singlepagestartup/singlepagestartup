@@ -7,7 +7,7 @@ export const policy = {
   parentKey: "widgetId",
   parentVariants: [
     "subject-me-crm-module-form-request-create",
-    "subject-me-ecommerce-module-token-find",
+    "subject-me-ecommerce-module-deposit-find",
     "subject-me-ecommerce-module-product-list-default",
     "subject-me-ecommerce-module-product-overview-default",
     "subject-me-ecommerce-module-category-overview-default",

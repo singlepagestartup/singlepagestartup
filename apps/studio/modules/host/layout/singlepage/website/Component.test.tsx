@@ -55,8 +55,6 @@ test("website pages place their content inside the Layout's only main", () => {
     { variant: "ecommerce-module-product-find" },
     { variant: "rbac-module-subject-me-settings" },
     { variant: "social-module-chat-id-thread-id" },
-    { variant: "privacy" },
-    { variant: "terms" },
   ] as const;
   for (const props of pages) {
     const html = renderToStaticMarkup(<Page {...props} />);

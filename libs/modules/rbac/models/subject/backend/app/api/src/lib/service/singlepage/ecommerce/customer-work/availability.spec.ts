@@ -11,7 +11,11 @@ import {
 import { ProviderConnections } from "../../provider-connections";
 import { WorkRate } from "../../billing/work-rate";
 import { Service } from "./index";
-import { assertApprovedWorkRate, catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
+import {
+  assertApprovedWorkRate,
+  catalogFixedPriceLabel,
+  catalogUsagePriceLabel,
+} from "./utils";
 
 const scope = { productId: "product", storeId: "store", offerId: "offer" };
 
@@ -274,11 +278,11 @@ it("describes only complete quotes and actual per-token rates in the storefront"
   expect(
     catalogFixedPriceLabel([
       {
-        currency: { slug: "token", symbol: "SPS", title: "Token" },
+        currency: { slug: "usd", symbol: "$", title: "US dollar" },
         quote: { amount: "19.50", issues: [] },
       },
     ]),
-  ).toEqual({ ru: "≈ 20 SPS", en: "≈ 20 SPS" });
+  ).toEqual({ ru: "19,5 $", en: "19.5 $" });
   const rate = catalogUsagePriceLabel({
     currency: { slug: "usd", symbol: "$" },
     rates: [

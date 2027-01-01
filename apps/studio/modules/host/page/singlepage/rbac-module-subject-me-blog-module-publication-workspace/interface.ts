@@ -3,9 +3,8 @@ export const variant =
 export interface IComponentProps {
   variant?: typeof variant;
   empty?: boolean;
-  longValues?: boolean;
   create?: boolean;
-  screen?: "list" | "profile" | "new" | "edit" | "products";
+  screen?: "list" | "profile" | "new" | "edit";
   articleId?: string;
   access?: "guest" | "no-profile" | "denied";
   saveError?: boolean;

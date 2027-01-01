@@ -20,6 +20,3 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-
-import { frameworkContactForm } from "../../../shared/demo-crm";
-export const Framework: Story = { args: { form: frameworkContactForm } };

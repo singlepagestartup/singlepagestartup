@@ -2,6 +2,7 @@ export const variant = "compact";
 
 export type ProfileCompactProps = {
   inverse: boolean;
+  recordId?: string;
   name: string;
   role: string;
   avatar: string;

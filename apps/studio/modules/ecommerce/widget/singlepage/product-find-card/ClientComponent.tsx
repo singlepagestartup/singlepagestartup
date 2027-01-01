@@ -319,4 +319,4 @@ const ProductCardRow = memo(function ProductCardRow({
 });
 
 const productOverviewStoryHref =
-  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--default";
+  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--service";
