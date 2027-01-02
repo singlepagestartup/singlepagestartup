@@ -42,6 +42,7 @@ export interface IStoreData {
   attributeKeys: AttributeKey[];
   attributes: Attribute[];
   assignments: { bank: string; work: string };
+  hasUsdRevenueBank: boolean;
   crm: WorkflowFixture;
 }
 

@@ -1,3 +1,4 @@
+import { AI_AGENT_MAX_TOOL_ROUNDS } from "@sps/shared-utils";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -26,8 +27,8 @@ import {
 type TCustomerWork = Execution["modules"]["rbac"]["subject"]["customerWork"];
 type TSession = Pick<
   NonNullable<Awaited<ReturnType<TCustomerWork["openMcpForRun"]>>>,
-  "tools" | "describe" | "call" | "close" | "authorityKey"
->;
+  "tools" | "describe" | "call" | "close" | "authorityKey" | "discovery"
+> & { readOnlyTools?: ReadonlySet<string> };
 const exchangeSchema = z.object({
   call: z.object({
     id: z.string(),
@@ -35,6 +36,7 @@ const exchangeSchema = z.object({
     function: z.object({ name: z.string(), arguments: z.string() }),
   }),
   result: z.string(),
+  readOnly: z.literal(true).optional(),
   responseState: workResponseState.optional(),
 });
 type TExchange = z.infer<typeof exchangeSchema>;
@@ -43,6 +45,7 @@ export interface IMcpRound {
   stepKey: string;
   digest: string;
   session: TSession;
+  tools: TSession["tools"];
   exchanges: TExchange[];
   publicSearchInput?: Omit<
     NonNullable<Awaited<ReturnType<TCustomerWork["openPublicSearchForRun"]>>>,
@@ -171,24 +174,40 @@ export class McpWork {
     session: TSession,
     scope: readonly (string | number | null)[],
     advice: TAdvice,
-    perform: (round: IMcpRound, advice: TAdvice) => Promise<TResult>,
-  ): Promise<{ blocked?: TResult; advice?: TAdvice }> {
+    perform: (
+      round: IMcpRound,
+      advice: TAdvice,
+    ) => Promise<TResult | { reply: TResult }>,
+  ): Promise<{ blocked?: TResult; advice?: TAdvice; reply?: TResult }> {
     const exchanges: TExchange[] = [];
     const catalog = [...session.tools].sort((a, b) =>
       a.function.name.localeCompare(b.function.name),
     );
 
-    for (let index = 0; index < 2; index++) {
+    for (let index = 0; index < AI_AGENT_MAX_TOOL_ROUNDS; index++) {
+      const discovery = session.discovery;
+      const tools =
+        discovery &&
+        !exchanges.some(({ call }) => call.function.name === discovery.guide)
+          ? discovery.tools
+          : session.tools;
       const stepKey = `mcp-tools-${index + 1}`;
       const digest = createHash("sha256")
         .update(
-          JSON.stringify([...scope, session.authorityKey, catalog, exchanges]),
+          JSON.stringify([
+            ...scope,
+            session.authorityKey,
+            catalog,
+            ...(discovery ? [discovery.tools] : []),
+            exchanges,
+          ]),
         )
         .digest("hex");
       const execution = await perform(
-        { stepKey, digest, exchanges, session },
+        { stepKey, digest, exchanges, session, tools },
         advice,
       );
+      if ("reply" in execution) return execution;
       if (execution.state !== "delivered") {
         return { blocked: execution };
       }
@@ -268,6 +287,7 @@ export class McpWork {
         stepKey: "mcp-tools-public-search",
         digest,
         session,
+        tools: session.tools,
         exchanges: [],
         publicSearchInput,
       });
@@ -315,10 +335,7 @@ export class McpWork {
     }
     const [call] = calls;
     if (
-      !round.session.tools.some(
-        (tool) => tool.function.name === call.function.name,
-      ) ||
-      Buffer.byteLength(call.function.arguments) > 8192
+      !round.tools.some((tool) => tool.function.name === call.function.name)
     ) {
       return "null";
     }
@@ -326,6 +343,8 @@ export class McpWork {
     if (!target) {
       return "null";
     }
+    if (round.exchanges.some((previous) => previous.call.id === call.id))
+      return "null";
     const startedAt = new Date().toISOString();
     const step: IAiExecutionActionStep = {
       id: call.id,
@@ -337,15 +356,17 @@ export class McpWork {
       startedAt,
     };
     let result: string;
+    let readOnly = false;
     try {
       const args = z
         .record(z.string(), z.unknown())
         .parse(JSON.parse(call.function.arguments));
-      const repeated = round.exchanges.some(({ call: previous }) => {
-        if (previous.id === call.id) {
-          return true;
-        }
-        if (previous.function.name !== call.function.name) {
+      const repeated = round.exchanges.some(({ call: previous, readOnly }) => {
+        if (
+          readOnly ||
+          round.session.readOnlyTools?.has(call.function.name) ||
+          previous.function.name !== call.function.name
+        ) {
           return false;
         }
         try {
@@ -358,7 +379,13 @@ export class McpWork {
         }
       });
       if (repeated) {
-        return "null";
+        step.errorCode = "duplicate_call";
+        step.completedAt = new Date().toISOString();
+        result = JSON.stringify({
+          isError: true,
+          text: "This call was already requested. No new operation was executed. Check the previous result and verify the current state with a read before continuing. Do not retry the same write.",
+        });
+        return JSON.stringify({ call, result, step, responseState });
       }
       if (!round.publicSearchInput) {
         step.parameters = publicMcpParameters(args);
@@ -377,9 +404,31 @@ export class McpWork {
         .safeParse(publicData).data;
       const failed = response.isError || envelope?.ok === false;
       step.status = failed ? "failed" : "succeeded";
-      if (failed) {
-        step.errorCode = "tool_error";
-      } else {
+      if (failed) step.errorCode = "tool_error";
+      // sdk-call multiplexes reads and writes. Trust only the first-party
+      // envelope for this exact method, never fields in a returned record.
+      if (
+        target.serverId === "singlepagestartup" &&
+        target.name === "sdk-call" &&
+        typeof args.method === "string"
+      ) {
+        const sdk = z
+          .object({
+            ok: z.boolean(),
+            type: z.literal("sdk-call"),
+            meta: z
+              .object({
+                method: z.literal(args.method),
+                readOnly: z.literal(true),
+              })
+              .optional(),
+            status: z.number().optional(),
+          })
+          .safeParse(publicData).data;
+        readOnly = sdk?.meta?.readOnly === true;
+        if (failed && sdk?.status === 409) step.errorCode = "tool_conflict";
+      }
+      if (!failed) {
         const data = envelope?.data ?? publicData;
         const count =
           target.serverId === "singlepagestartup" &&
@@ -432,6 +481,12 @@ export class McpWork {
         step,
       });
     }
-    return JSON.stringify({ call, result, step, responseState });
+    return JSON.stringify({
+      call,
+      result,
+      step,
+      responseState,
+      ...(readOnly && { readOnly }),
+    });
   }
 }

@@ -4,81 +4,88 @@ localized:
   properties:
     en: { type: string }
     ru: { type: string }
-content:
+articleUpdate:
   type: object
-  required: [title, description]
+  additionalProperties: false
+  minProperties: 1
   properties:
     title: { $ref: "#/localized" }
+    subtitle: { $ref: "#/localized" }
     description:
-      description: Localized serialized TipTap document. One language is sufficient. Each translation needs a title and body for publication. A draft can have incomplete translations and needs at least one title. A protectedBlock stores only the orderIndex of a private widget placement. A download block stores src and name. The article body may interleave both with other top-level blocks.
+      description: Public introduction as localized serialized TipTap text. Use Website Builder widgets for body sections and media.
       allOf: [{ $ref: "#/localized" }]
-article:
-  allOf:
-    - { $ref: "#/content" }
-    - type: object
-      required: [visibility]
-      not: { required: [productId, productIds] }
+    slug:
+      { type: string, maxLength: 160, pattern: "^[a-z0-9]+(?:[-_][a-z0-9]+)*$" }
+    seo:
+      type: object
+      additionalProperties: false
       properties:
-        subtitle: { $ref: "#/localized" }
-        slug:
-          {
-            type: string,
-            maxLength: 160,
-            pattern: "^[a-z0-9]+(?:[-_][a-z0-9]+)*$",
-          }
-        seo:
-          type: object
-          additionalProperties: false
-          properties:
-            title: { $ref: "#/localized" }
-            description: { $ref: "#/localized" }
-        coverUploadId:
-          type: [string, "null"]
-          format: uuid
-          description: ID of a new inlineImage multipart upload. Null removes the cover. Omit to keep the current cover.
-        hidden:
-          type: boolean
-          description: Save as an author-only draft. Omit on update to keep the current status. Set to false to publish.
-        visibility: { type: string, enum: [public, private] }
-        productIds:
-          type: array
-          items: { type: string, format: uuid }
-          uniqueItems: true
-          maxItems: 100
-          description: Any listed product of this author profile opens the private content. An empty array removes paid access. Omit on update to keep existing access.
-        productId:
-          type: string
-          format: uuid
-          nullable: true
-          deprecated: true
-          description: Legacy single product selection. Cannot be combined with productIds or replace a selection of several products.
-articleUpdate:
-  allOf:
-    - { $ref: "#/article" }
-    - type: object
-      properties:
-        orderedPlacementIds:
-          type: array
-          items: { type: string, format: uuid }
-          uniqueItems: true
-          description: Final order of all private sections remaining after removals. Omit to keep the current order.
-        removedPlacementIds:
-          type: array
-          items: { type: string, format: uuid }
-          uniqueItems: true
-          description: Removes matching private continuation placements from this article. Omit or send an empty array to keep the current placements.
+        title: { $ref: "#/localized" }
+        description: { $ref: "#/localized" }
+    status:
+      type: string
+      enum: [draft, published]
+      description: Publishing opens the public introduction and public widgets to guests. Draft revokes guest and buyer access.
 newArticle:
-  allOf:
-    - { $ref: "#/article" }
-    - type: object
-      required: [requestId]
-      properties:
-        requestId: { type: string, format: uuid }
+  type: object
+  additionalProperties: false
+  required: [requestId, title, description]
+  properties:
+    requestId: { type: string, format: uuid }
+    title: { $ref: "#/localized" }
+    subtitle: { $ref: "#/localized" }
+    description: { $ref: "#/localized" }
+cover:
+  type: object
+  additionalProperties: false
+  required: [coverUploadId]
+  properties:
+    coverUploadId: { type: string, format: uuid, nullable: true }
+products:
+  type: object
+  additionalProperties: false
+  required: [productIds]
+  properties:
+    productIds:
+      type: array
+      items: { type: string, format: uuid }
+      uniqueItems: true
+      maxItems: 100
+widgetOrder:
+  type: object
+  additionalProperties: false
+  required: [orderedPlacementIds]
+  properties:
+    orderedPlacementIds:
+      type: array
+      items: { type: string, format: uuid }
+      uniqueItems: true
+widgetVisibility:
+  type: object
+  additionalProperties: false
+  required: [visibility]
+  properties:
+    visibility: { type: string, enum: [public, private] }
+widgetUpdate:
+  type: object
+  additionalProperties: false
+  properties:
+    caption: { $ref: "#/localized" }
+    title: { $ref: "#/localized" }
+    description:
+      description: Localized serialized TipTap document. Use a separate block for text, a horizontal rule or a material. Existing mixed blocks can retain their original text fields.
+      allOf: [{ $ref: "#/localized" }]
+    material:
+      description: Omit to keep the current material, or send null to remove it. Attachments must belong to this publication.
+      oneOf:
+        - { $ref: "#/material" }
+        - { type: object, nullable: true, enum: [null] }
 widget:
   type: object
   additionalProperties: false
-  required: [orderIndex]
+  required: [orderIndex, visibility]
   properties:
+    visibility: { type: string, enum: [public, private] }
     caption: { $ref: "#/localized" }
     orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
     title: { $ref: "#/localized" }
@@ -92,8 +99,18 @@ widget:
         - { type: object, nullable: true, enum: [null] }
 widgetDetail:
   type: object
-  required: [placementId, orderIndex, title, description]
+  required:
+    [
+      placementId,
+      websiteBuilderModuleWidgetId,
+      visibility,
+      orderIndex,
+      title,
+      description,
+    ]
   properties:
+    websiteBuilderModuleWidgetId: { type: string, format: uuid }
+    visibility: { type: string, enum: [public, private] }
     caption: { $ref: "#/localized" }
     placementId: { type: string, format: uuid }
     orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
@@ -282,7 +299,7 @@ detail:
           properties:
             title: { $ref: "#/localized" }
             description: { $ref: "#/localized" }
-        privateWidgets:
+        widgets:
           type: array
           items: { $ref: "#/widgetDetail" }
         privateFiles:

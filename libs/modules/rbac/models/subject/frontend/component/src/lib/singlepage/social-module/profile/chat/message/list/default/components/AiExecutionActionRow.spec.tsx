@@ -237,6 +237,41 @@ describe("Given: an ai-execution action in the message timeline", () => {
    * When: the terminal action renders.
    * Then: the failure copy describes only the task and never assigns a role.
    */
+  it.each([
+    ["duplicate_call", "Повторный вызов пропущен"],
+    ["tool_conflict", "Конфликт данных (HTTP 409)"],
+  ])("explains %s without showing private arguments", async (code, message) => {
+    const action = createAction({ status: "failed" });
+    action.payload.phase = "tool_completed";
+    action.payload.steps[0].errorCode = code;
+    action.payload.steps.push({
+      ...action.payload.steps[0],
+      id: "verification",
+      status: "succeeded",
+      errorCode: undefined,
+    });
+    await act(async () => {
+      root.render(
+        <AiExecutionActionRow
+          action={action}
+          language="ru"
+          profile={{
+            href: "/profiles/profile-1",
+            id: "profile-1",
+            initial: "A",
+            slug: "AI Maksim",
+          }}
+        />,
+      );
+    });
+    await act(async () => {
+      container.querySelector("button")!.click();
+    });
+    expect(container.textContent).toContain("успешно 1, с ошибкой 1");
+    expect(container.textContent).toContain(message);
+    expect(container.textContent).not.toContain("must-not-render");
+  });
+
   it("When: tool work fails Then: the title stays role-neutral", async () => {
     await act(async () => {
       root.render(

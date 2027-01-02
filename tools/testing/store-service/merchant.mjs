@@ -2,7 +2,8 @@ import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parse } from "dotenv";
 import { newContext } from "../browser-chromium.mjs";
-import { visit } from "../authentication/session.mjs";
+import { creditWorkWallet } from "../store-crm-fixture";
+import { button, credentials, visit } from "../authentication/session.mjs";
 import { frameworkEmployeeScenario } from "../store-employee/scenario.mjs";
 import { steps } from "./steps.mjs";
 
@@ -27,6 +28,60 @@ export async function newPage(browser, servers) {
   const page = await context.newPage();
   page.setDefaultTimeout(90000);
   return page;
+}
+
+export async function openEmployeeStore(owner, servers, run) {
+  const account = credentials();
+  const id = await steps.session(owner, false);
+  await steps.register(owner, servers, account);
+  expect(await steps.session(owner, true)).toBe(id);
+  const storeTitle = "Статьи " + run;
+  const path = await steps.createStore(owner, storeTitle);
+  const storeSlug = path.split("/").at(-1);
+  console.info("Тестовый магазин", storeSlug);
+  const work = await steps.openStoreCashDesk(owner, {
+    storeTitle,
+    storeSlug,
+    currency: "USD",
+    bank: "Демо-банк обложек",
+  });
+  await steps.assignStoreWorkFunding(owner, work);
+  await creditWorkWallet(servers.api, id, storeSlug, work.walletId);
+  const before = await steps.readStoreCashDeskBalance(owner, work);
+  expect(before).toBe(500000000);
+  await visit(owner, path + "/settings");
+  const jwt = (await owner.context().cookies()).find(
+    ({ name }) => name === "rbac.subject.jwt",
+  );
+  if (!jwt) throw new Error("Missing registered owner session");
+  const scope = {
+    id,
+    host: servers.api,
+    options: { headers: { Authorization: "Bearer " + jwt.value } },
+  };
+  return { storeTitle, storeSlug, work, before, scope };
+}
+
+export async function revokeEmployeeKey(owner, employee) {
+  await visit(owner, employee.employeeUrl);
+  const revoke = button(owner, "Отозвать ключ");
+  await revoke.or(button(owner, "Сохранить ключ")).waitFor();
+  if (await revoke.isVisible()) {
+    await revoke.click();
+    await button(owner, "Подтвердить отзыв").click();
+    await button(owner, "Сохранить ключ").waitFor();
+  }
+}
+
+export async function askEmployee(owner, question, timeout = 240000) {
+  const messages = owner
+    .getByRole("log", { name: "Сообщения" })
+    .getByRole("article");
+  const count = await messages.count();
+  await steps.sendQuestion(owner, question);
+  const answer = messages.nth(count + 1);
+  await answer.waitFor({ timeout });
+  return answer.innerText();
 }
 
 export async function publishPage(page, run, admin) {
@@ -88,7 +143,7 @@ export async function hireEmployee(page, store, { run, key, employee }) {
     connectionName: "SPS " + run,
     externalAccount: "OpenAI test",
   });
-  await steps.createEmployeePayoutAccount(page);
+  expect(await steps.readPayoutAccount(page)).toBeTruthy();
   await steps.configureEmployeeProfile(page, employee);
   return record;
 }

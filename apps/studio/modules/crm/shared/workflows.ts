@@ -198,7 +198,7 @@ export interface WorkflowPerson {
   photo?: string;
   email?: string;
   phone?: string;
-  payout?: string;
+  payoutWalletId?: string;
   adminTitle?: string;
   metadata?: Record<string, unknown>;
   profile?: Record<

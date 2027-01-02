@@ -38,12 +38,16 @@ export function formatted(value: bigint, en: boolean) {
   );
 }
 
-export function personalWallet(en: boolean): Wallet {
+export function personalWallet(en: boolean, servicingBanks = banks): Wallet {
   return {
     id: "00000000-0000-4000-8000-000000008ca3",
-    title: en ? "Personal account" : "Личный счёт",
-    bank: "",
-    balances: [{ code: "RUB", available: 0n, reserved: 0n }],
+    title: en ? "Primary account" : "Основной счёт",
+    bank: servicingBanks.length === 1 ? servicingBanks[0].id : "",
+    balances: currencies.map(({ code }) => ({
+      code,
+      available: 0n,
+      reserved: 0n,
+    })),
     history: [],
   };
 }

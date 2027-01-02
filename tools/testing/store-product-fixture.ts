@@ -1,3 +1,5 @@
+import { route as ecommerceModuleAttributeRoute } from "@sps/ecommerce/models/attribute/sdk/model";
+import { route as ecommerceModuleStoresToProductsToAttributesRoute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
 import { route as ecommerceModuleStoreRoute } from "@sps/ecommerce/models/store/sdk/model";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -34,9 +36,34 @@ export async function createProductStore(subjectId: string) {
     });
     return row;
   });
+  const attributeKey = "volume-" + slug;
   return {
+    id: store.id,
+    attributeKey,
     slug,
     title,
+    async restrictAttributeRead(linkId: string, readerId: string) {
+      await withConsistencyTransaction(db, async () => {
+        const link = await ecommerce.storesToProductsToAttributes.findById({
+          id: linkId,
+        });
+        if (!link) throw new Error("Missing test attribute link");
+        const offer = await ecommerce.storesToProducts.findById({
+          id: link.storesToProductsId,
+        });
+        if (offer?.storeId !== store.id)
+          throw new Error("Unexpected test offer");
+        const access = subject.protectedContent;
+        const roleId = await access.personalRoleId(readerId);
+        await access.issueRecordPermissions(
+          [
+            ecommerceModuleStoresToProductsToAttributesRoute + "/" + link.id,
+            ecommerceModuleAttributeRoute + "/" + link.attributeId,
+          ],
+          [roleId],
+        );
+      });
+    },
     async cleanup() {
       // Include archived price links left by a currency replacement.
       const rows = await db
@@ -55,6 +82,15 @@ export async function createProductStore(subjectId: string) {
         for (const id of new Set(rows.map((row) => row.attributeId))) {
           if (id) await purgeFixtureRecord(ecommerce.attribute, id);
         }
+        const keys = await ecommerce.attributeKey.find({
+          params: {
+            filters: {
+              and: [{ column: "slug", method: "eq", value: attributeKey }],
+            },
+          },
+        });
+        for (const key of keys)
+          await purgeFixtureRecord(ecommerce.attributeKey, key.id);
         for (const id of new Set(rows.map((row) => row.productId))) {
           await purgeFixtureRecord(ecommerce.product, id);
         }

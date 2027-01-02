@@ -1,3 +1,4 @@
+import { initialWallets } from "../../../billing/wallet";
 import { demoWorkflows } from "../../../crm/shared/demo-workflows";
 import type { WorkflowFixture } from "../../../crm/shared/workflows";
 import type { ICompany } from "./interface";
@@ -236,6 +237,15 @@ export function storeData(
     attributeKeys: first ? keys : [],
     attributes: first ? values : [],
     assignments: { bank: "", work: "" },
+    hasUsdRevenueBank:
+      first &&
+      initialWallets(language === "en", true).some(
+        ({ bank, assignments }) =>
+          bank &&
+          assignments?.some(
+            ({ role, code }) => role === "revenue" && code === "USD",
+          ),
+      ),
     crm: {
       shops: [{ id: company.id, title: company.title }],
       workflows: fixture.workflows.filter((w) => w.shopId === company.id),

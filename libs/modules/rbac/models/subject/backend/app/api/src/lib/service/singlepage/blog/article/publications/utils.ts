@@ -1,6 +1,6 @@
 import { type IModel as IArticle } from "@sps/blog/models/article/sdk/model";
 import { type IModel as IAccessProduct } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
-import { type IPublicationUpdateInput } from "@sps/rbac/models/subject/sdk/model";
+import { type IPublicationSeo } from "@sps/rbac/models/subject/sdk/model";
 
 export function filter(fields: Record<string, string | string[]>) {
   return {
@@ -28,8 +28,8 @@ export function sameText(
 }
 
 export function articleSeo(article: IArticle) {
-  const seo = article.metadata?.seo as IPublicationUpdateInput["seo"];
-  const result: NonNullable<IPublicationUpdateInput["seo"]> = {};
+  const seo = article.metadata?.seo as IPublicationSeo;
+  const result: NonNullable<IPublicationSeo> = {};
   for (const field of ["title", "description"] as const) {
     for (const locale of ["en", "ru"] as const) {
       const value = seo?.[field]?.[locale];
@@ -42,19 +42,6 @@ export function articleSeo(article: IArticle) {
 
 export function articleUnavailable(): never {
   throw new Error("Not Found error. Publication is unavailable");
-}
-
-export function requestedProductIds(input: IPublicationUpdateInput) {
-  if (input.productIds !== undefined) {
-    if (input.productId !== undefined) {
-      throw new Error("Validation error. Specify access products once");
-    }
-    return [...new Set(input.productIds)].sort();
-  }
-  if (input.productId !== undefined) {
-    return input.productId === null ? [] : [input.productId];
-  }
-  return undefined;
 }
 
 export function linkedProductIds(links: IAccessProduct[]) {

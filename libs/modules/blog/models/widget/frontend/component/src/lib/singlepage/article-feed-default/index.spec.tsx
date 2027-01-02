@@ -112,11 +112,14 @@ beforeEach(() => {
   mockCount.mockReturnValue({ data: 14, refetch: mockRefetchCount });
 });
 
-it("uses the current page offset while preserving the ordered frame and separate Widget and count reads", () => {
+it("excludes drafts from both page totals and the ordered results before applying the page offset", () => {
   render(<Component {...props} />);
   expect(screen.getByText("entry-0")).toBeTruthy();
   expect(mockClientWidget).toHaveBeenCalledWith({ id: widget.id });
-  expect(mockCount).toHaveBeenCalledWith({});
+  const filters = {
+    and: [{ column: "variant", method: "ne", value: "hidden" }],
+  };
+  expect(mockCount).toHaveBeenCalledWith({ params: { filters } });
   expect(mockFrameFind).toHaveBeenCalledWith({
     params: {
       filters: {
@@ -130,6 +133,7 @@ it("uses the current page offset while preserving the ordered frame and separate
   expect(screen.getByText("entry-6")).toBeTruthy();
   expect(mockList).toHaveBeenLastCalledWith({
     params: {
+      filters,
       limit: 6,
       offset: 6,
       orderBy: {
@@ -140,7 +144,7 @@ it("uses the current page offset while preserving the ordered frame and separate
       },
     },
   });
-  expect(mockCount).toHaveBeenLastCalledWith({});
+  expect(mockCount).toHaveBeenLastCalledWith({ params: { filters } });
   expect(mockClientWidget).toHaveBeenLastCalledWith({ id: widget.id });
 
   fireEvent.click(screen.getByRole("button", { name: "Previous" }));

@@ -19,6 +19,7 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
+  /** @summary Read sender, recipient, advance recipient and store IDs for the selected Subject-to-transaction links. */
   findParticipants: factory<ISubjectTransactionParticipants>({
     route: participantsRoute,
     host: serverHost,

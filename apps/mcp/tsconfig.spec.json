@@ -1,8 +1,10 @@
 {
   "extends": "../../tsconfig.spec.json",
   "compilerOptions": {
+    "module": "esnext",
     "types": ["jest", "node"]
   },
+  "files": ["../../node_modules/next/types/global.d.ts"],
   "include": ["**/*.spec.ts", "**/*.spec.tsx", "**/*.d.ts"],
   "exclude": ["node_modules", "dist"]
 }

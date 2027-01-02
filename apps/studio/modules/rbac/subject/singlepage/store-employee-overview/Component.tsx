@@ -1,3 +1,4 @@
+import { Component as BillingModuleWallet } from "../../../../billing/wallet";
 import { profileType } from "../../shared/profileType";
 import { Component as CrmModuleTask } from "../../../../crm/task";
 import { variant, type IComponentProps } from "./interface";
@@ -29,7 +30,6 @@ function ProfileInfo({
           [en ? "Description" : "Описание", text?.description],
           ["Email", p.email],
           [en ? "Phone" : "Телефон", p.phone],
-          [en ? "Payout account" : "Счёт для выплат", p.payout],
         ]}
       />
       <button type="button" className={s.secondary + " w-fit"} onClick={onEdit}>
@@ -105,6 +105,16 @@ export function Component(props: IComponentProps) {
             onEdit={() => navigate("employeeEdit", person.id)}
           />
         </section>
+        {person.kind === "agent" && person.payoutWalletId && (
+          <BillingModuleWallet
+            variant="employee-payout"
+            id={person.payoutWalletId}
+            language={en ? "en" : "ru"}
+            hasFundingBank={Boolean(
+              data.assignments.work || data.hasUsdRevenueBank,
+            )}
+          />
+        )}
         <CrmModuleTask
           variant="store-list"
           en={en}

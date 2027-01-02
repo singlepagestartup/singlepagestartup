@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import { Service, type IExecution } from "./index";
+import { DirectKnowledge } from "../startup/direct-knowledge";
 import { StageDecisions } from "./stage-decisions";
 import type { ICustomerWorkRunAttachment } from "@sps/rbac/models/subject/sdk/model";
 import { funnelDefinitionSchema } from "@sps/crm/models/funnel/sdk/model";
@@ -21,6 +22,76 @@ import { serviceStageContext } from "@sps/rbac/models/subject/backend/app/api/sr
 import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work";
 import { Operations, workStepDigest, type IWorkPlan } from "./operations";
 import { McpWork, type IMcpAdvice } from "./mcp";
+
+describe("direct employee knowledge", () => {
+  const request = "Rédige un article sur le modèle M13.";
+  const messages = [{ role: "user" as const, content: request }];
+  const facts = [
+    { id: "personal", version: "a", text: "M13: ash frame." },
+    { id: "unrelated", version: "b", text: "K27: unpublished cover." },
+    { id: "catalog", version: "c", text: "M13: 450 mm." },
+    { id: "catalog", version: "c", text: "M13: 6 kg." },
+  ];
+  const knowledge = {
+    personalSourceIds: ["personal"],
+    search: async () => facts,
+    validate: async (selected: typeof facts) => selected,
+  };
+  it("uses only the selected passages, preserving the private label and one version per source", async () => {
+    const service = new DirectKnowledge(async ({ decision }) =>
+      decision.name === "employee_knowledge_query" ? "current" : "use_1_3_4",
+    );
+    const result = await service.prepare(knowledge, messages, request);
+    expect(result.sourceVersions).toEqual([
+      { id: "personal", version: "a" },
+      { id: "catalog", version: "c" },
+    ]);
+    expect(result.content).toContain("private manager note");
+    expect(result.content).toContain("ash frame");
+    expect(result.content).toContain("450 mm");
+    expect(result.content).toContain("6 kg");
+    expect(result.content).not.toContain("K27");
+  });
+  it.each([undefined, "use_5", "none"])(
+    "withholds unverified personal data on review outcome %s",
+    async (review) => {
+      const service = new DirectKnowledge(async ({ decision }) =>
+        decision.name === "employee_knowledge_query" ? "current" : review,
+      );
+      const result = await service.prepare(knowledge, messages, request);
+      expect(result.sourceVersions).toEqual([]);
+      expect(result.content).not.toContain("ash frame");
+    },
+  );
+  it("drops a withdrawn source between review and dispatch", async () => {
+    const service = new DirectKnowledge(async ({ decision }) =>
+      decision.name === "employee_knowledge_query" ? "current" : "use_1_3",
+    );
+    const result = await service.prepare(
+      {
+        ...knowledge,
+        validate: async (selected) =>
+          selected.filter((item) => item.id !== "personal"),
+      },
+      messages,
+      request,
+    );
+    expect(result.sourceVersions).toEqual([{ id: "catalog", version: "c" }]);
+    expect(result.content).not.toContain("ash frame");
+    expect(result.content).toContain("450 mm");
+  });
+  it("does not embed chat text when no decision is available", async () => {
+    const search = jest.fn().mockResolvedValue(facts);
+    const result = await new DirectKnowledge(async () => undefined).prepare(
+      { ...knowledge, search },
+      messages,
+      request,
+    );
+    expect(search).not.toHaveBeenCalled();
+    expect(result.sourceVersions).toEqual([]);
+    expect(result.content).toContain("could not be verified");
+  });
+});
 
 it("rejects a provider projection when the execution has lost its pinned connection", async () => {
   const service = new Service({} as never);
@@ -1712,6 +1783,7 @@ async function prepareStageWork(
     maxInputTokens: number;
     decision?: boolean;
     checkedReply?: boolean;
+    summary?: string;
     round?: IWorkPlan["mcpRound"];
     output?: "image" | "pdf";
     response?: IWorkPlan["stageResponse"];
@@ -1845,6 +1917,12 @@ async function prepareStageWork(
       operation(),
   } as never);
   const selectImageOptions = jest.spyOn(service as never, "executeStep");
+  if (conversation?.summary) {
+    selectImageOptions.mockResolvedValue({
+      state: "delivered",
+      result: { text: conversation.summary },
+    } as never);
+  }
   if (conversation?.imageOptions) {
     selectImageOptions.mockResolvedValue({
       state: "delivered",
@@ -2312,6 +2390,7 @@ it("keeps private stage instructions, tools and memory out of the paid public-se
         stepKey: "mcp-tools-public-search",
         digest: "digest",
         exchanges: [],
+        tools: [tool],
         session: { tools: [tool] } as never,
         publicSearchInput: {
           question: "Check the official image model documentation",
@@ -2475,13 +2554,14 @@ it("keeps the actual stage check, its criteria and the service capabilities in a
   const current = { role: "user" as const, content: "Please continue." };
   const maxInputTokens = 4000;
   const request = await prepareStageReply(
-    "openai",
+    "openrouter",
     false,
     undefined,
     undefined,
     undefined,
     undefined,
     {
+      summary: "The buyer previously chose steel.",
       messages: [limits, earlier, current],
       evidence: [],
       maxInputTokens,
@@ -2502,6 +2582,10 @@ it("keeps the actual stage check, its criteria and the service capabilities in a
   );
   expect(instructions).not.toContain("1024");
   expect(request.messages).not.toContainEqual(earlier);
+  expect(request.messages).toContainEqual({
+    role: "assistant",
+    content: expect.stringContaining("The buyer previously chose steel."),
+  });
   expect(request.messages.at(-1)).toEqual(current);
   expect(estimateWork(request).input).toBeLessThanOrEqual(maxInputTokens);
 });
@@ -2561,6 +2645,7 @@ it.each([10, 100, 1000])(
         undefined,
         {
           messages: conversation,
+          summary: "Warranty for the steel finish was confirmed earlier.",
           evidence,
           maxInputTokens: 8000,
           decision,
@@ -2591,7 +2676,10 @@ it.each([10, 100, 1000])(
                 ),
               ),
           );
-          if (length === 10) {
+          if (
+            length === 10 ||
+            (!decision && length === 100 && !request.compacted)
+          ) {
             expect(submitted).toHaveLength(length);
           } else {
             expect(submitted.length).toBeLessThan(length);
@@ -2763,6 +2851,7 @@ it("gives both MCP rounds and the final provider request the retrieved passages 
             question,
           ],
           maxInputTokens: 8000,
+          summary: "Old customer turns",
           evidence: work?.evidence,
           round,
         },

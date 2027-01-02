@@ -281,12 +281,14 @@ export const demoWorkflows: WorkflowFixture = {
     { id: "igor", name: "Игорь Орлов", initials: "ИО", kind: "human" },
     {
       id: "studio-assistant",
+      payoutWalletId: "00000000-0000-4000-8000-000000006182",
       name: "Ассистент студии",
       initials: "АС",
       kind: "agent",
     },
     {
       id: "illustration-agent",
+      payoutWalletId: "00000000-0000-4000-8000-000000006703",
       name: "Агент иллюстраций",
       initials: "АИ",
       kind: "agent",

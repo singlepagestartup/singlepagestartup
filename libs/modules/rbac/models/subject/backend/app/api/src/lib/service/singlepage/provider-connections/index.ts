@@ -26,6 +26,7 @@ import {
   OPEN_AI_WORK_TEXT_MODELS,
   providerModelDisplayName,
   openAIStageTextModel,
+  workContextLimits,
   OPEN_AI_STAGE_TEXT_REASONING,
   providerModelFavoriteId,
 } from "@sps/shared-utils";
@@ -327,26 +328,38 @@ export class ProviderConnections {
         }
         continue;
       }
-      const { storeId, assigneeId, kind } = scope;
+      const { storeId, assigneeId } = scope;
       await this.assertStoreAgent(storeId, assigneeId);
       const connection = await this.connection(assigneeId);
       if (!connection?.active) continue;
-      for (const rate of this.modelRates(connection, kind)) {
-        const { model, terms } = rate;
-        const provider = connection.provider;
-        models.set(model + ":" + kind, {
-          id: model,
-          canonicalId: providerModelFavoriteId(model),
-          name: providerModelDisplayName(model),
-          description: provider === "openai" ? "OpenAI API" : "OpenRouter",
-          contextLength: terms.maxInputTokens,
-          provider,
-          kind,
-          storeText:
-            provider === "openai" && Boolean(openAIStageTextModel(model)),
-          inputModalities: kind === "image" ? ["text", "image"] : ["text"],
-          outputModalities: [kind],
-        });
+      const kinds = employeeChat ? (["text", "image"] as const) : [scope.kind];
+      for (const kind of kinds) {
+        for (const rate of this.modelRates(connection, kind)) {
+          const { model, terms } = rate;
+          const provider = connection.provider;
+          models.set(model + ":" + kind, {
+            id: model,
+            canonicalId: providerModelFavoriteId(model),
+            name: providerModelDisplayName(model),
+            description: provider === "openai" ? "OpenAI API" : "OpenRouter",
+            contextLength:
+              kind === "text"
+                ? workContextLimits(
+                    provider,
+                    model,
+                    terms.maxOutputTokens,
+                    terms.maxInputTokens,
+                  ).window
+                : terms.maxInputTokens,
+            maxInputTokens: terms.maxInputTokens,
+            provider,
+            kind,
+            storeText:
+              provider === "openai" && Boolean(openAIStageTextModel(model)),
+            inputModalities: kind === "image" ? ["text", "image"] : ["text"],
+            outputModalities: [kind],
+          });
+        }
       }
     }
     const options = await Promise.all(
@@ -970,25 +983,36 @@ export class ProviderConnections {
             model,
             terms: { ...serverTerms, ...prices },
           }));
-    return rates.filter(({ model }) => {
-      if (
-        connection.provider === "openai" &&
-        !isOpenAIWorkModelAvailable(model)
-      ) {
-        return false;
-      }
-      if (
-        capability === "transcription" &&
-        transcriptionFormat === "segment-timestamps"
-      ) {
-        const prefix = connection.provider === "openrouter" ? "openai/" : "";
-        return model === prefix + KNOWLEDGE_TIMESTAMPED_TRANSCRIPTION_MODEL;
-      }
-      if (capability === "image")
-        return supportsImageWork(connection.provider, model);
-      if (capability === "text") return true;
-      return supportsNestedWork(connection.provider, model, capability);
-    });
+    return rates
+      .filter(({ model }) => {
+        if (
+          connection.provider === "openai" &&
+          !isOpenAIWorkModelAvailable(model)
+        ) {
+          return false;
+        }
+        if (
+          capability === "transcription" &&
+          transcriptionFormat === "segment-timestamps"
+        ) {
+          const prefix = connection.provider === "openrouter" ? "openai/" : "";
+          return model === prefix + KNOWLEDGE_TIMESTAMPED_TRANSCRIPTION_MODEL;
+        }
+        if (capability === "image")
+          return supportsImageWork(connection.provider, model);
+        if (capability === "text") return true;
+        return supportsNestedWork(connection.provider, model, capability);
+      })
+      .map(({ model, terms }) => {
+        if (capability !== "text") return { model, terms };
+        const limits = workContextLimits(
+          connection.provider,
+          model,
+          terms.maxOutputTokens,
+          configured.length ? terms.maxInputTokens : undefined,
+        );
+        return { model, terms: { ...terms, maxInputTokens: limits.input } };
+      });
   }
 
   async stageModels(

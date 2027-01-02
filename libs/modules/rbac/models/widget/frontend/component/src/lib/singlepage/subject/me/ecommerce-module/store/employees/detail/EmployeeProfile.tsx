@@ -240,16 +240,20 @@ function EmployeePayout({
         {ru ? "Выплаты исполнителю" : "Employee payouts"}
       </h2>
       <p className="text-sm text-muted-foreground">
-        {ru
-          ? "Магазин переводит стоимость выполненной работы на USD-счёт этого исполнителя."
-          : "The store pays this employee’s USD account for completed work."}
+        {payout.bankStoreId
+          ? ru
+            ? "Магазин оплачивает работу в USD. Выплаты поступают на счёт сотрудника."
+            : "The store pays this employee in USD."
+          : ru
+            ? "Счёт сотрудника создан. Назначьте в магазине счёт для оплаты работы в USD. Банк подключится при первой выплате."
+            : "The employee account is ready. Set up USD work funding for the store. The first payment will connect the account to the store’s bank."}
       </p>
-      {wallets.length > 0 && (
+      {wallets.length > 1 && (
         <label className="grid max-w-md gap-1 text-sm">
-          {ru ? "Счёт исполнителя в USD" : "Employee USD account"}
+          {ru ? "Счёт сотрудника" : "Employee account"}
           <Select
             ui="shadcn"
-            aria-label={ru ? "Счёт исполнителя в USD" : "Employee USD account"}
+            aria-label={ru ? "Счёт сотрудника" : "Employee account"}
             value={walletId ?? ""}
             disabled={workWallet.isPending}
             options={wallets.map(({ id, title }) => ({
@@ -276,23 +280,25 @@ function EmployeePayout({
           {ru ? "Счёт для выплат" : "Payout account"} — {current.title}
         </p>
       )}
-      <Button
-        type="button"
-        className="w-fit"
-        disabled={
-          workWallet.isPending ||
-          Boolean(wallets.length && (!walletId || walletId === current?.id))
-        }
-        onClick={() => void save()}
-      >
-        {!wallets.length
-          ? ru
-            ? "Создать USD-счёт исполнителя"
-            : "Create employee USD account"
-          : ru
-            ? "Сохранить счёт для выплат"
-            : "Save payout account"}
-      </Button>
+      {(!current || wallets.length > 1) && (
+        <Button
+          type="button"
+          className="w-fit"
+          disabled={
+            workWallet.isPending ||
+            Boolean(wallets.length && (!walletId || walletId === current?.id))
+          }
+          onClick={() => void save()}
+        >
+          {!wallets.length
+            ? ru
+              ? "Подключить счёт для выплат"
+              : "Set up payout account"
+            : ru
+              ? "Сохранить счёт для выплат"
+              : "Save payout account"}
+        </Button>
+      )}
       {error && (
         <p className="text-sm text-destructive" role="alert">
           {ru

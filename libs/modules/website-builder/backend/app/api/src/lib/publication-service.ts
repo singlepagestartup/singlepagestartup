@@ -20,11 +20,13 @@ interface IPublicationFields extends IRecord {
 }
 
 export interface IPublicationLink {
+  description?: IPublicationNode["description"];
   id: string;
   parentId: string;
   childId: string;
 }
 export interface INewPublicationLink {
+  description?: IPublicationNode["description"];
   parentId: string;
   childId: string;
   orderIndex?: number;
@@ -76,6 +78,7 @@ export abstract class PublicationLinkService<
   Row extends IPublicationFields & Record<string, unknown>,
 > extends CRUDService<Row> {
   declare repository: PublicationRepository<PgTableWithColumns<any>>;
+  protected readonly publicationDescription?: keyof Row & string;
   protected abstract readonly publicationParent: keyof Row & string;
   protected abstract readonly publicationChild: keyof Row & string;
 
@@ -99,6 +102,11 @@ export abstract class PublicationLinkService<
         id: row.id,
         parentId: sql<string>`${parent}`,
         childId: sql<string>`${child}`,
+        ...(this.publicationDescription && {
+          description: sql<
+            IPublicationNode["description"]
+          >`${fields[this.publicationDescription]}`,
+        }),
       })
       .from(row)
       .where(and(eq(row.variant, "publication-private"), inArray(parent, ids)))
@@ -116,7 +124,11 @@ export abstract class PublicationLinkService<
 
   async createPublicationLinks(links: INewPublicationLink[]) {
     await this.repository.insertPublication(
-      links.map(({ parentId, childId, orderIndex }) => ({
+      links.map(({ parentId, childId, orderIndex, description }) => ({
+        ...(this.publicationDescription &&
+          description && {
+            [this.publicationDescription]: description,
+          }),
         [this.publicationParent]: parentId,
         [this.publicationChild]: childId,
         variant: "publication-private",

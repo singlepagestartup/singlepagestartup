@@ -41,13 +41,17 @@ export async function createStore(page, storeName) {
   return new URL(page.url()).pathname.replace(/\/settings$/, "");
 }
 
+export async function submitEmployee(page, name) {
+  await page.getByLabel("Имя сотрудника", { exact: true }).fill(name);
+  await button(page, "Создать сотрудника").click();
+}
+
 export async function createEmployee(page, name) {
   await link(storeSections(page), "Сотрудники").click();
   await link(page, "Добавить сотрудника").click();
-  await page.getByLabel("Имя сотрудника", { exact: true }).fill(name);
   await Promise.all([
     page.waitForURL(/\/employees\/(?!new$)[\w-]+$/),
-    button(page, "Создать сотрудника").click(),
+    submitEmployee(page, name),
   ]);
   await page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
   const employeeUrl = new URL(page.url()).pathname;
@@ -89,12 +93,28 @@ export async function connectEmployeeOpenAI(
   expect((await field.inputValue()) === "").toBe(true);
 }
 
-export async function createEmployeePayoutAccount(page) {
-  const region = page.getByRole("region", { name: "Выплаты исполнителю" });
-  await button(region, "Создать USD-счёт исполнителя").click();
-  const status = region.getByText(/^Счёт для выплат — /);
+function payoutRegion(page) {
+  return page.getByRole("region", { name: "Выплаты исполнителю" });
+}
+
+export async function submitPayoutAccount(page) {
+  await button(payoutRegion(page), "Подключить счёт для выплат").click();
+}
+
+export async function readPayoutAccount(page) {
+  const status = payoutRegion(page).getByText(/^Счёт для выплат — /);
   await status.waitFor();
-  return status.innerText();
+  return status.getAttribute("data-id");
+}
+
+export async function readAutomaticPayout(page) {
+  const id = await readPayoutAccount(page);
+  const region = payoutRegion(page);
+  return {
+    id,
+    actions: await region.getByRole("button").count(),
+    selectors: await region.getByRole("combobox").count(),
+  };
 }
 
 async function openEmployeeProfile(page, name) {
@@ -324,4 +344,63 @@ export async function orderServiceAsOwner(page, store, product) {
   await page.waitForURL(/\/crm\/tasks\/[a-f0-9-]{36}$/);
   await page.getByRole("log", { name: "Сообщения" }).waitFor();
   return new URL(page.url()).pathname;
+}
+
+export async function openHiringForm(page, storeSlug) {
+  await visit(page, `/ru/ecommerce/stores/${storeSlug}/employees/new`);
+  await page.getByLabel("Имя сотрудника", { exact: true }).waitFor();
+}
+
+export async function readHiringRefusal(page) {
+  return page
+    .getByRole("alert")
+    .filter({ hasText: "Не удалось создать сотрудника" })
+    .innerText();
+}
+
+export async function openPayouts(page, storeSlug, employeeId) {
+  await visit(
+    page,
+    `/ru/ecommerce/stores/${storeSlug}/employees/${employeeId}`,
+  );
+  await payoutRegion(page).waitFor();
+}
+
+export async function readPayoutRefusal(page) {
+  return payoutRegion(page)
+    .getByRole("alert")
+    .filter({ hasText: "Не удалось сохранить счёт" })
+    .innerText();
+}
+
+export async function readRevokedEmployee(page) {
+  const error = page
+    .getByRole("alert")
+    .filter({ hasText: /нет доступа|Сотрудник недоступен/ });
+  await error.waitFor();
+  return {
+    error: await error.innerText(),
+    payouts: await payoutRegion(page).isVisible(),
+    navigation: await page.getByRole("navigation").first().isVisible(),
+  };
+}
+
+export async function openFunnelSettings(page, storeSlug, funnelSlug) {
+  await visit(
+    page,
+    `/ru/ecommerce/stores/${storeSlug}/crm/funnels/${funnelSlug}`,
+  );
+  return page.getByLabel("Название воронки", { exact: true }).inputValue();
+}
+
+export async function renameFunnel(page, name) {
+  await page.getByLabel("Название воронки", { exact: true }).fill(name);
+  await button(page, "Сохранить настройки").click();
+}
+
+export async function readFunnelRefusal(page) {
+  return page
+    .getByText(/нет доступа|недоступ|не удалось сохранить/iu)
+    .first()
+    .innerText();
 }

@@ -1,3 +1,10 @@
+import { Handler as PublicationDeleteWidget } from "../startup/blog/article/publications/delete-widget";
+import { Handler as PublicationUpdateWidgetVisibility } from "../startup/blog/article/publications/update-widget-visibility";
+import { Handler as PublicationReorderWidgets } from "../startup/blog/article/publications/reorder-widgets";
+import { Handler as PublicationFindWidget } from "../startup/blog/article/publications/find-widget";
+import { Handler as PublicationFindWidgets } from "../startup/blog/article/publications/find-widgets";
+import { Handler as PublicationUpdateProducts } from "../startup/blog/article/publications/update-products";
+import { Handler as PublicationUpdateCover } from "../startup/blog/article/publications/update-cover";
 import { Handler as EcommerceModuleStoreFindByIdProductFind } from "../startup/ecommerce-module/store/id/product/find";
 import { Handler as EcommerceModuleStoreFindByIdProductFindById } from "../startup/ecommerce-module/store/id/product/find-by-id";
 import { Handler as EcommerceModuleStoreFindByIdProductCreate } from "../startup/ecommerce-module/store/id/product/create";
@@ -135,7 +142,9 @@ import { Handler as StorefrontOrderRecommendation } from "../startup/ecommerce-m
 import { Handler as StorefrontDialogOrder } from "../startup/ecommerce-module/storefront/order-reply";
 import { Handler as StorefrontResume } from "../startup/ecommerce-module/storefront/resume";
 import { Handler as StorefrontExit } from "../startup/ecommerce-module/storefront/exit";
-import { Handler as CatalogAttributeSet } from "../startup/ecommerce-module/catalog/attribute/set";
+import { Handler as CatalogStoreAttributeSet } from "../startup/ecommerce-module/catalog/store-attribute/set";
+import { Handler as CatalogProductAttributeSet } from "../startup/ecommerce-module/catalog/product-attribute/set";
+import { Handler as CatalogOfferAttributeSet } from "../startup/ecommerce-module/catalog/offer-attribute/set";
 import { Handler as CatalogContext } from "../startup/ecommerce-module/catalog/context";
 import { Handler as BlogArticleCreate } from "../startup/blog/article/create";
 import { Handler as FreezeSubscriptionPeriod } from "../startup/ecommerce-module/order/freeze-subscription-period";
@@ -457,7 +466,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       "orderId",
     );
     const profilePath = "/:id/social-module/profiles/:profileId";
-    const publications = profilePath + "/publications";
+    const authorArticles = profilePath + "/blog-module/articles";
     const publicationsService = this.service.authorPublications;
     const publicationProfile = new RequestPublicationProfile().init((scope) =>
       publicationsService.assertProfile(scope),
@@ -477,7 +486,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       maxBytes: publicationInlineImageLimits.maxMediaBytes + 1024 * 1024,
       limitName: "publication upload limit",
     }).init();
-    const publicationProducts = profilePath + "/publication-products";
+    const articleAccessProducts =
+      profilePath + "/blog-module/article-access-products";
     const storeAccess = this.service.storeAccess;
     const resource = new RequestStoreResource();
 
@@ -2418,23 +2428,41 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
-        path: "/:id/ecommerce-module/catalogue-attributes",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes",
+        middlewares: [signedInSubject, catalogStoreOwner],
         handler: (c: Context) =>
-          new CatalogAttributeSet(
-            this.service.ecommerceModuleCatalogAttributeSet,
+          new CatalogStoreAttributeSet(
+            this.service.ecommerceModuleStoreFindByIdAttributeSet,
           ).execute(c),
-        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/products/:productId/attributes",
+        middlewares: [signedInSubject, catalogProductOwner],
+        handler: (c: Context) =>
+          new CatalogProductAttributeSet(
+            this.service.ecommerceModuleProductFindByIdAttributeSet,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/attributes",
+        middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
+        handler: (c: Context) =>
+          new CatalogOfferAttributeSet(
+            this.service.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet,
+          ).execute(c),
       },
       {
         method: "GET",
-        path: "/:id/blog-module/publications",
+        path: "/:id/blog-module/articles/workspace",
         handler: (c) =>
           new PublicationWorkspace(publicationsService.workspace).execute(c),
         middlewares: [signedInSubject],
       },
       {
         method: "POST",
-        path: publications,
+        path: authorArticles,
         handler: (c) =>
           new PublicationCreate(publicationsService.create).execute(c),
         middlewares: [
@@ -2445,21 +2473,82 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "PATCH",
-        path: publications + "/:articleId",
+        path: authorArticles + "/:articleId",
         handler: (c) =>
           new PublicationUpdate(publicationsService.update).execute(c),
         middlewares: [...publicationAccess, publicationBodyLimit],
       },
       {
         method: "DELETE",
-        path: publications + "/:articleId",
+        path: authorArticles + "/:articleId",
         handler: (c) =>
           new PublicationDelete(publicationsService.delete).execute(c),
         middlewares: publicationAccess,
       },
       {
+        method: "PATCH",
+        path: authorArticles + "/:articleId/cover",
+        handler: (c) =>
+          new PublicationUpdateCover(publicationsService.updateCover).execute(
+            c,
+          ),
+        middlewares: [...publicationAccess, publicationBodyLimit],
+      },
+      {
+        method: "PATCH",
+        path: authorArticles + "/:articleId/access-products",
+        handler: (c) =>
+          new PublicationUpdateProducts(
+            publicationsService.updateProducts,
+          ).execute(c),
+        middlewares: publicationAccess,
+      },
+      {
+        method: "GET",
+        path: authorArticles + "/:articleId/widgets",
+        handler: (c) =>
+          new PublicationFindWidgets(publicationsService.findWidgets).execute(
+            c,
+          ),
+        middlewares: publicationAccess,
+      },
+      {
+        method: "GET",
+        path: authorArticles + "/:articleId/widgets/:placementId",
+        handler: (c) =>
+          new PublicationFindWidget(publicationsService.findWidget).execute(c),
+        middlewares: [...publicationAccess, publicationWidget],
+      },
+      {
+        method: "PATCH",
+        path: authorArticles + "/:articleId/widget-order",
+        handler: (c) =>
+          new PublicationReorderWidgets(
+            publicationsService.reorderWidgets,
+          ).execute(c),
+        middlewares: publicationAccess,
+      },
+      {
+        method: "PATCH",
+        path: authorArticles + "/:articleId/widgets/:placementId/visibility",
+        handler: (c) =>
+          new PublicationUpdateWidgetVisibility(
+            publicationsService.updateWidgetVisibility,
+          ).execute(c),
+        middlewares: [...publicationAccess, publicationWidget],
+      },
+      {
+        method: "DELETE",
+        path: authorArticles + "/:articleId/widgets/:placementId",
+        handler: (c) =>
+          new PublicationDeleteWidget(publicationsService.deleteWidget).execute(
+            c,
+          ),
+        middlewares: [...publicationAccess, publicationWidget],
+      },
+      {
         method: "POST",
-        path: publications + "/:articleId/widgets",
+        path: authorArticles + "/:articleId/widgets",
         handler: (c) =>
           new PublicationCreateWidget(publicationsService.createWidget).execute(
             c,
@@ -2468,7 +2557,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "PATCH",
-        path: publications + "/:articleId/widgets/:placementId",
+        path: authorArticles + "/:articleId/widgets/:placementId",
         handler: (c) =>
           new PublicationUpdateWidget(publicationsService.updateWidget).execute(
             c,
@@ -2477,7 +2566,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
-        path: publications + "/:articleId/files",
+        path: authorArticles + "/:articleId/files",
         handler: (c) =>
           new PublicationFile(publicationsService.file).execute(c),
         middlewares: [
@@ -2487,7 +2576,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
-        path: publicationProducts,
+        path: articleAccessProducts,
         handler: (c) =>
           new AuthorPublicationProducts(
             this.service.authorPublicationProducts,
@@ -2496,7 +2585,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
-        path: publicationProducts,
+        path: articleAccessProducts,
         handler: (c) =>
           new AuthorPublicationProducts(
             this.service.authorPublicationProducts,

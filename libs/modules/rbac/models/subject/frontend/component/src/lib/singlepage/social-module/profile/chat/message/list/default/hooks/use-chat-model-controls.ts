@@ -322,6 +322,7 @@ export function useChatModelControls(
 
   return {
     mode,
+    fixedModelId: stageModel?.stageModelId,
     fixedModelLabel: stageModel?.stageModelId
       ? providerModelDisplayName(stageModel.stageModelId)
       : undefined,

@@ -112,7 +112,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   withCatalogLock<T>(keys: string[], operation: () => Promise<T>): Promise<T> {
-    return this.withScopedLocks("rbac.catalog", keys, operation);
+    // A failed owner assignment must also roll back when a caller handles the error.
+    return this.withScopedLocks("rbac.catalog", keys, operation, true);
   }
 
   withChatSettingsLock<T>(chatId: string, operation: () => Promise<T>) {

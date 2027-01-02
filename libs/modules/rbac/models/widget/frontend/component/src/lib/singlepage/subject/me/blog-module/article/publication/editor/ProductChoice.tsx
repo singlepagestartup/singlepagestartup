@@ -32,7 +32,9 @@ interface IProductOption {
 interface IProductChoiceProps {
   language: string;
   selected: string[];
-  query: ReturnType<typeof subjectApi.publicationProducts>;
+  query: ReturnType<
+    typeof subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind
+  >;
   locked: boolean;
   onToggle: (productId: string) => void;
 }

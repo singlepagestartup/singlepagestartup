@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { banks, currencies, personalWallet } from "../../../../billing/wallet";
 import { Component as Page } from "../..";
 import { variant } from "./interface";
 
@@ -113,4 +114,14 @@ test("Money opens the wallet directory and binds each detail to the requested wa
   );
   expect(missing).toContain("Транзакция недоступна.");
   expect(missing).not.toContain("Квитанция № 0417");
+});
+
+test("a new personal wallet starts with all supported currencies and only auto-selects an unambiguous bank", () => {
+  const account = personalWallet(true, [banks[1]]);
+  expect(account.bank).toBe(banks[1].id);
+  expect(account.balances).toEqual(
+    currencies.map(({ code }) => ({ code, available: 0n, reserved: 0n })),
+  );
+  expect(personalWallet(false, []).bank).toBe("");
+  expect(personalWallet(false, banks).bank).toBe("");
 });

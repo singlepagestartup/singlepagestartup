@@ -25,5 +25,6 @@ export const api = {
     host: serverHost,
     options,
   }),
+  /** @summary Calculate the price totals for a single order line using its order-to-product link ID. */
   total,
 };

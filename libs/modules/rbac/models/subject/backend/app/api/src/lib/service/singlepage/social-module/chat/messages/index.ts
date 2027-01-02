@@ -4,6 +4,7 @@ import type {
   IChatMessage,
   IChatAttachmentIndexEntry,
 } from "@sps/social/models/message/sdk/model";
+import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { CHAT_THREAD_MESSAGES_PAGE_SIZE } from "@sps/shared-utils";
 import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
@@ -27,7 +28,9 @@ interface IMessageReadScope {
 export class Service {
   constructor(
     readonly service: ChatHistorySubject &
-      SubjectServiceDependencies<"placedOrderSupport" | "chatActivityRead">,
+      SubjectServiceDependencies<
+        "workExecutions" | "placedOrderSupport" | "chatActivityRead"
+      >,
   ) {}
 
   async editable(input: {
@@ -359,8 +362,25 @@ export class Service {
       ...scopedAuthors.map((link) => link.profileId),
       ...readerLinks.map((link) => link.profileId),
     ]);
+    const replyIds = readScope
+      ? messages
+          .filter(
+            (m) =>
+              m.workReplyKey ||
+              m.sourceSystemId?.startsWith(
+                STORE_EMPLOYEE_TRAINING_KEY_PREFIX + "reply:",
+              ),
+          )
+          .map((m) => m.id)
+      : [];
+    const snapshot = replyIds.length
+      ? await (await this.service.workExecutions()).chatContext(replyIds)
+      : undefined;
     return messages.map((message) => ({
       ...projectCustomerWorkAttachments(message),
+      ...(snapshot?.messageId === message.id && {
+        agentContext: snapshot.usage,
+      }),
       ...(descriptors.has(message.id) && {
         privateAttachments: descriptors.get(message.id),
       }),

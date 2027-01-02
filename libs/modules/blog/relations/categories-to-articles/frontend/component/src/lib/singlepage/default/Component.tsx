@@ -4,25 +4,25 @@ import { cn } from "@sps/shared-frontend-client-utils";
 
 export function Component(props: IComponentPropsExtended) {
   return (
-    <div
-      data-module="blog"
-      data-relation="categories-to-articles"
-      data-id={props.data?.id}
-      data-variant={props.variant}
-      className={cn(
-        "w-full flex flex-col",
-        props.data.className,
-        props.className,
-      )}
+    <Article
+      language={props.language}
+      variant="find-by-id"
+      isServer={props.isServer}
+      id={props.data.articleId}
     >
-      <Article
-        language={props.language}
-        variant="find-by-id"
-        isServer={props.isServer}
-        id={props.data.articleId}
-      >
-        {({ data: entity }) =>
-          entity ? (
+      {({ data: entity }) =>
+        entity && entity.variant !== "hidden" ? (
+          <div
+            data-module="blog"
+            data-relation="categories-to-articles"
+            data-id={props.data?.id}
+            data-variant={props.variant}
+            className={cn(
+              "w-full flex flex-col",
+              props.data.className,
+              props.className,
+            )}
+          >
             <Article
               key={entity.id}
               isServer={props.isServer}
@@ -32,9 +32,9 @@ export function Component(props: IComponentPropsExtended) {
               language={props.language}
               author={props.renderAuthor?.({ data: entity, size: "xs" })}
             />
-          ) : null
-        }
-      </Article>
-    </div>
+          </div>
+        ) : null
+      }
+    </Article>
   );
 }

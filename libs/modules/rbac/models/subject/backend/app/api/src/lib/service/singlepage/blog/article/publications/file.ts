@@ -6,7 +6,7 @@ export class Service {
   constructor(protected readonly publications: Publications) {}
   execute(scope: IArticleScope, input: IPublicationFileInput) {
     return this.publications.withArticleLock(scope, async () => {
-      const article = await this.publications.privateArticle(scope);
+      const article = await this.publications.managedArticle(scope);
       const files = await this.publications.files(scope.subjectId, article.id);
       const slot = files.find(
         ({ placement }) => placement.orderIndex === input.orderIndex,
@@ -29,21 +29,8 @@ export class Service {
           "Conflict error. Publication file position is already in use",
         );
       }
-      const placements =
-        await this.publications.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
-          article.id,
-        );
-      await this.publications.assertOwnedWidgets(
-        scope.profileId,
-        placements,
-        true,
-      );
-      const roles = await this.publications.rolesForNewContent(
-        scope,
-        article,
-        placements,
-        files.map(({ placement }) => placement.id),
-      );
+      const audience = this.publications.audience;
+      const state = await audience.current(scope, article);
       const file =
         await this.publications.subject.blogArticlePrivateFiles.createAttachment(
           article.id,
@@ -61,15 +48,7 @@ export class Service {
           },
         },
       );
-      for (const roleId of roles) {
-        await this.publications.changeFileRole(
-          article.id,
-          [file.id],
-          roleId,
-          true,
-        );
-      }
-      return this.publications.detail(scope, article);
+      return audience.apply(scope, article, state);
     });
   }
 }

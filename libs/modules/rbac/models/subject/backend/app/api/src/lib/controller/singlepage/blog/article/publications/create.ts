@@ -1,4 +1,4 @@
-import { publicationCreateSchema } from "@sps/rbac/models/subject/sdk/model";
+import { authorArticleCreateSchema } from "@sps/rbac/models/subject/sdk/model";
 import type { Context } from "hono";
 import type { Service } from "../../../../../service";
 
@@ -10,11 +10,10 @@ export class Handler extends ParentHandler<
     return this.respond(
       c,
       async () => {
-        const { data, inlineImages } = await this.publication(
-          c,
-          publicationCreateSchema,
+        return this.operation(
+          this.profileScope(c),
+          await this.json(c, authorArticleCreateSchema),
         );
-        return this.operation(this.profileScope(c), data, inlineImages);
       },
       true,
     );

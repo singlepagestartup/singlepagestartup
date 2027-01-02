@@ -1,0 +1,10 @@
+{
+  "id": "440cfa7b-742c-4544-a901-6034cb70c371",
+  "createdAt": "2026-12-31T00:22:23.442Z",
+  "updatedAt": "2027-01-01T18:21:01.024Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/blog-module/articles/[blog.articles.id]/access-products",
+  "deletedAt": null
+}

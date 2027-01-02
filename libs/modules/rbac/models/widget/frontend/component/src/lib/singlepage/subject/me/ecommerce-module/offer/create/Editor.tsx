@@ -67,7 +67,8 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
   const updateOffer =
     subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdUpdate();
   const updateProduct = subjectApi.ecommerceModuleCatalogProductUpdate();
-  const setAttribute = subjectApi.ecommerceModuleCatalogAttributeSet();
+  const setAttribute =
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet();
   const deleteAttribute =
     subjectApi.ecommerceModuleStoreFindByIdAttributeFindByIdDelete();
   const createLink =
@@ -261,8 +262,9 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
         if (amount) {
           await setAttribute.mutateAsync({
             id: props.subjectId,
+            ecommerceModuleStoreId: offer.storeId,
+            ecommerceModuleOfferId: offer.id,
             data: {
-              owner: { type: "offer", id: offer.id },
               key: "price",
               type: "price",
               field: "number",
@@ -287,8 +289,9 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
       } else if (!unlimited) {
         await setAttribute.mutateAsync({
           id: props.subjectId,
+          ecommerceModuleStoreId: offer.storeId,
+          ecommerceModuleOfferId: offer.id,
           data: {
-            owner: { type: "offer", id: offer.id },
             key: "stock_quantity",
             field: "number",
             number: text("stock"),

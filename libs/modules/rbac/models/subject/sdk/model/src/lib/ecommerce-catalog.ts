@@ -6,7 +6,10 @@ import {
   insertSchema as productInsertSchema,
   type IModel as IProduct,
 } from "@sps/ecommerce/models/product/sdk/model";
-import { insertSchema as attributeInsertSchema } from "@sps/ecommerce/models/attribute/sdk/model";
+import {
+  insertSchema as attributeInsertSchema,
+  type IModel as IAttribute,
+} from "@sps/ecommerce/models/attribute/sdk/model";
 import {
   insertSchema as offerInsertSchema,
   type IModel as IOffer,
@@ -15,11 +18,26 @@ import {
   insertSchema as offerLinkInsertSchema,
   type IModel as IOfferLink,
 } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model";
-import { insertSchema as storeAttributeInsertSchema } from "@sps/ecommerce/relations/stores-to-attributes/sdk/model";
-import { insertSchema as productAttributeInsertSchema } from "@sps/ecommerce/relations/products-to-attributes/sdk/model";
-import { insertSchema as offerAttributeInsertSchema } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
-import { insertSchema as attributeKeyAttributeInsertSchema } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
-import { insertSchema as attributeCurrencyInsertSchema } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
+import {
+  insertSchema as storeAttributeInsertSchema,
+  type IModel as IStoreAttribute,
+} from "@sps/ecommerce/relations/stores-to-attributes/sdk/model";
+import {
+  insertSchema as productAttributeInsertSchema,
+  type IModel as IProductAttribute,
+} from "@sps/ecommerce/relations/products-to-attributes/sdk/model";
+import {
+  insertSchema as offerAttributeInsertSchema,
+  type IModel as IOfferAttribute,
+} from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
+import {
+  insertSchema as attributeKeyAttributeInsertSchema,
+  type IModel as IAttributeKeyLink,
+} from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
+import {
+  insertSchema as attributeCurrencyInsertSchema,
+  type IModel as IAttributeCurrency,
+} from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
 import { offerSettingsInputSchema } from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/settings";
 import { z } from "zod";
 import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
@@ -416,11 +434,8 @@ export interface ICatalogCreateOfferResult {
   offer: IOffer;
 }
 
-export const catalogSetAttributeSchema = z
+export const catalogAttributeValueSchema = z
   .object({
-    owner: z
-      .object({ type: z.enum(["store", "product", "offer"]), id: z.uuid() })
-      .strict(),
     key: z.string().regex(/^[a-z][a-z0-9_-]{0,99}$/),
     field: z.enum(["number", "string", "formula"]),
     type: z.string().max(100).default("feature"),
@@ -429,7 +444,14 @@ export const catalogSetAttributeSchema = z
     formula: pricingFormula.optional(),
     currencyId: z.uuid().optional(),
   })
-  .strict()
+  .strict();
+
+export const catalogSetAttributeSchema = catalogAttributeValueSchema
+  .extend({
+    owner: z
+      .object({ type: z.enum(["store", "product", "offer"]), id: z.uuid() })
+      .strict(),
+  })
   .refine(
     (input) =>
       input[input.field] !== undefined &&
@@ -565,7 +587,16 @@ export const catalogOfferLinkUpdate = catalogOfferLinkCreate
   .omit({ targetStoresToProductsId: true })
   .partial()
   .strict();
+const attributeDate = z
+  .union([
+    z.date(),
+    z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+    z.iso.date().transform((value) => new Date(value)),
+  ])
+  .nullable();
+
 export const catalogAttributeUpdate = recordSchemas.attributes
+  .extend({ date: attributeDate, datetime: attributeDate })
   .partial()
   .strict();
 export const catalogStoreAttributeCreate = recordSchemas["stores-to-attributes"]
@@ -613,7 +644,68 @@ export const catalogAttributeCurrencyUpdate = catalogAttributeCurrencyCreate
   .partial()
   .strict();
 
-export interface ICatalogRecord {
-  id: string;
-  [key: string]: unknown;
-}
+// HTTP responses preserve the effective model fields and serialize dates as ISO strings.
+type TJsonField<T> = T extends Date ? string : T;
+type TCatalogResponse<T> = { [K in keyof T]: TJsonField<T[K]> };
+
+export type ICatalogAttributeResult = TCatalogResponse<IAttribute>;
+export type ICatalogStoreResult = TCatalogResponse<IStore>;
+export type ICatalogProductResult = TCatalogResponse<IProduct>;
+export type ICatalogOfferResult = TCatalogResponse<IOffer>;
+export type ICatalogOfferLinkResult = TCatalogResponse<IOfferLink>;
+export type ICatalogStoreAttributeResult = TCatalogResponse<IStoreAttribute>;
+export type ICatalogProductAttributeResult =
+  TCatalogResponse<IProductAttribute>;
+export type ICatalogOfferAttributeResult = TCatalogResponse<IOfferAttribute>;
+export type ICatalogAttributeKeyLinkResult =
+  TCatalogResponse<IAttributeKeyLink>;
+export type ICatalogAttributeCurrencyResult =
+  TCatalogResponse<IAttributeCurrency>;
+
+export type ICatalogAttributeValueInput = z.input<
+  typeof catalogAttributeValueSchema
+>;
+export type ICatalogStoreCreateInput = z.input<typeof catalogStoreCreate>;
+export type ICatalogStoreUpdateInput = z.input<typeof catalogStoreUpdate>;
+export type ICatalogProductUpdateInput = z.input<typeof catalogProductUpdate>;
+export type ICatalogOfferCreateInput = z.input<typeof catalogOfferCreate>;
+export type ICatalogOfferUpdateInput = z.input<typeof catalogOfferUpdate>;
+export type ICatalogOfferLinkCreateInput = z.input<
+  typeof catalogOfferLinkCreate
+>;
+export type ICatalogOfferLinkUpdateInput = z.input<
+  typeof catalogOfferLinkUpdate
+>;
+export type ICatalogAttributeUpdateInput = z.input<
+  typeof catalogAttributeUpdate
+>;
+export type ICatalogStoreAttributeCreateInput = z.input<
+  typeof catalogStoreAttributeCreate
+>;
+export type ICatalogStoreAttributeUpdateInput = z.input<
+  typeof catalogStoreAttributeUpdate
+>;
+export type ICatalogProductAttributeCreateInput = z.input<
+  typeof catalogProductAttributeCreate
+>;
+export type ICatalogProductAttributeUpdateInput = z.input<
+  typeof catalogProductAttributeUpdate
+>;
+export type ICatalogOfferAttributeCreateInput = z.input<
+  typeof catalogOfferAttributeCreate
+>;
+export type ICatalogOfferAttributeUpdateInput = z.input<
+  typeof catalogOfferAttributeUpdate
+>;
+export type ICatalogAttributeKeyLinkCreateInput = z.input<
+  typeof catalogAttributeKeyLinkCreate
+>;
+export type ICatalogAttributeKeyLinkUpdateInput = z.input<
+  typeof catalogAttributeKeyLinkUpdate
+>;
+export type ICatalogAttributeCurrencyCreateInput = z.input<
+  typeof catalogAttributeCurrencyCreate
+>;
+export type ICatalogAttributeCurrencyUpdateInput = z.input<
+  typeof catalogAttributeCurrencyUpdate
+>;

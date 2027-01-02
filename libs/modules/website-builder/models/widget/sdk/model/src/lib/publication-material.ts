@@ -61,8 +61,8 @@ export function isPublicationGallery(material: IPublicationMaterial) {
     material.items.every(
       (item) =>
         item.fileStorageModuleFileId &&
-        !item.title &&
-        !item.description &&
+        !Object.values(item.title ?? {}).some(Boolean) &&
+        !Object.values(item.description ?? {}).some(Boolean) &&
         !item.url &&
         !item.buttons?.length,
     )

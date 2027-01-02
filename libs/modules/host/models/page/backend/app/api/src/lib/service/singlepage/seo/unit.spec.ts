@@ -308,6 +308,57 @@ it("uses the article's localized search text in the blog and social masks withou
   });
 });
 
+it.each([
+  {
+    ru: "",
+    expectedTitle: "English search title",
+    expectedDescription: "English search description",
+  },
+  { ru: "Заголовок", expectedTitle: "Заголовок", expectedDescription: "" },
+])(
+  "renders article metadata in the reader's language when the local title is '$ru'",
+  async ({ ru, expectedTitle, expectedDescription }) => {
+    find.mockResolvedValue([
+      {
+        id: "article",
+        title: { ru, en: "English heading" },
+        subtitle: { en: "English subtitle" },
+        metadata: {
+          seo: {
+            title: { en: "English search title" },
+            description: { en: "English search description" },
+          },
+        },
+      },
+    ]);
+    jest.mocked(metadataApi.find).mockResolvedValue([
+      metadataFixture({
+        title: "[blog.articles.title] — Блог",
+        description: "[blog.articles.subtitle]",
+        opengraphTitle: "[blog.articles.title]",
+        opengraphDescription: "[blog.articles.subtitle]",
+        twitterTitle: "[blog.articles.title]",
+        twitterDescription: "[blog.articles.subtitle]",
+        opengraphImage: "https://example.com/image.jpg",
+      }),
+    ]);
+    const result = await seo.generate({
+      url: "/ru/blog/article",
+      page: page({
+        url: "/blog/[blog.articles.slug]",
+        routeParams: { "blog.articles.slug": "article" },
+      }),
+    });
+    const social = { title: expectedTitle, description: expectedDescription };
+    expect(result.metadata).toMatchObject({
+      title: expectedTitle + " — Блог",
+      description: expectedDescription,
+      openGraph: social,
+      twitter: social,
+    });
+  },
+);
+
 it("keeps a missing linked field empty even when the page has its own title", async () => {
   jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({

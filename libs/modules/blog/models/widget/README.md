@@ -81,7 +81,8 @@ Article collection for empty membership; query ordering and SDK limits remain
 with the association reader.
 
 The global `article-feed-default` Widget reads Articles independently from
-curated membership. It resolves its exact
+curated membership. Both the list and the total exclude `hidden` before pagination,
+even for callers who can edit drafts. It resolves its exact
 `widgets-to-website-builder-module-widgets` association with a `widgetId` filter
 and uses the default relation renderer. Website Builder's saved
 `content-collection` frame owns heading, description and grid layout. Blog

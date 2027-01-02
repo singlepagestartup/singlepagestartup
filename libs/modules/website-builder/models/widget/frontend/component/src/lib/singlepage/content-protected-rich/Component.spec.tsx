@@ -32,6 +32,66 @@ describe("Publication section", () => {
     ).toHaveAttribute("data-id", "saved-widget");
   });
 
+  it("keeps a legacy subtitle on the first photo only and uses the selected language on subsequent photos", () => {
+    render(
+      <PublicationSection
+        language="ru"
+        subtitle="Утро"
+        material={{
+          kind: "media",
+          items: [
+            { fileStorageModuleFileId: "morning" },
+            {
+              fileStorageModuleFileId: "evening",
+              description: { ru: "Вечер", en: "Evening" },
+            },
+            { fileStorageModuleFileId: "night" },
+          ],
+        }}
+        media={{
+          morning: <span>1</span>,
+          evening: <span>2</span>,
+          night: <span>3</span>,
+        }}
+      />,
+    );
+    const photos = screen.getAllByRole("figure");
+    expect(
+      photos.map((photo) => photo.querySelector("figcaption")?.textContent),
+    ).toEqual(["Утро", "Вечер", undefined]);
+  });
+
+  it("shows a photo carousel when stored slides have empty localized fields", () => {
+    render(
+      <PublicationSection
+        id="gallery"
+        language="en"
+        material={{
+          kind: "slider",
+          items: [
+            { title: {}, description: {}, fileStorageModuleFileId: "one" },
+            {
+              title: { en: "" },
+              description: {},
+              fileStorageModuleFileId: "two",
+            },
+          ],
+        }}
+        media={{
+          one: <span>First image</span>,
+          two: <span>Second image</span>,
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("group", { name: "Slide 1 of 2" }),
+    ).toHaveTextContent("First image");
+    fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
+    expect(
+      screen.getByRole("group", { name: "Slide 2 of 2" }),
+    ).toHaveTextContent("Second image");
+  });
+
   it("uses the same slides, fallback translations and supplied media in preview and reader", () => {
     const props = {
       language: "ru",

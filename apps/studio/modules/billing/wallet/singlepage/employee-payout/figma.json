@@ -1,0 +1,21 @@
+{
+  "componentName": "billing.wallet",
+  "pageName": "billing",
+  "variantName": "employee-payout",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "billing.wallet.employee-payout",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "billing/wallet/singlepage/employee-payout",
+    "sps.figma.component": "billing.wallet",
+    "sps.figma.variant": "employee-payout",
+    "sps.source.module": "billing",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "wallet",
+    "sps.source.variant": "employee-payout",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/billing/wallet/singlepage/employee-payout/Component.tsx",
+    "sps.code.story": "apps/studio/modules/billing/wallet/singlepage/employee-payout/Component.stories.tsx"
+  }
+}

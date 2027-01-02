@@ -86,11 +86,11 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             minorUnitDigits: 2,
           },
         });
-        const {
-          usd: credits,
-          storeWallet,
-          open,
-        } = await workAccounts(subject, store.id, owner.id);
+        const { usd: credits, storeWallet } = await workAccounts(
+          subject,
+          store.id,
+          owner.id,
+        );
         await billing.walletsToCurrencies.applyDelta(
           storeWallet,
           credits.id,
@@ -148,7 +148,6 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             },
           ],
         );
-        await open(employee.data.id);
         await subject.module.subjectsToEcommerceModuleProducts.create({
           data: {
             subjectId: employee.data.id,

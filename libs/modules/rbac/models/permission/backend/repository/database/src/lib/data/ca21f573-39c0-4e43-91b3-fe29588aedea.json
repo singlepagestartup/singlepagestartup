@@ -1,0 +1,10 @@
+{
+  "id": "ca21f573-39c0-4e43-91b3-fe29588aedea",
+  "createdAt": "2026-12-31T00:22:23.828Z",
+  "updatedAt": "2027-01-01T18:21:00.966Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "DELETE",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/blog-module/articles/[blog.articles.id]/widgets/[blog.articles-to-website-builder-module-widgets.id]",
+  "deletedAt": null
+}

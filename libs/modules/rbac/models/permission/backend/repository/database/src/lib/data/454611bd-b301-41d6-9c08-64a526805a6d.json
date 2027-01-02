@@ -1,0 +1,10 @@
+{
+  "id": "454611bd-b301-41d6-9c08-64a526805a6d",
+  "createdAt": "2026-12-31T00:22:23.763Z",
+  "updatedAt": "2027-01-01T18:21:01.046Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/blog-module/articles/[blog.articles.id]/widget-order",
+  "deletedAt": null
+}

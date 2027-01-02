@@ -1,3 +1,11 @@
+import { Service as Audience } from "../../../../startup/blog/article/publications/audience";
+import { Service as DeleteWidget } from "../../../../startup/blog/article/publications/delete-widget";
+import { Service as UpdateWidgetVisibility } from "../../../../startup/blog/article/publications/update-widget-visibility";
+import { Service as ReorderWidgets } from "../../../../startup/blog/article/publications/reorder-widgets";
+import { Service as FindWidget } from "../../../../startup/blog/article/publications/find-widget";
+import { Service as FindWidgets } from "../../../../startup/blog/article/publications/find-widgets";
+import { Service as UpdateProducts } from "../../../../startup/blog/article/publications/update-products";
+import { Service as UpdateCover } from "../../../../startup/blog/article/publications/update-cover";
 import { Service as MigrateOwners } from "../../../../startup/blog/article/publications/migrate-owners";
 import { Service as PlacementOwner } from "../../../../startup/blog/article/publications/placement-owner";
 import { Service as WidgetOwner } from "../../../../startup/blog/article/publications/widget-owner";
@@ -18,8 +26,9 @@ import {
   samePublicationMaterial,
   type IPublicationDetail,
   type IPublicationSummary,
-  type IPublicationUpdateInput,
+  type IArticleContentInput,
   type IPublicationWidgetInput,
+  type IPublicationWidget,
 } from "@sps/rbac/models/subject/sdk/model";
 
 import type { Service as Subject } from "../../../index";
@@ -41,6 +50,19 @@ import { Service as Delete } from "../../../../startup/blog/article/publications
 import { Service as CreateWidget } from "../../../../startup/blog/article/publications/create-widget";
 import { Service as UpdateWidget } from "../../../../startup/blog/article/publications/update-widget";
 import { Service as File } from "../../../../startup/blog/article/publications/file";
+export type TArticleChanges = Partial<
+  Pick<
+    IArticle,
+    | "metadata"
+    | "variant"
+    | "slug"
+    | "adminTitle"
+    | "title"
+    | "subtitle"
+    | "description"
+  >
+>;
+
 export interface IProfileScope {
   subjectId: string;
   profileId: string;
@@ -86,6 +108,35 @@ export class Service {
     return action.execute.bind(action);
   }
 
+  get updateCover() {
+    const action = new UpdateCover(this);
+    return action.execute.bind(action);
+  }
+  get updateProducts() {
+    const action = new UpdateProducts(this);
+    return action.execute.bind(action);
+  }
+  get findWidgets() {
+    const action = new FindWidgets(this);
+    return action.execute.bind(action);
+  }
+  get findWidget() {
+    const action = new FindWidget(this);
+    return action.execute.bind(action);
+  }
+  get reorderWidgets() {
+    const action = new ReorderWidgets(this);
+    return action.execute.bind(action);
+  }
+  get updateWidgetVisibility() {
+    const action = new UpdateWidgetVisibility(this);
+    return action.execute.bind(action);
+  }
+  get deleteWidget() {
+    const action = new DeleteWidget(this);
+    return action.execute.bind(action);
+  }
+
   get createWidget() {
     const action = new CreateWidget(this);
     return action.execute.bind(action);
@@ -99,6 +150,10 @@ export class Service {
   get file() {
     const action = new File(this);
     return action.execute.bind(action);
+  }
+
+  get audience() {
+    return new Audience(this);
   }
 
   get blog() {
@@ -330,22 +385,64 @@ export class Service {
     return policy.execute.bind(policy);
   }
 
-  async detail(
+  // Ordinary Website Builder placements added in Admin have no publication owner.
+  // Never claim them for the selected profile, include them in reorder, or edit their grants.
+  async managedPlacements(articleId: string) {
+    const rows =
+      await this.blog.articlesToWebsiteBuilderModuleWidgets.publicationPlacements(
+        articleId,
+      );
+    // An older private Widget may also have an ordinary Admin placement.
+    // The editor only owns the original private placement in that case.
+    const restricted = new Set(
+      rows
+        .filter((row) => row.variant === "private")
+        .map((row) => row.websiteBuilderModuleWidgetId),
+    );
+    const ids = rows
+      .filter(
+        (row) =>
+          row.variant === "default" &&
+          !restricted.has(row.websiteBuilderModuleWidgetId),
+      )
+      .map((row) => row.websiteBuilderModuleWidgetId);
+    if (!ids.length) return rows.filter((row) => row.variant === "private");
+    const owners = await this.widgetOwners.find(
+      filter({
+        websiteBuilderModuleWidgetId: ids,
+        variant: "publication-owner",
+      }),
+    );
+    const managed = new Set(
+      owners.map((row) => row.websiteBuilderModuleWidgetId),
+    );
+    return rows.filter(
+      (row) =>
+        row.variant === "private" ||
+        managed.has(row.websiteBuilderModuleWidgetId),
+    );
+  }
+
+  async widgetDetails(
     { subjectId, profileId }: IProfileScope,
-    article: IArticle,
-  ): Promise<IPublicationDetail> {
+    articleId: string,
+    placementId?: string,
+  ) {
     const widgetService = this.blog.articlesToWebsiteBuilderModuleWidgets;
-    const [access, placements, files] = await Promise.all([
-      this.accessProducts(article.id),
-      widgetService.privatePlacements(article.id),
-      this.files(subjectId, article.id),
+    const [rows, files] = await Promise.all([
+      this.managedPlacements(articleId),
+      this.files(subjectId, articleId),
     ]);
+    const placements = placementId
+      ? rows.filter((row) => row.id === placementId)
+      : rows;
+    if (placementId && placements.length !== 1) return articleUnavailable();
     await this.assertOwnedWidgets(profileId, placements);
-    const widgets = await widgetService.privateWidgets(placements);
+    const widgets = await widgetService.publicationWidgets(placements);
     if (widgets.length !== placements.length) {
       return articleUnavailable();
     }
-    const privateWidgets = await Promise.all(
+    const blocks: IPublicationWidget[] = await Promise.all(
       widgets.map(async ({ placement, widget }) => {
         const material =
           await this.subject.modules.websiteBuilder.widget.publicationMaterial(
@@ -353,6 +450,11 @@ export class Service {
           );
         return {
           placementId: placement.id,
+          websiteBuilderModuleWidgetId: widget.id,
+          visibility:
+            placement.variant === "private"
+              ? ("private" as const)
+              : ("public" as const),
           orderIndex: placement.orderIndex,
           title: localized(widget.title),
           ...(material?.kind === "media" &&
@@ -365,7 +467,7 @@ export class Service {
       }),
     );
     const inlineFileIds = new Set(
-      privateWidgets.flatMap(({ material }) =>
+      blocks.flatMap(({ material }) =>
         material ? [...publicationMaterialFileIds(material)] : [],
       ),
     );
@@ -375,6 +477,17 @@ export class Service {
         return articleUnavailable();
       }
     }
+    return { blocks, files, inlineFileIds };
+  }
+
+  async detail(
+    scope: IProfileScope,
+    article: IArticle,
+  ): Promise<IPublicationDetail> {
+    const [access, { blocks, files, inlineFileIds }] = await Promise.all([
+      this.accessProducts(article.id),
+      this.widgetDetails(scope, article.id),
+    ]);
     const [description, cover] = await Promise.all([
       this.publicationImages.forEditor(
         article.id,
@@ -388,7 +501,7 @@ export class Service {
       description: localized(description),
       ...(cover && { cover }),
       ...(Object.keys(seo).length && { seo }),
-      privateWidgets,
+      widgets: blocks,
       privateFiles: files.map(({ file, placement }) => ({
         id: file.id,
         name: file.adminTitle,
@@ -420,12 +533,7 @@ export class Service {
     return roles;
   }
 
-  async attachProduct(
-    articleId: string,
-    fileIds: string[],
-    productId: string,
-    roleId: string,
-  ) {
+  async attachProduct(articleId: string, productId: string) {
     const placement = await this.blog.articlesToEcommerceModuleProducts.create({
       data: {
         articleId,
@@ -437,23 +545,6 @@ export class Service {
       [productPlacementRoute + "/" + placement.id],
       [],
     );
-    await this.changeFileRole(articleId, fileIds, roleId, true);
-  }
-
-  async changeFileRole(
-    articleId: string,
-    fileIds: string[],
-    roleId: string,
-    grant: boolean,
-  ) {
-    for (const fileId of fileIds) {
-      await this.subject.blogArticlePrivateFiles.setRole(
-        articleId,
-        fileId,
-        roleId,
-        grant,
-      );
-    }
   }
 
   async setDraftAccess(subjectId: string, articleId: string, hidden: boolean) {
@@ -482,41 +573,22 @@ export class Service {
     }
   }
 
-  articleFields(input: IPublicationUpdateInput, article?: IArticle) {
-    const metadata = { ...article?.metadata };
-    if (input.seo) {
-      const seo = { ...(metadata.seo as Record<string, unknown>) };
-      for (const key of ["title", "description"] as const) {
-        const values = { ...(seo[key] as Record<string, string>) };
-        delete values.en;
-        delete values.ru;
-        Object.assign(values, input.seo[key]);
-        if (Object.keys(values).length) seo[key] = values;
-        else delete seo[key];
-      }
-      metadata.seo = seo;
-    }
-    let variant: string =
-      input.visibility === "private"
-        ? "publication-with-private-content"
-        : "default";
-    const wasHidden = article?.variant === "hidden";
-    const hidden = input.hidden ?? wasHidden;
-    if (hidden) {
-      variant = "hidden";
-      metadata.publicationVisibility = input.visibility;
-    } else if (wasHidden) {
-      delete metadata.publicationVisibility;
-    }
+  articleFields(input: IArticleContentInput) {
     return {
-      ...((input.seo || hidden || wasHidden) && { metadata }),
-      ...(input.slug && { slug: input.slug }),
-      variant,
       adminTitle: input.title.en || input.title.ru,
       title: input.title,
       subtitle: input.subtitle ?? {},
       description: input.description,
     };
+  }
+
+  async save(scope: IArticleScope, data: TArticleChanges) {
+    const updated = await this.blog.article.update({
+      id: scope.articleId,
+      data,
+    });
+    if (!updated) return articleUnavailable();
+    return this.detail(scope, updated);
   }
 
   async lockProfile(scope: IProfileScope) {
@@ -604,45 +676,6 @@ export class Service {
     return { roleIds, productRoles };
   }
 
-  async rolesForNewContent(
-    scope: IArticleScope,
-    article: IArticle,
-    placements: readonly IPlacement[],
-    existingFilePlacementIds?: readonly string[],
-  ) {
-    const filePlacementIds =
-      existingFilePlacementIds ??
-      (await this.files(scope.subjectId, scope.articleId)).map(
-        ({ placement }) => placement.id,
-      );
-    const access =
-      article.variant === "hidden"
-        ? []
-        : await this.accessProducts(scope.articleId);
-    const roles = await this.requireRoles(scope, linkedProductIds(access));
-    const grants = this.subject.protectedContent;
-    if (!placements.length && !filePlacementIds.length) {
-      const owner = await grants.personalRoleId(scope.subjectId);
-      return [owner, ...roles.values()];
-    }
-    const owner = await grants.existingPersonalRoleId(scope.subjectId);
-    const roleIds = [owner, ...roles.values()];
-    await this.subject.publicationGrants.assertGrantedRoles(
-      placements,
-      filePlacementIds,
-      roleIds,
-    );
-    return roleIds;
-  }
-
-  async privateArticle(scope: IArticleScope) {
-    const article = await this.managedArticle(scope);
-    if (this.visibility(article) !== "private") {
-      return articleUnavailable();
-    }
-    return article;
-  }
-
   // Legacy inline uploads used the standalone placement variant. Keep their
   // material scope while the former widget still identifies their purpose.
   async preserveMaterialFileScope(
@@ -687,11 +720,22 @@ export class Service {
       return;
     }
     const files = await this.files(subjectId, articleId);
-    const ownedIds = new Set(files.map(({ file }) => file.id));
+    const owned = new Map(files.map((entry) => [entry.file.id, entry]));
     for (const id of fileIds) {
-      if (!ownedIds.has(id)) {
+      const record = owned.get(id);
+      if (!record) {
         throw new Error(
           "Not Found error. Publication material file is unavailable",
+        );
+      }
+      if (
+        material.kind === "media" &&
+        material.items.length > 1 &&
+        (record.placement.variant === "publication-private-download" ||
+          !record.file.mimeType?.startsWith("image/"))
+      ) {
+        throw new Error(
+          "Validation error. Only photos can share a media block",
         );
       }
     }
@@ -703,7 +747,7 @@ export class Service {
     article: IArticle,
     placements: Awaited<
       ReturnType<
-        Service["blog"]["articlesToWebsiteBuilderModuleWidgets"]["privatePlacements"]
+        Service["blog"]["articlesToWebsiteBuilderModuleWidgets"]["publicationPlacements"]
       >
     >,
     placementId?: string,
@@ -719,9 +763,11 @@ export class Service {
         id !== placementId && orderIndex === input.orderIndex,
     );
     if (slot) {
-      const [saved] = await service.privateWidgets([slot]);
+      const [saved] = await service.publicationWidgets([slot]);
       if (
         !placementId &&
+        (slot.variant === "private" ? "private" : "public") ===
+          input.visibility &&
         saved &&
         sameText(saved.widget.title, input.title) &&
         sameText(saved.widget.subtitle, input.caption) &&
@@ -755,11 +801,11 @@ export class Service {
     }
     const hasBody = Boolean(input.description.en || input.description.ru);
     const hasTitle = Boolean(input.title.en || input.title.ru);
-    if (material && (hasTitle || hasBody)) {
+    if (material && material.kind !== "media" && (hasTitle || hasBody)) {
       // Existing compositions can keep editing their original text fields.
       const [saved] =
-        previous && previousMaterial
-          ? await service.privateWidgets([previous])
+        previous && previousMaterial && previousMaterial.kind !== "media"
+          ? await service.publicationWidgets([previous])
           : [];
       const { title, description } = saved?.widget ?? {};
       if (
@@ -767,7 +813,7 @@ export class Service {
         (hasBody && !description?.ru && !description?.en)
       ) {
         throw new Error(
-          "Validation error. Add text in a separate publication block",
+          `Validation error. Use a separate publication block for ${material.kind}. To attach photos or a single file to text, use material.kind "media".`,
         );
       }
     }
@@ -776,11 +822,17 @@ export class Service {
         "Validation error. Publication widget requires text or material",
       );
     }
+    const caption =
+      previousMaterial?.kind === "media" && material?.kind !== "media"
+        ? {}
+        : input.caption;
     const data = {
       articleId: article.id,
+      visibility: input.visibility,
+      hasMaterial: Boolean(material),
       orderIndex: input.orderIndex,
       title: input.title,
-      ...(input.caption && { subtitle: input.caption }),
+      ...(caption && { subtitle: caption }),
       description: input.description,
     };
 

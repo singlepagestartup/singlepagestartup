@@ -133,6 +133,7 @@ const outputItem = z.discriminatedUnion("type", [
 const workResponse = z.object({
   id: z.string(),
   status: z.enum(["completed", "incomplete"]),
+  incomplete_details: z.object({ reason: z.string().optional() }).nullish(),
   output: z.array(outputItem),
   usage: z.object({
     input_tokens: z.number(),
@@ -172,6 +173,8 @@ export function readWorkResponse(payload: unknown) {
     )
     .join("\n");
   return {
+    outputLimitReached:
+      !completed && response.incomplete_details?.reason === "max_output_tokens",
     state: call ? { callItemId: call.id, reasoning } : undefined,
     completion: {
       id: response.id,

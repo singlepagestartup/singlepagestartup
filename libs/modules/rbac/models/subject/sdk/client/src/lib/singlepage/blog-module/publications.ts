@@ -10,8 +10,9 @@ import { route as widgets } from "@sps/website-builder/models/widget/sdk/model";
 import {
   articleAccessTopics,
   clientHost,
-  publicationProductsPath,
-  publicationWorkspacePath,
+  authorArticlesPath,
+  articleAccessProductsPath,
+  articleWorkspacePath,
   type IPublicationScope,
   type IPublicationSelection,
   type IPublicationDetail,
@@ -115,19 +116,25 @@ function usePublicationRead<T>(
   );
 }
 
-export function publicationWorkspace(props: IPublicationSelection & IRead) {
+export function articleWorkspace(props: IPublicationSelection & IRead) {
   return usePublicationRead(
-    publicationWorkspacePath(props),
+    articleWorkspacePath(props),
     Boolean(props.id) && props.enabled !== false,
-    (signal) => api.publicationWorkspace({ ...props, ...options(signal) }),
+    (signal) => api.articleWorkspace({ ...props, ...options(signal) }),
   );
 }
 
-export function publicationProducts(props: IPublicationScope & IRead) {
+export function socialModuleProfileFindByIdBlogModuleArticleAccessProductFind(
+  props: IPublicationScope & IRead,
+) {
   return usePublicationRead(
-    publicationProductsPath(props),
+    articleAccessProductsPath(props),
     Boolean(props.id && props.socialModuleProfileId) && props.enabled !== false,
-    (signal) => api.publicationProducts({ ...props, ...options(signal) }),
+    (signal) =>
+      api.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind({
+        ...props,
+        ...options(signal),
+      }),
   );
 }
 
@@ -137,12 +144,15 @@ async function reconcile(paths: string[]) {
   );
 }
 
-export async function createPublicationProduct(
-  props: Parameters<typeof api.createPublicationProduct>[0],
+export async function createArticleAccessProduct(
+  props: Parameters<typeof api.createArticleAccessProduct>[0],
 ) {
-  const path = publicationProductsPath(props);
+  const path = articleAccessProductsPath(props);
   const key = consistencyQueryKey(path, undefined, clientHost);
-  const result = await api.createPublicationProduct({ ...props, ...options() });
+  const result = await api.createArticleAccessProduct({
+    ...props,
+    ...options(),
+  });
   queryClient.setQueryData<IPublicationProductsContext>(
     key,
     (current) =>
@@ -164,8 +174,8 @@ async function changeArticle<T extends IPublicationDetail | { id: string }>(
   scope: IPublicationScope,
   write: () => Promise<T>,
 ) {
-  const root = publicationWorkspacePath({ id: scope.id });
-  const selection = publicationWorkspacePath({
+  const root = articleWorkspacePath({ id: scope.id });
+  const selection = articleWorkspacePath({
     id: scope.id,
     socialModuleProfileId: scope.socialModuleProfileId,
   });
@@ -187,10 +197,7 @@ async function changeArticle<T extends IPublicationDetail | { id: string }>(
   }
   queryClient.setQueryData<IPublicationWorkspace>(key, patch);
   queryClient.setQueryData<IPublicationWorkspace>(
-    [
-      publicationWorkspacePath({ ...scope, articleId: detail.id }),
-      ...key.slice(1),
-    ],
+    [articleWorkspacePath({ ...scope, articleId: detail.id }), ...key.slice(1)],
     patch,
   );
   await reconcile([
@@ -199,6 +206,7 @@ async function changeArticle<T extends IPublicationDetail | { id: string }>(
     articleProducts,
     articleFiles,
     articleWidgets,
+    authorArticlesPath(scope, detail.id) + "/widgets",
     widgets,
   ]);
   return detail;
@@ -247,50 +255,122 @@ function articlePatch(detail: IPublicationDetail | { id: string }) {
     };
 }
 
-export function createPublication(
-  props: Parameters<typeof api.createPublication>[0],
-) {
+export function createArticle(props: Parameters<typeof api.createArticle>[0]) {
   return changeArticle(props, () =>
-    api.createPublication({ ...props, ...options() }),
+    api.createArticle({ ...props, ...options() }),
   );
 }
 
-export function updatePublication(
-  props: Parameters<typeof api.updatePublication>[0],
-) {
+export function updateArticle(props: Parameters<typeof api.updateArticle>[0]) {
   return changeArticle(props, () =>
-    api.updatePublication({ ...props, ...options() }),
+    api.updateArticle({ ...props, ...options() }),
   );
 }
 
-export function deletePublication(
-  props: Parameters<typeof api.deletePublication>[0],
-) {
+export function deleteArticle(props: Parameters<typeof api.deleteArticle>[0]) {
   return changeArticle(props, () =>
-    api.deletePublication({ ...props, ...options() }),
+    api.deleteArticle({ ...props, ...options() }),
   );
 }
 
-export function createPublicationWidget(
-  props: Parameters<typeof api.createPublicationWidget>[0],
+export function createArticleWidget(
+  props: Parameters<typeof api.createArticleWidget>[0],
 ) {
   return changeArticle(props, () =>
-    api.createPublicationWidget({ ...props, ...options() }),
+    api.createArticleWidget({ ...props, ...options() }),
   );
 }
 
-export function updatePublicationWidget(
-  props: Parameters<typeof api.updatePublicationWidget>[0],
+export function updateArticleWidget(
+  props: Parameters<typeof api.updateArticleWidget>[0],
 ) {
   return changeArticle(props, () =>
-    api.updatePublicationWidget({ ...props, ...options() }),
+    api.updateArticleWidget({ ...props, ...options() }),
   );
 }
 
-export function uploadPublicationFile(
-  props: Parameters<typeof api.uploadPublicationFile>[0],
+export function uploadArticleFile(
+  props: Parameters<typeof api.uploadArticleFile>[0],
 ) {
   return changeArticle(props, () =>
-    api.uploadPublicationFile({ ...props, ...options() }),
+    api.uploadArticleFile({ ...props, ...options() }),
+  );
+}
+
+export function updateArticleCover(
+  props: Parameters<typeof api.updateArticleCover>[0],
+) {
+  return changeArticle(props, () =>
+    api.updateArticleCover({ ...props, ...options() }),
+  );
+}
+
+export function updateArticleAccessProducts(
+  props: Parameters<typeof api.updateArticleAccessProducts>[0],
+) {
+  return changeArticle(props, () =>
+    api.updateArticleAccessProducts({ ...props, ...options() }),
+  );
+}
+
+export function socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind(
+  props: Parameters<
+    typeof api.socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind
+  >[0] &
+    IRead,
+) {
+  return usePublicationRead(
+    `${authorArticlesPath(props, props.articleId)}/widgets`,
+    Boolean(props.id && props.socialModuleProfileId && props.articleId) &&
+      props.enabled !== false,
+    (signal) =>
+      api.socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind(
+        { ...props, ...options(signal) },
+      ),
+  );
+}
+
+export function socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFindById(
+  props: Parameters<
+    typeof api.socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFindById
+  >[0] &
+    IRead,
+) {
+  return usePublicationRead(
+    `${authorArticlesPath(props, props.articleId)}/widgets/${encodeURIComponent(props.placementId)}`,
+    Boolean(
+      props.id &&
+      props.socialModuleProfileId &&
+      props.articleId &&
+      props.placementId,
+    ) && props.enabled !== false,
+    (signal) =>
+      api.socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFindById(
+        { ...props, ...options(signal) },
+      ),
+  );
+}
+
+export function reorderArticleWidgets(
+  props: Parameters<typeof api.reorderArticleWidgets>[0],
+) {
+  return changeArticle(props, () =>
+    api.reorderArticleWidgets({ ...props, ...options() }),
+  );
+}
+
+export function updateArticleWidgetVisibility(
+  props: Parameters<typeof api.updateArticleWidgetVisibility>[0],
+) {
+  return changeArticle(props, () =>
+    api.updateArticleWidgetVisibility({ ...props, ...options() }),
+  );
+}
+
+export function deleteArticleWidget(
+  props: Parameters<typeof api.deleteArticleWidget>[0],
+) {
+  return changeArticle(props, () =>
+    api.deleteArticleWidget({ ...props, ...options() }),
   );
 }

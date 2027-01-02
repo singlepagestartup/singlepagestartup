@@ -82,6 +82,7 @@ export async function walletSessions() {
       path + "/ecommerce-module/stores/" + storeId + "/billing-module";
     return {
       id,
+      authorization: "Bearer " + token,
       path,
       request,
       read,

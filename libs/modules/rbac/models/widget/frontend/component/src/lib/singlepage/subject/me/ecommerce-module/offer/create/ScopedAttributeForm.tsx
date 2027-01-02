@@ -88,7 +88,10 @@ export function ScopedAttributeForm(props: IProps) {
   const keyFieldId = useId();
   const language = props.language ?? "en";
   const ru = language === "ru";
-  const mutation = subjectApi.ecommerceModuleCatalogAttributeSet();
+  const storeAttribute = subjectApi.ecommerceModuleStoreFindByIdAttributeSet();
+  const offerAttribute =
+    subjectApi.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet();
+  const pending = storeAttribute.isPending || offerAttribute.isPending;
   const [feedback, setFeedback] = useState("");
   const formula = props.context.attributes.find(
     (item) =>
@@ -116,28 +119,36 @@ export function ScopedAttributeForm(props: IProps) {
   );
   const current = attributes.find((attribute) => attribute.key === key);
   const isFormula = scope === "offer" && key === "price_formula";
-  const field = scope === "store" ? "number" : isFormula ? "formula" : "string";
+  const field: "number" | "string" | "formula" =
+    scope === "store" ? "number" : isFormula ? "formula" : "string";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     setFeedback("");
     try {
       const value = String(values.get("value") ?? "");
-      await mutation.mutateAsync({
+      const data = {
+        key,
+        field,
+        formula: field === "formula" ? value : undefined,
+        string: field === "string" ? value : undefined,
+        number: field === "number" ? value : undefined,
+        currencyId:
+          scope === "store" && values.get("currency")
+            ? String(values.get("currency"))
+            : undefined,
+      } as const;
+      const input = {
         id: props.subjectId,
-        data: {
-          owner: { type: scope, id: ownerId },
-          key,
-          field,
-          formula: field === "formula" ? value : undefined,
-          string: field === "string" ? value : undefined,
-          number: field === "number" ? value : undefined,
-          currencyId:
-            scope === "store" && values.get("currency")
-              ? String(values.get("currency"))
-              : undefined,
-        },
-      });
+        ecommerceModuleStoreId: props.storeId,
+        data,
+      };
+      if (scope === "store") await storeAttribute.mutateAsync(input);
+      else
+        await offerAttribute.mutateAsync({
+          ...input,
+          ecommerceModuleOfferId: props.offerId,
+        });
       await props.onRefresh();
       setFeedback(ru ? "Тариф сохранён." : "Catalogue attribute saved.");
     } catch (failure) {
@@ -292,9 +303,9 @@ export function ScopedAttributeForm(props: IProps) {
         <button
           type="submit"
           className={settingsFormStyles.secondary}
-          disabled={mutation.isPending}
+          disabled={pending}
         >
-          {mutation.isPending
+          {pending
             ? ru
               ? "Сохраняем…"
               : "Saving…"

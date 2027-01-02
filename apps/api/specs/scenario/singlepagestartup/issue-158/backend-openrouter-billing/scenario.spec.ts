@@ -165,7 +165,14 @@ it.each(["openrouter", "openai"] as const)(
             );
           if (employee.kind !== "create-employee")
             throw new Error("Expected a store employee");
-          const agentWallet = await open(employee.data.id);
+          const agentWallet = (
+            await rbac.subject.workPayment.agentPayoutOptions(
+              storeId,
+              employee.data.id,
+            )
+          )?.selectedWalletId;
+          if (!agentWallet)
+            throw new Error("Expected automatic employee payouts");
           await ecommerce.storesToCrmModuleFunnels.save({
             storeId,
             name: "Product question",

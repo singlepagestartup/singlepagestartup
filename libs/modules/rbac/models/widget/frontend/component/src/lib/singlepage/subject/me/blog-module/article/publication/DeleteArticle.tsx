@@ -46,7 +46,7 @@ export function DeleteArticle({
     setDeleting(true);
     setError(undefined);
     try {
-      await subjectApi.deletePublication({
+      await subjectApi.deleteArticle({
         id: subjectId,
         socialModuleProfileId,
         articleId,

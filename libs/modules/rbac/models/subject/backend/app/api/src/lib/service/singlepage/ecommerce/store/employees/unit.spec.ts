@@ -91,6 +91,7 @@ function fixture() {
     }),
   };
   const subjectService = {
+    workPayment: { registerEmployee: jest.fn() },
     chatOwnership,
     ...subjects,
     isAdmin: jest.fn(async (actor: string) => actor === admin),

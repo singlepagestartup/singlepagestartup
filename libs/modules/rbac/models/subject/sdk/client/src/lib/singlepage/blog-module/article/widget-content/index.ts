@@ -68,6 +68,8 @@ export function blogArticleWidgetContent({
     [...widgets.records.keys()],
   );
   return {
+    deniedPlacements: placements.deniedIds,
+    placementIds: placements.orderedIds,
     files: attachments.flatMap((data) => {
       const file = metadata.records.get(data.fileStorageModuleFileId);
       return file ? [{ data, metadata: file }] : [];

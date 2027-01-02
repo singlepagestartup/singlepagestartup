@@ -21,7 +21,11 @@ jest.mock("@paralleldrive/cuid2", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    ecommerceModuleCatalogAttributeSet: () => ({
+    ecommerceModuleStoreFindByIdAttributeSet: () => ({
+      mutateAsync: setAttribute,
+      isPending: false,
+    }),
+    ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet: () => ({
       mutateAsync: setAttribute,
       isPending: false,
     }),
@@ -241,8 +245,9 @@ test("editing an offer sends its actual price, stock and packaging through the o
     expect(setAttribute).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "owner",
+        ecommerceModuleStoreId: "store",
+        ecommerceModuleOfferId: "offer",
         data: expect.objectContaining({
-          owner: { type: "offer", id: "offer" },
           key: "stock_quantity",
           number: "2",
         }),
@@ -387,8 +392,8 @@ test("saved rates and custom keys keep currency validation and the tariff payloa
   await screen.findByText("Catalogue attribute saved.");
   expect(setAttribute).toHaveBeenCalledWith({
     id: "owner",
+    ecommerceModuleStoreId: "store",
     data: expect.objectContaining({
-      owner: { type: "store", id: "store" },
       key: "handling_percent",
       number: "10",
       currencyId: undefined,

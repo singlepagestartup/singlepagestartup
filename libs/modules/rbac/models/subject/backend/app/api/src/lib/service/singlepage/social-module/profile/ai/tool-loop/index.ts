@@ -1,3 +1,4 @@
+import { AI_AGENT_MAX_TOOL_ROUNDS } from "@sps/shared-utils";
 import type {
   IOpenRouterGenerateResult,
   IOpenRouterRequestMessage,
@@ -15,10 +16,10 @@ export interface ISocialProfileAiToolLoopLimits {
 
 export const SOCIAL_PROFILE_AI_TOOL_LOOP_DEFAULTS: ISocialProfileAiToolLoopLimits =
   {
-    maxIterations: 50,
-    totalTimeoutMs: 300_000,
+    maxIterations: AI_AGENT_MAX_TOOL_ROUNDS,
+    totalTimeoutMs: Number.POSITIVE_INFINITY,
     toolTimeoutMs: 30_000,
-    maxRepeatedCalls: 2,
+    maxRepeatedCalls: AI_AGENT_MAX_TOOL_ROUNDS,
   };
 
 export type TSocialProfileAiToolSource =
@@ -518,6 +519,7 @@ export class Service {
     reason: TSocialProfileAiToolLoopStopReason,
     message: string,
   ) {
+    if (!Number.isFinite(timeoutMs)) return promise;
     let timeout: ReturnType<typeof setTimeout> | undefined;
 
     try {

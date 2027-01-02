@@ -4,6 +4,11 @@ import type {
   IComponentPropsExtended as IParentExtended,
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 export const variant = "content-rich" as const;
-export interface IComponentProps extends IParent<IModel, typeof variant> {}
-export interface IComponentPropsExtended
-  extends IParentExtended<IModel, typeof variant, IComponentProps> {}
+export interface IComponentProps extends IParent<IModel, typeof variant> {
+  typography?: "article";
+}
+export interface IComponentPropsExtended extends IParentExtended<
+  IModel,
+  typeof variant,
+  IComponentProps
+> {}

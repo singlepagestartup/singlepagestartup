@@ -1110,6 +1110,23 @@ async function exerciseStore() {
   await chat.getByRole("log").getByText("Please check the cover").waitFor();
   await checkLayout();
 
+  await view("employee-create");
+  await field("Employee name").fill("Studio writer");
+  await choose("Profile variant", "AI employee");
+  assert.equal(await role("combobox", "Payout account").count(), 0);
+  await button("Create employee").click();
+  const payout = block("billing.wallet.employee-payout");
+  await payout.waitFor();
+  const payoutId = await payout.getAttribute("data-id");
+  assert(payoutId);
+  assert.notEqual(payoutId, "7402");
+  await button("Edit employee").click();
+  await field("Position or subtitle").fill("Copywriter");
+  await button("Save changes").click();
+  await payout.waitFor();
+  assert.equal(await payout.getAttribute("data-id"), payoutId);
+  await checkLayout();
+
   await view("task-create");
   await field("Task title").fill("Print proofs");
   await field("Description").fill("Select two designs");
@@ -1298,12 +1315,18 @@ async function exerciseProfile(width) {
   await identity.getByText("Public profile").waitFor();
   assert.match(await identity.innerText(), /alex@example.com/);
   const publicLink = new URL(await identity.getAttribute("href"), base);
-  assert(
-    publicLink.searchParams
-      .get("path")
-      .endsWith("social-module-profile-slug-author--profile"),
+  assert.equal(publicLink.origin, base.origin);
+  assert.equal(publicLink.pathname, "/");
+  assert.deepEqual(
+    [...publicLink.searchParams],
+    [
+      [
+        "path",
+        "/story/modules-host-models-page-singlepage-social-module-profile-slug-author--profile",
+      ],
+      ["args", "language:en"],
+    ],
   );
-  assert(!publicLink.href.includes("example.com"));
   assert.deepEqual((await items.allInnerTexts()).slice(1), [
     "Companies",
     "Articles",
@@ -1609,6 +1632,9 @@ async function exercise(width) {
   await checkEmptyCollection("Счетов пока нет");
   await open("wallets", "new-wallet");
   await button(/8ca3/).press("Enter");
+  await role("heading", "Основной счёт").waitFor();
+  await button(/USD Доллар/).waitFor();
+  await button(/EUR Евро/).waitFor();
   await role("region", "Остаток счёта")
     .getByText("0 RUB", { exact: true })
     .waitFor();
@@ -1627,14 +1653,10 @@ async function exercise(width) {
   await role("combobox", "Обслуживающий банк").click();
   await page.getByRole("option", { name: "Демо-банк #448" }).click();
   await button("Подключить банк").click();
-  await button("Выбрать валюты").click();
-  await page
-    .getByText(/USD · Доллар США/)
-    .first()
-    .click();
-  await page.keyboard.press("Escape");
+  await button("Убрать «EUR · Евро»").click();
   await button("Сохранить валюты").click();
   await button("Баланс").click();
+  assert.equal(await button(/EUR Евро/).count(), 0);
   await button(/USD Доллар/).click();
   await button("Перевести").waitFor();
   await page.goBack();

@@ -11,6 +11,7 @@ import { z } from "zod";
 import {
   ArticleContentError,
   parseArticleContent,
+  parseArticleTextPatch,
   parseArticleWidgetText,
   type IArticleContentInput,
 } from "./blog-article-create";
@@ -38,6 +39,8 @@ export interface IPublicationSummary {
 export interface IPublicationWidget {
   caption?: Partial<TLocalizedText>;
   placementId: string;
+  websiteBuilderModuleWidgetId: string;
+  visibility: "public" | "private";
   orderIndex: number;
   title: TLocalizedText;
   description: TLocalizedText;
@@ -61,7 +64,7 @@ export interface IPublicationDetail extends IPublicationSummary {
   cover?: string;
   seo?: IPublicationSeo;
   description: TLocalizedText;
-  privateWidgets: IPublicationWidget[];
+  widgets: IPublicationWidget[];
   privateFiles: IPublicationFile[];
 }
 
@@ -71,38 +74,40 @@ export interface IPublicationWorkspace {
   article: IPublicationDetail | null;
 }
 
-interface IPublicationFields extends IArticleContentInput {
+export interface IArticleUpdateInput extends Partial<IArticleContentInput> {
   slug?: string;
   seo?: IPublicationSeo;
-  /** A new multipart image ID, null to detach, omitted to preserve. */
-  coverUploadId?: string | null;
-  /** Omit to keep the current publication status on update. */
-  hidden?: boolean;
-  visibility: IPublicationSummary["visibility"];
-  /** Omit to keep the current set or send [] for owner-only access. */
-  productIds?: string[];
-  /** @deprecated Use productIds. */
-  productId?: string | null;
+  status?: "draft" | "published";
 }
-
-export interface IPublicationUpdateInput extends IPublicationFields {
-  /** Private continuation placement IDs to remove from this article. */
-  removedPlacementIds?: string[];
-  /** Final order of all surviving private continuation placements. */
-  orderedPlacementIds?: string[];
-}
-
-export interface IPublicationCreateInput extends IPublicationFields {
+export interface IAuthorArticleCreateInput extends IArticleContentInput {
   requestId: string;
 }
 
-export interface IPublicationWidgetInput {
+export interface IPublicationWidgetUpdateInput {
   caption?: Partial<TLocalizedText>;
-  orderIndex: number;
-  title: IArticleContentInput["title"];
-  description: IArticleContentInput["description"];
+  title?: IArticleContentInput["title"];
+  description?: IArticleContentInput["description"];
   /** Omit to keep the current material, or send null to remove it. */
   material?: IPublicationMaterial | null;
+}
+
+export interface IPublicationWidgetInput extends IPublicationWidgetUpdateInput {
+  title: IArticleContentInput["title"];
+  description: IArticleContentInput["description"];
+  orderIndex: number;
+  visibility: "public" | "private";
+}
+
+export type IPublicationCoverInput =
+  { coverUploadId: string | null } | { fileStorageModuleFileId: string };
+export interface IPublicationProductsInput {
+  productIds: string[];
+}
+export interface IPublicationWidgetOrderInput {
+  orderedPlacementIds: string[];
+}
+export interface IPublicationWidgetVisibilityInput {
+  visibility: "public" | "private";
 }
 
 export interface IPublicationFileInput {
@@ -134,85 +139,6 @@ export const publicationInlineImageLimits = {
   maxMediaBytes: publicationVideoMaxBytes,
 } as const;
 
-function mapPublicationInlineMediaSources(
-  description: IArticleContentInput["description"],
-  map: (src: string, kind: TPublicationMediaKind) => string,
-) {
-  const localized: IArticleContentInput["description"] = { ...description };
-  for (const language of ["en", "ru"] as const) {
-    const text = description[language];
-    if (!text) {
-      continue;
-    }
-    let document: {
-      content?: Array<{
-        type?: string;
-        attrs?: { src?: string; photos?: string[] };
-      }>;
-    };
-    try {
-      document = JSON.parse(text);
-    } catch {
-      continue;
-    }
-    if (!Array.isArray(document?.content)) {
-      continue;
-    }
-    let changed = false;
-    for (const block of document.content) {
-      if (
-        (block?.type === "download" ||
-          block?.type === "image" ||
-          block?.type === "video") &&
-        typeof block.attrs?.src === "string"
-      ) {
-        const src = map(block.attrs.src, block.type);
-        changed ||= block.attrs.src !== src;
-        block.attrs.src = src;
-      } else if (
-        block?.type === "slider" &&
-        Array.isArray(block.attrs?.photos)
-      ) {
-        block.attrs.photos = block.attrs.photos.map((src) => {
-          const resolved = map(src, "image");
-          changed ||= resolved !== src;
-          return resolved;
-        });
-      }
-    }
-    if (changed) {
-      localized[language] = JSON.stringify(document);
-    }
-  }
-  return localized;
-}
-
-export function publicationInlineMediaSources(
-  description: IArticleContentInput["description"],
-) {
-  const sources = new Map<string, TPublicationMediaKind>();
-  mapPublicationInlineMediaSources(description, (src, kind) => {
-    if (sources.has(src) && sources.get(src) !== kind) {
-      throw new ArticleContentError(
-        "A file cannot have multiple display types",
-        "invalid-content",
-        ["description"],
-      );
-    }
-    sources.set(src, kind);
-    return src;
-  });
-  return sources;
-}
-
-export function publicationInlineImageSources(
-  description: IArticleContentInput["description"],
-) {
-  return [...publicationInlineMediaSources(description)]
-    .filter(([, kind]) => kind === "image")
-    .map(([src]) => src);
-}
-
 export function publicationUploadWithinLimits(
   uploads: IPublicationInlineImageInput[],
 ) {
@@ -228,16 +154,6 @@ export function publicationUploadWithinLimits(
   );
 }
 
-export function resolvePublicationInlineImageSources(
-  description: IArticleContentInput["description"],
-  sources: ReadonlyMap<string, string>,
-) {
-  return mapPublicationInlineMediaSources(
-    description,
-    (src) => sources.get(src) ?? src,
-  );
-}
-
 const uuid = z.uuid().toLowerCase();
 export const publicationOrderIndexSchema = z.int().min(0).max(2147483647);
 
@@ -249,52 +165,47 @@ const content = {
 
 export const publicationProductLimit = 100;
 
-const fields = {
-  ...content,
+export const publicationSlugSchema = z.strictObject({
   slug: z
     .string()
     .trim()
     .toLowerCase()
     .max(160)
-    .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/)
-    .optional(),
-  seo: z
-    .strictObject({
-      title: materialText(500).optional(),
-      description: materialText(2000).optional(),
-    })
-    .optional(),
-  coverUploadId: uuid.nullable().optional(),
-  hidden: z.boolean().optional(),
-  visibility: z.enum(["public", "private"]),
-  productId: uuid.nullable().optional(),
+    .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/),
+});
+const articleSeo = z.strictObject({
+  title: materialText(500).optional(),
+  description: materialText(2000).optional(),
+});
+export const publicationCoverSchema = z.union([
+  z.strictObject({ coverUploadId: uuid.nullable() }),
+  z.strictObject({ fileStorageModuleFileId: uuid }),
+]);
+export const publicationProductsSchema = z.strictObject({
   productIds: z
     .array(uuid)
     .max(publicationProductLimit)
     .refine(
       (ids) => new Set(ids).size === ids.length,
       "Duplicate access products",
-    )
-    .optional(),
-};
+    ),
+});
+export const publicationWidgetOrderSchema = z.strictObject({
+  orderedPlacementIds: z
+    .array(uuid)
+    .refine((ids) => new Set(ids).size === ids.length, "Duplicate placements"),
+});
+const audience = z.enum(["public", "private"]);
+export const publicationWidgetVisibilitySchema = z.strictObject({
+  visibility: audience,
+});
 
 function parseContent(
   input: Record<string, unknown>,
   context: z.RefinementCtx,
 ) {
   try {
-    const content = parseArticleContent(input, true);
-    if (
-      publicationInlineMediaSources(content.description).size >
-      publicationInlineImageLimits.maxCount
-    ) {
-      throw new ArticleContentError(
-        "Too many publication photos or videos",
-        "too-many-files",
-        ["description"],
-      );
-    }
-    return content;
+    return parseArticleContent({ ...input, hidden: true }, true);
   } catch (error) {
     return contentIssue(error, context);
   }
@@ -313,74 +224,39 @@ function contentIssue(error: unknown, context: z.RefinementCtx) {
   return z.NEVER;
 }
 
-function validateAudience(
-  input: Pick<IPublicationUpdateInput, "productId" | "productIds">,
-  context: z.RefinementCtx,
-) {
-  if (input.productId !== undefined && input.productIds !== undefined) {
-    context.addIssue({
-      code: "custom",
-      path: ["productIds"],
-      message: "Specify either productIds or productId",
-    });
-  }
-}
-
-export const publicationUpdateSchema = z
+export const articleUpdateSchema = z
   .strictObject({
-    ...fields,
-    removedPlacementIds: z
-      .array(uuid)
-      .refine((ids) => new Set(ids).size === ids.length, "Duplicate placements")
-      .optional(),
-    orderedPlacementIds: z
-      .array(uuid)
-      .refine((ids) => new Set(ids).size === ids.length, "Duplicate placements")
-      .optional(),
+    title: content.title.optional(),
+    subtitle: content.subtitle,
+    description: content.description.optional(),
+    slug: publicationSlugSchema.shape.slug.optional(),
+    seo: articleSeo.optional(),
+    status: z.enum(["draft", "published"]).optional(),
   })
-  .superRefine(validateAudience)
-  .transform(
-    (
-      {
-        hidden,
-        visibility,
-        productId,
-        productIds,
-        removedPlacementIds,
-        orderedPlacementIds,
-        slug,
-        seo,
-        coverUploadId,
-        ...text
-      },
-      context,
-    ) => ({
-      ...parseContent({ ...text, hidden, visibility }, context),
-      hidden,
-      slug,
-      seo,
-      coverUploadId,
-      visibility,
-      productId,
-      productIds,
-      removedPlacementIds,
-      orderedPlacementIds,
-    }),
-  );
-
-export const publicationCreateSchema = z
-  .strictObject({ ...fields, requestId: uuid })
-  .superRefine(validateAudience)
+  .refine(
+    (value) => Object.values(value).some((field) => field !== undefined),
+    "Provide an article field",
+  )
+  .transform(({ slug, seo, status, ...text }, context): IArticleUpdateInput => {
+    try {
+      return {
+        ...parseArticleTextPatch(text),
+        ...(slug !== undefined && { slug }),
+        ...(seo !== undefined && { seo }),
+        ...(status !== undefined && { status }),
+      };
+    } catch (error) {
+      return contentIssue(error, context);
+    }
+  });
+export const articleFieldsSchema = z
+  .strictObject(content)
+  .transform(parseContent);
+export const authorArticleCreateSchema = z
+  .strictObject({ ...content, requestId: uuid })
   .transform(({ requestId, ...input }, context) => ({
     ...parseContent(input, context),
     requestId,
-    slug: input.slug,
-    seo: input.seo,
-    coverUploadId: input.coverUploadId,
-    hidden: input.hidden,
-    visibility: input.visibility,
-    productId: input.productId,
-    productIds: input.productIds,
   }));
 
 function materialText(limit: number) {
@@ -476,8 +352,20 @@ export const publicationMaterialSchema = z
     z.strictObject({
       kind: z.literal("media"),
       items: z
-        .array(z.strictObject({ fileStorageModuleFileId: uuid }))
-        .length(1),
+        .array(
+          z.strictObject({
+            fileStorageModuleFileId: uuid,
+            description: materialText(300).optional(),
+          }),
+        )
+        .min(1)
+        .max(limits.items)
+        .refine(
+          (items) =>
+            new Set(items.map((item) => item.fileStorageModuleFileId)).size ===
+            items.length,
+          "Each photo in the block must reference a distinct file",
+        ),
     }),
     z.strictObject({
       kind: z.literal("logotype"),
@@ -518,25 +406,41 @@ export function samePublicationMaterial(
   );
 }
 
-export const publicationWidgetSchema = z
-  .strictObject({
-    title: content.title.optional(),
-    description: content.description.optional(),
-    caption: z
-      .strictObject({
-        ru: z.string().max(300).optional(),
-        en: z.string().max(300).optional(),
-      })
-      .optional(),
-    orderIndex: publicationOrderIndexSchema,
-    material: publicationMaterialSchema.nullable().optional(),
-  })
-  .transform(
-    ({ title, description, ...fields }, context): IPublicationWidgetInput => {
-      try {
-        return { ...parseArticleWidgetText({ title, description }), ...fields };
-      } catch (error) {
-        return contentIssue(error, context);
-      }
-    },
-  );
+const widgetFields = z.strictObject({
+  title: content.title.optional(),
+  description: content.description.optional(),
+  caption: z
+    .strictObject({
+      ru: z.string().max(300).optional(),
+      en: z.string().max(300).optional(),
+    })
+    .optional(),
+
+  material: publicationMaterialSchema.nullable().optional(),
+});
+function widgetContent<T extends z.infer<typeof widgetFields>>(
+  { title, description, ...fields }: T,
+  context: z.RefinementCtx,
+) {
+  try {
+    return { ...parseArticleWidgetText({ title, description }), ...fields };
+  } catch (error) {
+    return contentIssue(error, context);
+  }
+}
+export const publicationWidgetSchema = widgetFields
+  .extend({ orderIndex: publicationOrderIndexSchema, visibility: audience })
+  .transform(widgetContent);
+export const publicationWidgetUpdateSchema = widgetFields
+  .refine(
+    (value) => Object.values(value).some((field) => field !== undefined),
+    "Provide a widget field",
+  )
+  .transform((input, context): IPublicationWidgetUpdateInput => {
+    const { title, description, ...fields } = widgetContent(input, context);
+    return {
+      ...fields,
+      ...(input.title !== undefined && { title }),
+      ...(input.description !== undefined && { description }),
+    };
+  });

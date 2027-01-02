@@ -49,6 +49,7 @@ const selected = [
 ];
 const widgets: ISectionDraft[] = [
   {
+    protected: true,
     draftId: "section-stored",
     orderIndex: 0,
     title: { en: "Saved material", ru: "" },
@@ -56,6 +57,7 @@ const widgets: ISectionDraft[] = [
     material: { kind: "media", items: [{ fileStorageModuleFileId: "stored" }] },
   },
   {
+    protected: true,
     draftId: "section-local",
     orderIndex: 1,
     title: { en: "New material", ru: "" },

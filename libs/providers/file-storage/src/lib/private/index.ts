@@ -118,16 +118,18 @@ export class PrivateDirectory {
     signal: AbortSignal,
   ) {
     const hash = createHash("sha256");
-    const chunk = new Uint8Array(chunkSize);
+    const single = size > 0 && size <= chunkSize;
+    const chunk = new Uint8Array(Math.min(size, chunkSize));
     let position = 0;
     while (position < size) {
       signal.throwIfAborted();
       const length = Math.min(chunk.length, size - position);
-      const { bytesRead } = await file.read(chunk, 0, length, position);
+      const offset = single ? position : 0;
+      const { bytesRead } = await file.read(chunk, offset, length, position);
       if (!bytesRead) {
         break;
       }
-      hash.update(chunk.subarray(0, bytesRead));
+      hash.update(chunk.subarray(offset, offset + bytesRead));
       position += bytesRead;
     }
     signal.throwIfAborted();
@@ -140,6 +142,7 @@ export class PrivateDirectory {
         "Conflict error. Protected file checksum differs from its metadata",
       );
     }
+    return single ? chunk : undefined;
   }
 
   async open(input: IOpenFile) {
@@ -147,11 +150,13 @@ export class PrivateDirectory {
     signal.throwIfAborted();
     const file = await this.openFile(id, size);
     try {
-      if (digest !== undefined) {
-        await this.verify(file, size, digest, signal);
-      }
+      const verifiedBytes =
+        digest === undefined
+          ? undefined
+          : await this.verify(file, size, digest, signal);
       signal.throwIfAborted();
       return {
+        verifiedBytes,
         close: () => file.close(),
         stream: (start: number, end: number) =>
           this.stream(file, start, end, signal),

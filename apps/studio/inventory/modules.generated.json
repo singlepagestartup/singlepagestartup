@@ -849,6 +849,7 @@
             "apps/studio/modules/billing/wallet/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/billing/wallet/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/billing/wallet/singlepage/deposit-option/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/employee-payout/Component.stories.tsx",
             "apps/studio/modules/billing/wallet/singlepage/money-assignments/Component.stories.tsx",
             "apps/studio/modules/billing/wallet/singlepage/money-balance/Component.stories.tsx",
             "apps/studio/modules/billing/wallet/singlepage/money-create-revenue/Component.stories.tsx",

@@ -96,6 +96,7 @@ function fixture() {
   } as never);
   const round: IMcpRound = {
     session,
+    tools: session.tools,
     stepKey: "mcp-tools-1",
     digest: "digest",
     exchanges: [],
@@ -114,12 +115,197 @@ it("executes only one catalogued tool per round and does not repeat calls", asyn
   expect(call).not.toHaveBeenCalled();
   const exchange = JSON.parse(await service.call(round, [lookup]));
   expect(exchange.result).toContain("page one");
-  await expect(
-    service.call({ ...round, exchanges: [exchange] }, [
+  expect(
+    await service.call({ ...round, exchanges: [exchange] }, [lookup]),
+  ).toBe("null");
+  const duplicate = JSON.parse(
+    await service.call({ ...round, exchanges: [exchange] }, [
       { ...lookup, id: "new-id" },
     ]),
-  ).resolves.toBe("null");
+  );
+  expect(duplicate.step).toMatchObject({
+    status: "failed",
+    errorCode: "duplicate_call",
+  });
+  expect(JSON.parse(duplicate.result)).toMatchObject({ isError: true });
   expect(call).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["articleWorkspace", "updateArticle"],
+  [
+    "ecommerceModuleCatalogContext",
+    "ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet",
+  ],
+])(
+  "verifies %s after a write and recovers from a duplicate without executing it twice",
+  async (reader, writer) => {
+    const { service, session, scope, call } = fixture();
+    session.describe = () => ({
+      serverId: "singlepagestartup",
+      name: "sdk-call",
+    });
+    const read = "rbac.subject." + reader;
+    const write = "rbac.subject." + writer;
+    let version = 1;
+    call.mockImplementation(async (_name, { method }) => {
+      if (method === write) version++;
+      return {
+        isError: false,
+        text: JSON.stringify({
+          ok: true,
+          type: "sdk-call",
+          data: { version, meta: { readOnly: true, method } },
+          ...(method === read && { meta: { readOnly: true, method } }),
+        }),
+      };
+    });
+    const sequence = [read, write, write, read];
+    const { advice } = await service.plan(scope, async (round) => {
+      const method = sequence[round.exchanges.length];
+      const next = method
+        ? [
+            {
+              ...lookup,
+              id: round.stepKey,
+              function: {
+                ...lookup.function,
+                arguments: JSON.stringify({ method, dryRun: false, props: {} }),
+              },
+            },
+          ]
+        : [];
+      return {
+        state: "delivered",
+        requestDigest: round.digest,
+        result: { text: await service.call(round, next) },
+      } as never;
+    });
+    const results = advice?.history
+      .filter((entry) => entry.role === "tool")
+      .map((entry) => JSON.parse(String(entry.content)));
+    expect(results).toHaveLength(4);
+    expect(JSON.parse(results![0].text).data.version).toBe(1);
+    expect(results![2]).toMatchObject({ isError: true });
+    expect(JSON.parse(results![3].text).data.version).toBe(2);
+    expect(call).toHaveBeenCalledTimes(3);
+  },
+);
+
+it("passes a conflict to the model, permits read-back after correction and blocks repeating a failed write", async () => {
+  const { service, round, session, call } = fixture();
+  session.describe = () => ({
+    serverId: "singlepagestartup",
+    name: "sdk-call",
+  });
+  const read = "rbac.subject.articleWorkspace";
+  const write = "rbac.subject.updateArticleCover";
+  const request = async (method: string) => {
+    const result = JSON.parse(
+      await service.call(round, [
+        {
+          ...lookup,
+          id: String(round.exchanges.length),
+          function: {
+            ...lookup.function,
+            arguments: JSON.stringify({ method, props: {}, dryRun: false }),
+          },
+        },
+      ]),
+    );
+    round.exchanges.push(result);
+    return result;
+  };
+  const conflict = {
+    ok: false,
+    type: "sdk-call",
+    status: 409,
+    error: { message: "Conflict" },
+  };
+  call
+    .mockResolvedValueOnce({
+      isError: false,
+      text: JSON.stringify({
+        ...conflict,
+        meta: { method: read, readOnly: true },
+      }),
+    })
+    .mockResolvedValueOnce({
+      isError: false,
+      text: JSON.stringify({
+        ...conflict,
+        error: { meta: { method: write, readOnly: true } },
+      }),
+    })
+    .mockResolvedValueOnce({
+      isError: false,
+      text: JSON.stringify({
+        ok: true,
+        type: "sdk-call",
+        meta: { method: read, readOnly: true },
+        data: { version: 2 },
+      }),
+    });
+  const failed = await request(read);
+  expect(failed.step.errorCode).toBe("tool_conflict");
+  expect(JSON.parse(failed.result)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("Conflict"),
+  });
+  expect((await request(write)).step.status).toBe("failed");
+  expect((await request(write)).step.errorCode).toBe("duplicate_call");
+  expect((await request(read)).step.status).toBe("succeeded");
+  expect(call).toHaveBeenCalledTimes(3);
+});
+
+it("expands the connected catalog on demand, permits new reads and stops as soon as the model answers", async () => {
+  const { service, session, scope, call } = fixture();
+  const guide = {
+    ...tool,
+    function: { ...tool.function, name: "project_guide" },
+  };
+  session.tools = [guide, tool];
+  Object.assign(session, {
+    discovery: { guide: guide.function.name, tools: [guide] },
+    readOnlyTools: new Set([lookup.function.name]),
+  });
+  const catalogs: string[][] = [];
+  const { advice } = await service.plan(scope, async (round) => {
+    catalogs.push(round.tools.map(({ function: fn }) => fn.name));
+    const next = [guide, tool, tool][round.exchanges.length];
+    const calls = next
+      ? [
+          {
+            ...lookup,
+            id: round.stepKey,
+            function: { ...lookup.function, name: next.function.name },
+          },
+        ]
+      : [];
+    return {
+      state: "delivered",
+      requestDigest: round.digest,
+      result: { text: await service.call(round, calls) },
+    } as never;
+  });
+  expect(catalogs).toEqual([
+    ["project_guide"],
+    ...Array(3).fill(["project_guide", "catalog_items"]),
+  ]);
+  expect(call).toHaveBeenCalledTimes(3);
+  expect(advice?.history).toHaveLength(6);
+});
+
+it("passes a complete article larger than 8 KiB to the advertised tool", async () => {
+  const { service, round, call } = fixture();
+  const body = { description: "Содержимое статьи ".repeat(600) };
+  await service.call(round, [
+    {
+      ...lookup,
+      function: { ...lookup.function, arguments: JSON.stringify(body) },
+    },
+  ]);
+  expect(call).toHaveBeenCalledWith(lookup.function.name, body);
 });
 
 it("passes large tool results in full and reports errors without copying exception details", async () => {
@@ -198,7 +384,7 @@ it("discards cached exchanges when the delegated sender session changes", async 
   expect(call).toHaveBeenCalledTimes(1);
 });
 
-it("keeps two paid tool rounds in native order and closes the connection", async () => {
+it("stops after 500 requested rounds and keeps each tool result paired with its call", async () => {
   const { service, scope, session } = fixture();
   const perform = jest.fn(async (round: IMcpRound) => {
     const call = {
@@ -216,12 +402,11 @@ it("keeps two paid tool rounds in native order and closes the connection", async
     } as never;
   });
   const { advice } = await service.plan(scope, perform);
-  expect(perform).toHaveBeenCalledTimes(2);
-  expect(advice?.history.map(({ role }) => role)).toEqual([
-    "assistant",
-    "tool",
-    "assistant",
-    "tool",
+  expect(perform).toHaveBeenCalledTimes(500);
+  expect(advice?.history).toHaveLength(1000);
+  expect(advice?.history.slice(-2)).toMatchObject([
+    { role: "assistant", tool_calls: [{ id: "mcp-tools-500" }] },
+    { role: "tool", tool_call_id: "mcp-tools-500" },
   ]);
   expect(session.close).toHaveBeenCalledTimes(1);
 });

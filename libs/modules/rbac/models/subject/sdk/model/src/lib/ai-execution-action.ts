@@ -1,5 +1,8 @@
+import { AI_AGENT_MAX_TOOL_ROUNDS } from "@sps/shared-utils";
+
 export const AI_EXECUTION_ACTION_VERSION = 1 as const;
-export const AI_EXECUTION_ACTION_MAX_STEPS = 20;
+// CRM may record one separately authorized public search after the MCP rounds.
+export const AI_EXECUTION_ACTION_MAX_STEPS = AI_AGENT_MAX_TOOL_ROUNDS + 1;
 
 export const aiExecutionActionRunStatuses = [
   "running",

@@ -77,12 +77,12 @@ function publicationApi(
     const method = init?.method;
     if (new Headers(init?.headers).get("Authorization") !== "Bearer author")
       throw new Error("Missing author session");
-    if (method === "GET" && url === root + "/blog-module/publications") {
+    if (method === "GET" && url === root + "/blog-module/articles/workspace") {
       return respond({ profiles, articles: [], article: null });
     }
     if (
       method === "GET" &&
-      url === root + "/blog-module/publications?profileId=profile"
+      url === root + "/blog-module/articles/workspace?profileId=profile"
     ) {
       await pending;
       return respond({
@@ -102,7 +102,7 @@ function publicationApi(
     }
     if (method === "DELETE") {
       requests.push(String(url));
-      if (url === profile + "/publications/second?cascade=true") {
+      if (url === profile + "/blog-module/articles/second?cascade=true") {
         if (requests.length === 1) {
           return new Response(JSON.stringify({ message: "Access conflict" }), {
             status: 409,
@@ -306,7 +306,7 @@ it("confirms the selected article and keeps the dialog open when access is ambig
     "Contact an administrator",
   );
   const target =
-    "https://public.test/api/rbac/subjects/subject/social-module/profiles/profile/publications/second?cascade=true";
+    "https://public.test/api/rbac/subjects/subject/social-module/profiles/profile/blog-module/articles/second?cascade=true";
   expect(requests).toEqual([target]);
   await user.click(confirm);
   await waitFor(() => expect(article).not.toBeInTheDocument());

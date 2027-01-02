@@ -86,12 +86,11 @@ it("runs separate private steps through the employee Identity and publishes one 
             sku: randomUUID(),
           },
         });
-        const {
-          usd: currency,
-          storeWallet,
-          open,
-        } = await workAccounts(subject, store.id, owner.id);
-        await open(assigneeId);
+        const { usd: currency, storeWallet } = await workAccounts(
+          subject,
+          store.id,
+          owner.id,
+        );
         await billing.walletsToCurrencies.applyDelta(
           storeWallet,
           currency.id,
@@ -647,7 +646,6 @@ it("runs separate private steps through the employee Identity and publishes one 
           if (otherEmployee.kind !== "create-employee") {
             throw new Error("Expected another store employee");
           }
-          await open(otherEmployee.data.id);
           await ecommerce.storesToCrmModuleFunnels.save({
             storeId: store.id,
             funnelId: draft.id,
@@ -693,6 +691,7 @@ it("runs separate private steps through the employee Identity and publishes one 
             },
           );
           let latestMessageId: string | undefined;
+          const questions: string[] = [];
           for (let index = 0; index < 9; index += 1) {
             if (index === 8) {
               await subject.ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageCreate.execute(
@@ -720,6 +719,7 @@ it("runs separate private steps through the employee Identity and publishes one 
             }
             const text =
               "Does the phone have a warranty? Question " + (index + 1);
+            questions.push(text);
             const operationKey = randomUUID();
             const view = await subject.customerWork.execute(customer.id, {
               operation: "message",
@@ -779,15 +779,6 @@ it("runs separate private steps through the employee Identity and publishes one 
               );
             })
             .mockImplementationOnce(async (url, options) => {
-              expect(String(url)).toMatch(/chat\/completions$/);
-              expect(String(options?.body)).toContain(
-                "Summarize earlier dialogue",
-              );
-              return resultWith(
-                "Earlier questions concerned the phone warranty.",
-              );
-            })
-            .mockImplementationOnce(async (url, options) => {
               expect(String(url)).toMatch(/embeddings$/);
               expect(JSON.parse(String(options?.body))).toMatchObject({
                 dimensions: 768,
@@ -811,9 +802,13 @@ it("runs separate private steps through the employee Identity and publishes one 
                 model: "gpt-6.2-astra",
                 reasoning_effort: "high",
               });
-              expect(body).toContain(
-                "Earlier questions concerned the phone warranty.",
-              );
+              // All nine questions fit the context window. No paid summary is needed.
+              const turns = JSON.parse(body)
+                .messages.filter(
+                  (message: { role: string }) => message.role === "user",
+                )
+                .map((message: { content: string }) => message.content);
+              expect(turns).toEqual(expect.arrayContaining(questions));
               expect(JSON.parse(body).messages).toContainEqual({
                 role: "system",
                 content: `Assigned employee role\n${assignedRole}`,
@@ -835,7 +830,6 @@ it("runs separate private steps through the employee Identity and publishes one 
           expect(followUpRequests.slice(indexRequests.length).sort()).toEqual(
             [
               decisionUrl,
-              completionUrl,
               "https://api.openai.com/v1/embeddings",
               completionUrl,
             ].sort(),
@@ -860,7 +854,6 @@ it("runs separate private steps through the employee Identity and publishes one 
             entry.providerWork?.stepKey ? [entry.providerWork.stepKey] : [],
           );
           expect(steps.sort()).toEqual([
-            "compression",
             "knowledge-search",
             "reply",
             "tool-selection",
