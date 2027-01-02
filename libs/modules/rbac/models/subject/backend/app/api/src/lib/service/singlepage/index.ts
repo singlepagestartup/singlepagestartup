@@ -233,17 +233,17 @@ import type {
 } from "./social-module/profile/ai/context";
 import { Service as ProfileOwnership } from "../startup/social-module/profile/ownership";
 import { Service as AuthenticationMe } from "../startup/authentication/me";
-import { Service as AuthorPublications } from "../startup/blog/article/publications";
-import { Service as AuthorPublicationProducts } from "../startup/ecommerce/publication-products";
-import { Service as BlogModuleArticleFindByIdPrivateFileFind } from "../startup/blog/article/private-files/find";
-import { Service as BlogModuleArticleFindByIdPrivateFileCreate } from "../startup/blog/article/private-files/create";
-import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate } from "../startup/blog/article/private-files/find-by-id/role/create";
-import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete } from "../startup/blog/article/private-files/find-by-id/role/find-by-id/delete";
-import { Service as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
-import { Service as PublicationGrants } from "../startup/blog/article/publication-grants";
-import { Service as BlogArticleCreate } from "../startup/blog/article/create";
+import { Service as AuthorArticles } from "../startup/blog-module/article/author";
+import { Service as ArticleAccessProducts } from "../startup/ecommerce-module/article-access-products";
+import { Service as BlogModuleArticleFindByIdPrivateFileFind } from "../startup/blog-module/article/private-files/find";
+import { Service as BlogModuleArticleFindByIdPrivateFileCreate } from "../startup/blog-module/article/private-files/create";
+import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate } from "../startup/blog-module/article/private-files/find-by-id/role/create";
+import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete } from "../startup/blog-module/article/private-files/find-by-id/role/find-by-id/delete";
+import { Service as BlogModuleArticlePrivateFiles } from "../startup/blog-module/article/private-files";
+import { Service as ArticleGrants } from "../startup/blog-module/article/article-grants";
+import { Service as BlogModuleArticleCreate } from "../startup/blog-module/article/create";
 import { Service as RoleRevocation } from "../startup/ecommerce/order/role-revocation";
-import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
+import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-module-article-create";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
 import { Service as Logout } from "../startup/logout";
 import type { IExecuteProps as ILogoutExecuteProps } from "./logout";
@@ -433,40 +433,40 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new ChatSettings(this);
   }
 
-  get authorPublications() {
-    return new AuthorPublications(this);
+  get authorArticles() {
+    return new AuthorArticles(this);
   }
 
-  get authorPublicationProducts() {
-    return new AuthorPublicationProducts(this);
+  get articleAccessProducts() {
+    return new ArticleAccessProducts(this);
   }
 
   get blogModuleArticleFindByIdPrivateFileFind() {
     return new BlogModuleArticleFindByIdPrivateFileFind(
-      this.blogArticlePrivateFiles,
+      this.blogModuleArticlePrivateFiles,
     );
   }
   get blogModuleArticleFindByIdPrivateFileCreate() {
     return new BlogModuleArticleFindByIdPrivateFileCreate(
-      this.blogArticlePrivateFiles,
+      this.blogModuleArticlePrivateFiles,
     );
   }
   get blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate() {
     return new BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate(
-      this.blogArticlePrivateFiles,
+      this.blogModuleArticlePrivateFiles,
     );
   }
   get blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete() {
     return new BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete(
-      this.blogArticlePrivateFiles,
+      this.blogModuleArticlePrivateFiles,
     );
   }
-  get blogArticlePrivateFiles() {
-    return new BlogArticlePrivateFiles(this);
+  get blogModuleArticlePrivateFiles() {
+    return new BlogModuleArticlePrivateFiles(this);
   }
 
-  get publicationGrants() {
-    return new PublicationGrants(this);
+  get articleGrants() {
+    return new ArticleGrants(this);
   }
 
   async hasRetainedSubjectLinks(id: string) {
@@ -1508,7 +1508,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     subjectId: string;
     data: IArticleCreateInput;
   }) {
-    return new BlogArticleCreate(this).execute(props);
+    return new BlogModuleArticleCreate(this).execute(props);
   }
 
   async revalidateHostCache() {

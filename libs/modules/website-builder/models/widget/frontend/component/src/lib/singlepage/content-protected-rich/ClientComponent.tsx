@@ -6,8 +6,8 @@ import { PhotoCarousel } from "@sps/shared-ui-shadcn/tiptap";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { cn } from "@sps/shared-frontend-client-utils/cn";
 import {
-  isPublicationGallery,
-  type IPublicationMaterialItem,
+  isWidgetGallery,
+  type IWidgetMaterialItem,
 } from "@sps/website-builder/models/widget/sdk/model";
 import type { IMaterialViewProps } from "./interface";
 
@@ -23,7 +23,7 @@ export function MaterialView({
   const ru = language === "ru";
   const active = Math.min(index, items.length - 1);
   if (!items.length) return null;
-  const text = (value: IPublicationMaterialItem["title"]) =>
+  const text = (value: IWidgetMaterialItem["title"]) =>
     value?.[ru ? "ru" : "en"] || value?.en || value?.ru;
   function file(id?: string) {
     if (!id) return null;
@@ -34,11 +34,7 @@ export function MaterialView({
       </span>
     );
   }
-  function link(
-    item: IPublicationMaterialItem,
-    label: string,
-    primary: boolean,
-  ) {
+  function link(item: IWidgetMaterialItem, label: string, primary: boolean) {
     const classes = cn(
       "inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4",
       primary
@@ -69,7 +65,7 @@ export function MaterialView({
       </a>
     );
   }
-  function buttons(links: IPublicationMaterialItem[]) {
+  function buttons(links: IWidgetMaterialItem[]) {
     return (
       <div className="flex flex-wrap items-start gap-3">
         {links.map((button, i) => (
@@ -88,7 +84,7 @@ export function MaterialView({
       </div>
     );
   }
-  function card(item: IPublicationMaterialItem) {
+  function card(item: IWidgetMaterialItem) {
     const title = text(item.title);
     const description = text(item.description);
     return (
@@ -176,7 +172,7 @@ export function MaterialView({
         ))}
       </div>
     );
-  if (isPublicationGallery(material)) {
+  if (isWidgetGallery(material)) {
     return (
       <PhotoCarousel
         language={language}

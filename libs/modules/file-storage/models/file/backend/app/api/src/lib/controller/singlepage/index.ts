@@ -1,4 +1,3 @@
-import { Handler as PublicationContent } from "../startup/publication-content";
 import { Handler as Content } from "../startup/content";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
@@ -28,11 +27,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     super(service);
     this.service = service;
     this.bindHttpRoutes([
-      {
-        method: "GET",
-        path: "/:uuid/publication-content",
-        handler: (c) => new PublicationContent(this.service).execute(c),
-      },
       {
         method: "GET",
         path: "/:uuid/content",

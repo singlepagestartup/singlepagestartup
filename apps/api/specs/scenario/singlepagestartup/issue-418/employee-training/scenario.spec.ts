@@ -89,8 +89,8 @@ afterAll(async () => {
 });
 
 it("keeps employee training private and reports insufficient store funds in the training thread", async () => {
-  const originalReserve = process.env.EMPLOYEE_CHAT_RESERVE_USD;
-  delete process.env.EMPLOYEE_CHAT_RESERVE_USD;
+  const originalReserve = process.env.EXECUTION_RESERVE_USD;
+  delete process.env.EXECUTION_RESERVE_USD;
   const operation = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
       const worker = createService(createScenarioAssembly());
@@ -1250,7 +1250,7 @@ it("keeps employee training private and reports insufficient store funds in the 
           currency.id,
           "1",
         );
-        process.env.EMPLOYEE_CHAT_RESERVE_USD = "0.25";
+        process.env.EXECUTION_RESERVE_USD = "0.25";
         const third = await send("Что ещё известно о М13?");
         const answer = "Высота сиденья М13 составляет 450 мм.";
         await providerFetch.withImplementation(
@@ -1539,9 +1539,8 @@ it("keeps employee training private and reports insufficient store funds in the 
     }
     return;
   } finally {
-    if (originalReserve === undefined)
-      delete process.env.EMPLOYEE_CHAT_RESERVE_USD;
-    else process.env.EMPLOYEE_CHAT_RESERVE_USD = originalReserve;
+    if (originalReserve === undefined) delete process.env.EXECUTION_RESERVE_USD;
+    else process.env.EXECUTION_RESERVE_USD = originalReserve;
   }
   throw new Error("The employee training fixture was not rolled back");
 });

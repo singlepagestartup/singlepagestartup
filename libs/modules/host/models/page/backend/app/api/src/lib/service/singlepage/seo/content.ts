@@ -18,7 +18,12 @@ import {
   type Service as RoutingService,
   type IRouteRecord,
 } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/routing";
-import { absoluteHttpUrl, decodeRouteValue, plainText } from "./utils";
+import {
+  absoluteHttpUrl,
+  articleSeoText,
+  decodeRouteValue,
+  plainText,
+} from "./utils";
 
 export function fileImage(
   file: IRouteRecord,
@@ -325,25 +330,13 @@ export function createMetadataContext(
         if (image) images.set(image.url, image);
         return image?.url;
       }
+      const [field] = reference.path;
       if (
         source === "blog.articles" &&
         reference.path.length === 1 &&
-        ["title", "subtitle"].includes(reference.path[0])
+        (field === "title" || field === "subtitle")
       ) {
-        const field = reference.path[0] === "title" ? "title" : "description";
-        const article = records[0];
-        const text = (path: string[], locale: string) => {
-          const value = metadataPathValue(article, path, locale);
-          return typeof value === "string" ? plainText(value) : undefined;
-        };
-        const seoPath = ["metadata", "seo", field];
-        const local = text(seoPath, language) || text(reference.path, language);
-        // The article reader uses English when there is no translated heading.
-        // Never mix an English teaser into a translated article with an empty subtitle.
-        if (local || language === "en" || text(["title"], language))
-          return local;
-        if (!text(["title"], "en")) return undefined;
-        return text(seoPath, "en") || text(reference.path, "en");
+        return articleSeoText(records[0], field, language);
       }
       const value = metadataPathValue(records[0], reference.path, language);
       return typeof value === "string" ? plainText(value) : value;

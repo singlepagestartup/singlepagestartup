@@ -28,10 +28,10 @@ export class Service implements ICatalogResource {
         ["slug", "type", "kind"].some(
           (field) => data[field] !== previous[field],
         )) &&
-      (await this.catalog.isPublicationProduct(previous.id))
+      (await this.catalog.isArticleAccessProduct(previous.id))
     ) {
       throw new Error(
-        "Permission error. Publication product identity and payment type are fixed",
+        "Permission error. Article access product identity and payment type are fixed",
       );
     }
   }

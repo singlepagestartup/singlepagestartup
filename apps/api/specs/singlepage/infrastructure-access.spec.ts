@@ -88,7 +88,6 @@ jest.mock("@sps/rbac/backend/app/api", () => ({
     resolveSubjectId: jest.fn(),
     configureRecordAccess: () => async (_c: Context, next: Next) => next(),
   },
-  rbacHttpCacheExcludeRoutes: [],
 }));
 jest.mock("@sps/file-storage/backend/app/api", () => {
   const publicFiles = new Hono();

@@ -16,12 +16,12 @@ import {
   FILE_STORAGE_STATIC_FOLDER,
 } from "@sps/shared-utils";
 import {
-  publicationImageDirectory,
-  publicationDownloadDirectory,
-  publicPublicationImagePath,
-  publicPublicationVideoId,
-  publicPublicationDownloadId,
-  publicationVideoDirectory,
+  editorImageDirectory,
+  editorDownloadDirectory,
+  publicEditorImagePath,
+  publicEditorVideoId,
+  publicEditorDownloadId,
+  editorVideoDirectory,
 } from "@sps/file-storage/models/file/sdk/model";
 import type { Service } from "..";
 import type { PublicUpload } from "../../startup/public-upload";
@@ -118,22 +118,22 @@ export class StoredFiles {
     const allowed = [
       FILE_STORAGE_STATIC_FOLDER,
       FILE_STORAGE_FOLDER.replace(/^\/+|\/+$/g, ""),
-      path.dirname(publicationImageDirectory),
-      publicationImageDirectory,
-      publicationDownloadDirectory,
-      publicationVideoDirectory,
+      path.dirname(editorImageDirectory),
+      editorImageDirectory,
+      editorDownloadDirectory,
+      editorVideoDirectory,
     ];
     if (
       !allowed.includes(directory) ||
       relative
         .split("/")
         .some((part) => !/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(part)) ||
-      (directory === publicationImageDirectory &&
-        "/public/" + relative !== publicPublicationImagePath(row.id)) ||
-      (directory === publicationDownloadDirectory &&
-        publicPublicationDownloadId("/public/" + relative) !== row.id) ||
-      (directory === publicationVideoDirectory &&
-        publicPublicationVideoId("/public/" + relative) !== row.id)
+      (directory === editorImageDirectory &&
+        "/public/" + relative !== publicEditorImagePath(row.id)) ||
+      (directory === editorDownloadDirectory &&
+        publicEditorDownloadId("/public/" + relative) !== row.id) ||
+      (directory === editorVideoDirectory &&
+        publicEditorVideoId("/public/" + relative) !== row.id)
     ) {
       throw new Error("Validation error. Invalid public File metadata path");
     }

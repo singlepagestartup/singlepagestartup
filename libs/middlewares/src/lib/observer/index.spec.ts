@@ -146,26 +146,27 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-const article = "/api/rbac/subjects/blog-module/articles/aabbcc";
-const publications =
-  "/api/rbac/subjects/aaaa/social-module/profiles/bbbb/blog-module/articles";
-
-it.each([
-  ["POST", article + "/private-files"],
-  ["POST", publications],
-  ["POST", publications + "/cccc/files"],
-  ["POST", publications + "/cccc/widgets"],
-  ["PATCH", publications + "/cccc"],
-])(
-  "keeps protected %s %s responses out of observer pipelines",
-  async (method, path) => {
+it.each(["POST", "PATCH", "DELETE"])(
+  "uses the final response policy for %s on the same route",
+  async (method) => {
+    const path =
+      "/api/rbac/subjects/aaaa/social-module/profiles/bbbb/blog-module/articles";
     const app = new Hono();
+    mockChannelFind.mockResolvedValue([]);
     app.use(new Middleware().init());
-    app.all("*", (c) => c.json({ data: "private" }));
-    const response = await app.request(path, { method });
-    expect(await response.json()).toEqual({ data: "private" });
+    app.all("*", (c) => {
+      if (c.req.header("X-Draft"))
+        c.header("Cache-Control", "no-store, Private");
+      return c.json({ data: "result" });
+    });
+    const response = await app.request(path, {
+      method,
+      headers: { "X-Draft": "1" },
+    });
+    expect(await response.json()).toEqual({ data: "result" });
     expect(mockChannelFind).not.toHaveBeenCalled();
-    expect(mockFetch).not.toHaveBeenCalled();
+    await app.request(path, { method });
+    expect(mockChannelFind).toHaveBeenCalledTimes(1);
   },
 );
 

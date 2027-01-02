@@ -37,7 +37,7 @@ deletion time. Restrict access to Git and the API image accordingly.
 ### Nested publication materials
 
 An author can add one composition to each public or restricted section.
-The [Widget service](backend/app/api/src/lib/service/singlepage/publication-material.ts)
+The [Widget service](backend/app/api/src/lib/service/singlepage/widget-material.ts)
 owns the ordered Slider and Slides, Features, ButtonsArrays and Buttons, or
 Logotype. A media block links the Widget directly to one video, one download
 or up to 20 photos. Photos appear in a column in link order. Each link holds

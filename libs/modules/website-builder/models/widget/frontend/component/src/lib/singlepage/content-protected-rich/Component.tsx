@@ -4,7 +4,7 @@ import { MaterialView } from "./ClientComponent";
 import {
   variant,
   type IComponentPropsExtended,
-  type IPublicationSectionProps,
+  type IWidgetSectionProps,
 } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
@@ -16,7 +16,7 @@ export function Component(props: IComponentPropsExtended) {
     [language, "en", "ru"].find((code) => data.title?.[code]) ??
     language;
   return (
-    <PublicationSection
+    <WidgetSection
       language={language}
       id={preview ? undefined : props.data.id}
       preview={preview}
@@ -31,7 +31,7 @@ export function Component(props: IComponentPropsExtended) {
 }
 
 /** The live reader and an unpublished draft share layout, typography and controls. */
-export function PublicationSection(props: IPublicationSectionProps) {
+export function WidgetSection(props: IWidgetSectionProps) {
   if (!props.title && !props.description && !props.material && !props.subtitle)
     return null;
   const material = props.material ? (

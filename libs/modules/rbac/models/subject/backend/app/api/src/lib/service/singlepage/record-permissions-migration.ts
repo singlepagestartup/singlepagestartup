@@ -1,3 +1,8 @@
+import {
+  fileContentPath,
+  route as fileRoute,
+} from "@sps/file-storage/models/file/sdk/model";
+import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
   recordRouteFor,
@@ -18,9 +23,9 @@ export class Service {
       | "repository"
       | "recordAccess"
       | "protectedContent"
-      | "authorPublications"
-      | "publicationGrants"
-      | "blogArticlePrivateFiles"
+      | "authorArticles"
+      | "articleGrants"
+      | "blogModuleArticlePrivateFiles"
     >,
   ) {}
 
@@ -70,10 +75,11 @@ export class Service {
     const widgetOwners = collections.some(
       ({ service }) => service === blog.articlesToWebsiteBuilderModuleWidgets,
     )
-      ? await this.subject.authorPublications.migrateWidgetOwners()
+      ? await this.subject.authorArticles.migrateWidgetOwners()
       : { assigned: 0, unresolved: [], details: [] };
     const result = {
       widgetOwners,
+      fileContentGrants: 0,
       collections: resources.length,
       restrictedRecords: 0,
       addedLists: 0,
@@ -83,7 +89,26 @@ export class Service {
       placements: 0,
       files: 0,
     };
-    let migratePublications = false;
+    if (collections.some(({ service }) => service === fileStorage.file)) {
+      const prefix = fileRoute + "/";
+      const suffix = "/publication-content";
+      for (const row of permissions) {
+        if (!row.path.startsWith(prefix) || !row.path.endsWith(suffix))
+          continue;
+        const id = row.path.slice(prefix.length, -suffix.length);
+        if (!UUID_VALUE_REGEX.test(id)) continue;
+        const path = fileContentPath(id);
+        // Keep the Permission ID and its role links. Archived grants also count.
+        if ((await permission.storedReads([path])).length)
+          throw new Error(
+            "Conflict error. Existing content permission for " + path,
+          );
+        if (!(await permission.update({ id: row.id, data: { path } })))
+          throw new Error("Conflict error. Missing permission " + row.id);
+        result.fileContentGrants++;
+      }
+    }
+    let migrateArticles = false;
     for (const {
       service,
       config,
@@ -118,7 +143,7 @@ export class Service {
         service === blog.articlesToWebsiteBuilderModuleWidgets ||
         service === blog.articlesToFileStorageModuleFiles
       ) {
-        migratePublications = true;
+        migrateArticles = true;
       }
       const { links } = await this.subject.protectedContent.grants(
         listOnly ? [route] : masks.map((row) => row.path),
@@ -163,8 +188,8 @@ export class Service {
         result.masks++;
       }
     }
-    if (migratePublications) {
-      const counts = await this.convertPublications();
+    if (migrateArticles) {
+      const counts = await this.convertArticles();
       result.placements = counts.placements;
       result.files = counts.files;
     }
@@ -181,7 +206,7 @@ export class Service {
     return result;
   }
 
-  protected async convertPublications() {
+  protected async convertArticles() {
     const { subject } = this;
     const { blog } = subject.modules;
     const owners = await subject.module.subjectsToBlogModuleArticles.find({
@@ -201,7 +226,7 @@ export class Service {
       new Set(owners.map((row) => row.blogModuleArticleId)).size !==
       owners.length
     ) {
-      throw new Error("Ambiguous publication owner");
+      throw new Error("Ambiguous article owner");
     }
     const result = { placements: 0, files: 0 };
     for (const { subjectId, blogModuleArticleId: articleId } of owners) {
@@ -216,27 +241,22 @@ export class Service {
       if (!widgets.length && !files.length) {
         continue;
       }
-      const publications = subject.authorPublications;
-      const owner = await publications.publicationOwner(articleId);
+      const articles = subject.authorArticles;
+      const owner = await articles.articleOwner(articleId);
       const article = await blog.article.findById({ id: articleId });
       if (
         !owner ||
         owner.subjectId !== subjectId ||
         !article ||
-        !publications.isPublication(article) ||
-        !(await publications.ownedProfiles(owner.subjectId, owner.profileId))
-          .length
+        !articles.isAuthorArticle(article) ||
+        !(await articles.ownedProfiles(owner.subjectId, owner.profileId)).length
       ) {
         continue;
       }
       const managed: typeof widgets = [];
       for (const placement of widgets) {
         try {
-          await publications.assertOwnedWidgets(
-            owner.profileId,
-            [placement],
-            true,
-          );
+          await articles.assertOwnedWidgets(owner.profileId, [placement], true);
           managed.push(placement);
         } catch (error) {
           if (![404, 409].includes(getHttpErrorType(error).status)) {
@@ -245,7 +265,7 @@ export class Service {
         }
       }
       try {
-        await publications.files(subjectId, articleId);
+        await articles.files(subjectId, articleId);
       } catch (error) {
         if (getHttpErrorType(error).status !== 409) {
           throw error;
@@ -255,14 +275,14 @@ export class Service {
       if (!managed.length && !files.length) {
         continue;
       }
-      const roles = await publications.privateWidgetProductRoles(articleId);
+      const roles = await articles.privateWidgetProductRoles(articleId);
       const ownerRole =
         await subject.protectedContent.personalRoleId(subjectId);
       roles.add(ownerRole);
-      await subject.publicationGrants.setPlacementRoles(managed, roles, true);
+      await subject.articleGrants.setPlacementRoles(managed, roles, true);
       for (const file of files) {
         for (const role of roles) {
-          await subject.blogArticlePrivateFiles.setRole(
+          await subject.blogModuleArticlePrivateFiles.setRole(
             articleId,
             file.fileStorageModuleFileId,
             role,

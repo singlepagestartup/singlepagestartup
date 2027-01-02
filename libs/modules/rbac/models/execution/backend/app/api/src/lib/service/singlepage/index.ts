@@ -1,4 +1,4 @@
-import { publicationImageFileLimits } from "@sps/file-storage/models/file/sdk/model";
+import { editorImageFileLimits } from "@sps/file-storage/models/file/sdk/model";
 import { and, eq, inArray, like, ne, or, desc, sql } from "drizzle-orm";
 import {
   FILE_STORAGE_MAX_UPLOAD_BYTES,
@@ -984,7 +984,7 @@ export class Service extends CRUDService<IModel> {
         const { default: sharp } = await import("sharp");
         try {
           const bytes = await sharp(file.bytes, {
-            limitInputPixels: publicationImageFileLimits.maxPixels,
+            limitInputPixels: editorImageFileLimits.maxPixels,
             failOn: "warning",
           })
             .rotate()

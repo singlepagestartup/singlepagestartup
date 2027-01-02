@@ -188,16 +188,20 @@ records. A reader needs an exact HTTP GET Permission for
 File Storage omits the storage path, checksum and source ID. Private chat,
 order and knowledge files use their owning Subject operations.
 
-The `GET` and `HEAD` routes at `/api/file-storage/files/<id>/content`
-serve files from public storage. They check the File read grant in addition
-to the permission for the content route. The `content` SDK sends the caller's
-credentials and supports cancellation.
+The `content` SDK sends the caller's credentials to
+`/api/file-storage/files/<id>/content` and supports cancellation. Public
+storage reads require both the content route and the File read grant.
 
-For a published public Widget, the `publicationContent` SDK method reads
-`GET /api/file-storage/files/<id>/publication-content`. The API checks the
-exact GET Permission and the File metadata grant. The file stays in private
-storage. Returning to draft, restricting the Widget or removing its last
-public reference revokes guest access, including new byte range requests.
+For a published public Widget, the same route can serve an image kept in
+private storage. The server requires public access to the File metadata and
+an exact public GET Permission for its content. A route template alone
+cannot expose these bytes. Restricting the Widget, removing its last public
+reference or returning to draft also stops new range requests.
+
+On upgrades, preview the record permission migration before applying it.
+It moves existing exact GET grants from the former `publication-content`
+path to `content`, preserving IDs and role assignments. Resolve conflicting
+grants explicitly before retrying.
 
 The Host forwards private article downloads to
 `/api/rbac/subjects/me/file-storage-module/files/<id>/content`. Assign the

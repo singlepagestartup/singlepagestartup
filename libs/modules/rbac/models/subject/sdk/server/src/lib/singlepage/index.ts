@@ -1,4 +1,4 @@
-import * as authorPublications from "./blog-module/publications";
+import * as authorArticles from "./blog-module/article/author";
 import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
   customerWorkTelegramCheckout,
@@ -1743,7 +1743,7 @@ export type IResult = {
 };
 
 export const api = {
-  ...authorPublications,
+  ...authorArticles,
   /** @summary Process a private Telegram checkout button callback for a customer task. The bot service supplies operator authorization. */
   customerWorkTelegramCheckout,
   /** @summary Read a buyer's current work task and conversation by store and task ID. */

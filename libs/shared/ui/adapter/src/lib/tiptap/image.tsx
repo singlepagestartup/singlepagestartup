@@ -24,7 +24,7 @@ export const PhotoContext = createContext<IPhotoContext>({});
 export const DocumentWithMedia = Node.create({
   name: "doc",
   topNode: true,
-  content: "(block | publicationMedia)+",
+  content: "(block | editorMedia)+",
 });
 
 export function insertMediaAt(
@@ -164,7 +164,7 @@ function Media({
 
 export const Image = Node.create({
   name: "image",
-  group: "publicationMedia",
+  group: "editorMedia",
   atom: true,
   selectable: true,
 
@@ -223,7 +223,7 @@ function SliderView({ node, updateAttributes, deleteNode }: NodeViewProps) {
 
 export const Slider = Node.create({
   name: "slider",
-  group: "publicationMedia",
+  group: "editorMedia",
   atom: true,
   selectable: true,
   addAttributes() {

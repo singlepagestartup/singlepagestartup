@@ -22,6 +22,7 @@ if (
   apply &&
   (result.masks ||
     result.retired ||
+    result.fileContentGrants ||
     result.addedLists ||
     result.widgetOwners.assigned > 0)
 ) {

@@ -15,6 +15,8 @@ import { RBAC_PUBLIC_CONTEXT_KEY, UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { consistencyContext, publicReadAuthorized } from "./context";
 
 export interface IRecordAccess {
+  /** An exact public HTTP grant for the resource. Collection templates do not qualify. */
+  hasPublicRead?(path: string, method: string): Promise<boolean>;
   beforeDestroy?(
     route: string,
     row: Record<string, unknown>,

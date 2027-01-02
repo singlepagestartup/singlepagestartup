@@ -8,8 +8,8 @@ import {
   getRichTextEditorValue,
   getRichTextMarkdown,
   getRichTextPlainText,
-  readPublicationBlocks,
-  serializePublicationBlocks,
+  readArticleBlocks,
+  serializeArticleBlocks,
 } from "./index";
 const text = (value: string) => ({ type: "text", text: value });
 it("keeps editable CMS headings and paragraphs readable in a local Markdown document", () => {
@@ -96,7 +96,7 @@ it("opens older articles as continuous text without crossing dividers, media or 
     paragraph,
   ];
   const saved = JSON.stringify({ type: "doc", content });
-  const groups = readPublicationBlocks(saved);
+  const groups = readArticleBlocks(saved);
   expect(groups).toEqual([
     [heading, paragraph, blank, blank, list],
     [divider],
@@ -105,10 +105,8 @@ it("opens older articles as continuous text without crossing dividers, media or 
     [restricted],
     [paragraph],
   ]);
-  expect(JSON.parse(serializePublicationBlocks(groups))).toEqual(
-    JSON.parse(saved),
-  );
-  expect(readPublicationBlocks("One\n\nTwo")).toEqual([
+  expect(JSON.parse(serializeArticleBlocks(groups))).toEqual(JSON.parse(saved));
+  expect(readArticleBlocks("One\n\nTwo")).toEqual([
     [
       { type: "paragraph", content: [text("One")] },
       blank,

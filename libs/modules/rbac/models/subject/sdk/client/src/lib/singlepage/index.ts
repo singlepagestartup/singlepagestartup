@@ -1,6 +1,6 @@
 "use client";
 import type { IResult as IServerResult } from "@sps/rbac/models/subject/sdk/server";
-import * as authorPublications from "./blog-module/publications";
+import * as authorArticles from "./blog-module/article/author";
 import {
   customerWork,
   customerWorkAvailability,
@@ -618,7 +618,7 @@ import {
   type IProps as IBlogModuleArticleCreateProps,
   type IResult as IBlogModuleArticleCreateResult,
 } from "./blog-module/article/create";
-import { blogArticleWidgetContent } from "./blog-module/article/widget-content";
+import { blogModuleArticleWidgetContent } from "./blog-module/article/widget-content";
 import {
   action as blogModuleArticleFindByIdPrivateFileFind,
   type IProps as IBlogModuleArticleFindByIdPrivateFileFindProps,
@@ -1596,7 +1596,7 @@ export type IResult = {
 };
 
 export const api = {
-  ...authorPublications,
+  ...authorArticles,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,
@@ -1780,7 +1780,7 @@ export const api = {
   diagnosticSummary,
   hostCacheRevalidate,
   blogModuleArticleCreate,
-  blogArticleWidgetContent,
+  blogModuleArticleWidgetContent,
   blogModuleArticleFindByIdPrivateFileFind,
   blogModuleArticleFindByIdPrivateFileCreate,
   blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate,

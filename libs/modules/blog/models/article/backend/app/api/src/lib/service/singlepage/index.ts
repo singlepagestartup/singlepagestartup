@@ -19,8 +19,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
-  findPublicationRequest(requestId: string) {
-    return this.repository.findPublicationRequest(requestId);
+  findArticleRequest(requestId: string) {
+    return this.repository.findArticleRequest(requestId);
   }
 
   withArticleWriteLock<T>(id: string, operation: () => Promise<T>) {

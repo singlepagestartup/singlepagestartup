@@ -1922,7 +1922,7 @@ async function privateArticleForProduct(
   });
   const placements =
     f.subject.modules.blog.articlesToWebsiteBuilderModuleWidgets;
-  const { placement, widget } = await placements.createPublicationWidget({
+  const { placement, widget } = await placements.createArticleWidget({
     visibility: "private",
     articleId: article.id,
     orderIndex: 0,
@@ -1936,7 +1936,7 @@ async function privateArticleForProduct(
       }),
     },
   });
-  await f.subject.publicationGrants.setPlacementRoles(
+  await f.subject.articleGrants.setPlacementRoles(
     [placement],
     [f.role.id],
     true,

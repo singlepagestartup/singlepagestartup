@@ -19,11 +19,20 @@ export class Service implements IRecordAccess {
       | "protectedContent"
       | "repository"
       | "isAuthorizedService"
-      | "publicationGrants"
+      | "articleGrants"
       | "recordService"
       | "permissionVisibility"
     >,
   ) {}
+
+  async hasPublicRead(path: string, method: string) {
+    if (method !== "GET" && method !== "HEAD") return false;
+    const { permissions, links } = await this.subject.protectedContent.grants(
+      [path],
+      [method],
+    );
+    return permissions.length === 1 && links.length === 0;
+  }
 
   /** Eligibility check for explicit administrative grants and migration. */
   canGrantPublicRead(
@@ -104,7 +113,7 @@ export class Service implements IRecordAccess {
       row.variant === "publication-private" &&
       (restore || currentCascadeRoot()?.route === articleRoute)
     ) {
-      await this.subject.publicationGrants.synchronizePublicRead(
+      await this.subject.articleGrants.synchronizePublicRead(
         route + "/" + row.id,
         restore,
       );
@@ -127,14 +136,14 @@ export class Service implements IRecordAccess {
         blog.articlesToFileStorageModuleFiles.retainedForArticle(row.id),
       ]);
       for (const placement of widgets) {
-        await this.subject.publicationGrants.synchronizeWidget(
+        await this.subject.articleGrants.synchronizeWidget(
           placement,
           restore,
           restore ? undefined : row.id,
         );
       }
       for (const placement of files) {
-        await this.subject.publicationGrants.synchronizeFile(
+        await this.subject.articleGrants.synchronizeFile(
           placement.id,
           placement.fileStorageModuleFileId,
           placement.variant,
@@ -143,7 +152,7 @@ export class Service implements IRecordAccess {
         );
       }
     } else if (route === widgetPlacementRoute) {
-      await this.subject.publicationGrants.synchronizeWidget(
+      await this.subject.articleGrants.synchronizeWidget(
         {
           id: row.id,
           websiteBuilderModuleWidgetId: row.websiteBuilderModuleWidgetId,
@@ -152,7 +161,7 @@ export class Service implements IRecordAccess {
         deletingArticleId,
       );
     } else if (route === filePlacementRoute) {
-      await this.subject.publicationGrants.synchronizeFile(
+      await this.subject.articleGrants.synchronizeFile(
         row.id,
         row.fileStorageModuleFileId,
         row.variant,

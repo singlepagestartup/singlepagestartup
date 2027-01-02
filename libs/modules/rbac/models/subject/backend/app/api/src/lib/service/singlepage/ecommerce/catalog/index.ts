@@ -25,7 +25,7 @@ import type { FindServiceProps } from "@sps/shared-backend-api";
 import { internationalization } from "@sps/shared-configuration";
 import { getLocalizedText } from "@sps/shared-utils/localized-text";
 
-import type { IPublicationProductInterval } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publication-products";
+import type { IArticleAccessProductInterval } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-module-article-access-products";
 import {
   catalogCreateOfferSchema,
   catalogSetAttributeSchema,
@@ -704,7 +704,7 @@ export class Service {
     }
   }
 
-  async isPublicationProduct(productId: string) {
+  async isArticleAccessProduct(productId: string) {
     const links = await this.find("profiles-to-ecommerce-module-products", {
       ecommerceModuleProductId: productId,
       variant: "publication",
@@ -719,9 +719,9 @@ export class Service {
     admin = false,
     lock = false,
   ) {
-    if (await this.isPublicationProduct(productId)) {
+    if (await this.isArticleAccessProduct(productId)) {
       throw new Error(
-        "Permission error. Publication products only use their original store offer",
+        "Permission error. Article access products only use their original store offer",
       );
     }
     const { offers, archived } = await this.productOffers(productId);
@@ -1781,7 +1781,7 @@ export class Service {
 
   createProductInterval(
     productId: string,
-    interval: IPublicationProductInterval,
+    interval: IArticleAccessProductInterval,
   ) {
     return this.createAttribute(
       { type: "product", id: productId },

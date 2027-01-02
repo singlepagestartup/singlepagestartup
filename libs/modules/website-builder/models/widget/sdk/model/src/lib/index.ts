@@ -22,4 +22,4 @@ export const options = {
 } as NextRequestOptions;
 export * from "./variants";
 
-export * from "./publication-material";
+export * from "./widget-material";

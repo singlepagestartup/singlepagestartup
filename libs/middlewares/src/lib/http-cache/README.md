@@ -5,9 +5,11 @@ the injected consistency runtime, which owns response envelopes, credential
 partitioning and PostgreSQL generation checks. No alternate topic-based cache
 or version counters are created.
 
-Register authorization, billing and query parsing before `init()`. The API host
-imports `rbacHttpCacheExcludeRoutes` from the RBAC module for reads that must
-reach the owning controller on every request. Call `registerRoutes(app)` before
+Register authorization and query parsing before the cache middleware. Only
+anonymous GET requests with a public Permission can use the response cache.
+The controller's final private or no-store directive, a session cookie or a
+failed response prevents storage. A private Permission always bypasses the cache.
+Call `registerRoutes(app)` before
 installing the cache middleware so the operator guard handles `/api/http-cache/clear`.
 The API caches responses under a fixed key prefix. The operator route and
 the API seed clear the same response keys, including entries from previous

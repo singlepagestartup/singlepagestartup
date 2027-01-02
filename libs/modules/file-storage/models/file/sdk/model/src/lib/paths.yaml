@@ -1,9 +1,9 @@
 paths:
-  /file-storage/files/{uuid}/publication-content:
+  /file-storage/files/{uuid}/content:
     get:
       tags: [file-storage-file]
-      operationId: publicationContent
-      summary: Read a published widget file with an exact public GET Permission
+      operationId: content
+      summary: Read file bytes with the content Permission and a readable File record
       parameters:
         - name: uuid
           required: true
@@ -11,7 +11,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "200":
-          description: Original bytes of a published file
+          description: File bytes
           content:
             "*/*":
               schema: { type: string, format: binary }

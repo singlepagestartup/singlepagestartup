@@ -23,10 +23,7 @@ import { resolveCorsOrigin } from "@sps/backend-utils";
 import { app as agentApp } from "@sps/agent/backend/app/api";
 import { app as analyticApp } from "@sps/analytic/backend/app/api";
 import { app as hostApp } from "@sps/host/backend/app/api";
-import {
-  app as rbacApp,
-  rbacHttpCacheExcludeRoutes,
-} from "@sps/rbac/backend/app/api";
+import { app as rbacApp } from "@sps/rbac/backend/app/api";
 import { app as startupApp } from "@sps/startup/backend/app/api";
 import { app as crmApp } from "@sps/crm/backend/app/api";
 import { app as ecommerceApp } from "@sps/ecommerce/backend/app/api";
@@ -65,7 +62,6 @@ export const consistencyMiddleware = new ConsistencyMiddleware({
 });
 const httpCacheMiddleware = new HTTPCacheMiddleware({
   runtime: consistencyMiddleware.runtime,
-  excludedRoutes: [...rbacHttpCacheExcludeRoutes],
 });
 
 app.use(

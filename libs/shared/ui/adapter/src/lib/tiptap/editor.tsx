@@ -318,7 +318,7 @@ export function TipTapEditor(props: ITipTapEditorProps) {
           !props.onInsertVideo &&
           !props.onInsertSlides) ||
         selection.from !== 0 ||
-        doc.firstChild?.type.spec.group !== "publicationMedia"
+        doc.firstChild?.type.spec.group !== "editorMedia"
       )
         return;
       const cursor = Selection.findFrom(doc.resolve(0), 1, true);

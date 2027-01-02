@@ -21,7 +21,7 @@ import { cleanWallet } from "../../../../../../../tools/testing/browser-cleanup"
 import type { Repository as RoleRepository } from "@sps/rbac/models/role/backend/app/api/src/lib/repository";
 import type { Repository as PermissionRepository } from "@sps/rbac/models/permission/backend/app/api/src/lib/repository";
 import { Table as Placement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
-import { publicationContentPath } from "@sps/file-storage/models/file/sdk/model";
+import { fileContentPath } from "@sps/file-storage/models/file/sdk/model";
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
@@ -128,7 +128,7 @@ afterEach(async () => {
     }
   }
   if (failures.length)
-    throw new AggregateError(failures, "Publication fixture cleanup failed");
+    throw new AggregateError(failures, "Article fixture cleanup failed");
 });
 
 /**
@@ -182,7 +182,7 @@ it("keeps authorship with the sender across the publication and generic relation
     );
   cleanup.push(async () => {
     const row =
-      await subject.modules.blog.article.findPublicationRequest(messageId);
+      await subject.modules.blog.article.findArticleRequest(messageId);
     if (row)
       await purgeFixture(subject.modules.blog.article.repository, row.id);
   });
@@ -844,9 +844,9 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     data: { file, orderIndex: 1, purpose: "material" },
   });
   const photo = media.privateFiles.find((row) => row.orderIndex === 1)!;
-  const url = host + publicationContentPath(photo.id);
+  const url = host + fileContentPath(photo.id);
   const denied = async () => {
-    for (const options of [other.options, undefined]) {
+    for (const options of [creator.options, other.options, undefined]) {
       const response = await fetch(url, options);
       expect([401, 403, 404]).toContain(response.status);
       expect(Buffer.from(await response.arrayBuffer())).not.toEqual(png);
@@ -907,7 +907,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     },
   });
   const second = secondFile.privateFiles.find((row) => row.orderIndex === 2)!;
-  const secondUrl = host + publicationContentPath(second.id);
+  const secondUrl = host + fileContentPath(second.id);
   const pictures = {
     kind: "media" as const,
     items: [
@@ -935,7 +935,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     ...sectionScope,
     data: { material: { ...pictures, items: pictures.items.slice(1) } },
   });
-  expect((await fetch(secondUrl)).status).toBe(403);
+  expect([403, 404]).toContain((await fetch(secondUrl)).status);
   expect((await fetch(url)).status).toBe(200);
   const detached = await rbacModuleSubjectApi.updateArticleWidget({
     ...sectionScope,
@@ -973,7 +973,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   expect(image.headers.get("content-type")).toContain("image/png");
   expect(Buffer.from(await image.arrayBuffer())).toEqual(png);
   const children =
-    await subject.modules.websiteBuilder.widget.publicationRecordPaths(
+    await subject.modules.websiteBuilder.widget.widgetRecordPaths(
       slide.websiteBuilderModuleWidgetId,
     );
   expect(children.length).toBeGreaterThan(0);

@@ -116,7 +116,7 @@ these public descriptions.
 
 Put the comment on the property in the public `api` object. When the SDK
 spreads a namespace, put it on the exported function, as in
-[publications.ts](../../libs/modules/rbac/models/subject/sdk/server/src/lib/singlepage/blog-module/publications.ts).
+[author.ts](../../libs/modules/rbac/models/subject/sdk/server/src/lib/singlepage/blog-module/article/author.ts).
 The shared CRUD factory supplies its own descriptions. Give each specialized
 alias and each Startup replacement its own summary.
 

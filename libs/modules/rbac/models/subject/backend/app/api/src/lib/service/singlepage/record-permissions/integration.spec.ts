@@ -23,7 +23,10 @@ import { route as identityLinks } from "@sps/rbac/relations/subjects-to-identiti
 import { Table as IdentityLink } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
-import { route as files } from "@sps/file-storage/models/file/sdk/model";
+import {
+  fileContentPath,
+  route as files,
+} from "@sps/file-storage/models/file/sdk/model";
 import {
   route as subjectRoute,
   orderArtifactPath,
@@ -180,6 +183,47 @@ it("saves a record without a provider and only Subject grants the public read", 
       expect(
         await subject.isAuthorizedService.canReadRecord(undefined, path),
       ).toBe(true);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
+it("moves exact file reads once, keeping the role and refusing to replace an existing permission", async () => {
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  const migration = subject.recordPermissionsMigration;
+  const { protectedContent } = subject;
+  const resources = [{ service: subject.modules.fileStorage.file }];
+  const id = randomUUID();
+  const old = files + "/" + id + "/publication-content";
+  const path = fileContentPath(id);
+  const rollback = new Error("Rollback file grants");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const reader = await subject.module.role.create({
+        data: { slug: randomUUID(), title: randomUUID() },
+      });
+      const reads = () => protectedContent.grants([old, path], ["GET"]);
+      await protectedContent.issueRecordPermissions([old], [reader.id]);
+      const initial = await reads();
+      expect(
+        (await migration.execute(resources)).fileContentGrants,
+      ).toBeGreaterThan(0);
+      expect(await reads()).toEqual(initial);
+      await protectedContent.issueRecordPermissions([path]);
+      await expect(migration.execute(resources, true)).rejects.toThrow(
+        "Existing content permission",
+      );
+      await protectedContent.removeRecordPermissions([path]);
+      await migration.execute(resources, true);
+      expect((await migration.execute(resources, true)).fileContentGrants).toBe(
+        0,
+      );
+      const current = await reads();
+      expect(current.permissions).toMatchObject([
+        { id: initial.permissions[0].id, path },
+      ]);
+      expect(current.links).toEqual(initial.links);
+      expect(await subject.recordAccess.hasPublicRead(path, "GET")).toBe(false);
       throw rollback;
     }),
   ).rejects.toBe(rollback);

@@ -7,7 +7,7 @@
  */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { PublicationSection } from "./Component";
+import { WidgetSection } from "./Component";
 
 jest.mock("@sps/shared-ui-shadcn", () => ({
   TipTap: ({ value }: { value: string }) => <p>{value}</p>,
@@ -16,14 +16,14 @@ jest.mock("@sps/shared-frontend-client-utils", () => ({
   cn: (...classes: string[]) => classes.filter(Boolean).join(" "),
 }));
 
-describe("Publication section", () => {
+describe("Article section", () => {
   it("only identifies the section as a widget when it has a saved record", () => {
     const { container, rerender } = render(
-      <PublicationSection title="Draft" language="en" preview />,
+      <WidgetSection title="Draft" language="en" preview />,
     );
     expect(container.querySelector("[data-model]")).toBeNull();
     rerender(
-      <PublicationSection id="saved-widget" title="Published" language="en" />,
+      <WidgetSection id="saved-widget" title="Published" language="en" />,
     );
     expect(
       container.querySelector(
@@ -34,7 +34,7 @@ describe("Publication section", () => {
 
   it("keeps a legacy subtitle on the first photo only and uses the selected language on subsequent photos", () => {
     render(
-      <PublicationSection
+      <WidgetSection
         language="ru"
         subtitle="Утро"
         material={{
@@ -63,7 +63,7 @@ describe("Publication section", () => {
 
   it("shows a photo carousel when stored slides have empty localized fields", () => {
     render(
-      <PublicationSection
+      <WidgetSection
         id="gallery"
         language="en"
         material={{
@@ -109,7 +109,7 @@ describe("Publication section", () => {
         ],
       },
     };
-    const { rerender } = render(<PublicationSection {...props} preview />);
+    const { rerender } = render(<WidgetSection {...props} preview />);
     expect(screen.getByText("Фото")).toBeVisible();
     expect(screen.getByText("First")).toBeVisible();
     expect(screen.queryByText("Чужое фото")).not.toBeInTheDocument();
@@ -121,7 +121,7 @@ describe("Publication section", () => {
     expect(screen.getByText("Документ")).toBeVisible();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(next).toBeDisabled();
-    rerender(<PublicationSection {...props} />);
+    rerender(<WidgetSection {...props} />);
     expect(screen.getByRole("link", { name: "Документ" })).toHaveAttribute(
       "href",
       "https://example.org/doc",
@@ -132,7 +132,7 @@ describe("Publication section", () => {
   });
   it("renders cards as text and never invents media URLs or unsafe links", () => {
     const { container, rerender } = render(
-      <PublicationSection
+      <WidgetSection
         language="ru"
         material={{
           kind: "features",
@@ -152,7 +152,7 @@ describe("Publication section", () => {
     expect(screen.getByText("Файл недоступен")).toBeVisible();
     expect(container.querySelector("br,img,a")).toBeNull();
     rerender(
-      <PublicationSection
+      <WidgetSection
         language="en"
         media={{ id: <span>Media</span> }}
         material={{ kind: "media", items: [{ fileStorageModuleFileId: "id" }] }}
@@ -160,7 +160,7 @@ describe("Publication section", () => {
     );
     expect(screen.getByText("Media")).toBeVisible();
     rerender(
-      <PublicationSection
+      <WidgetSection
         language="en"
         material={{
           kind: "logotype",
@@ -173,7 +173,7 @@ describe("Publication section", () => {
       "/about",
     );
     rerender(
-      <PublicationSection
+      <WidgetSection
         language="en"
         material={{
           kind: "buttons",

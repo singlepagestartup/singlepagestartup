@@ -5,11 +5,11 @@ export * from "./store-product-relations";
 export {
   articleCreateSchema,
   parseArticleContent,
-  publicationDivider,
+  articleDivider,
   type IArticleContentInput,
   type IArticleCreateInput,
   type IArticleCreateResult,
-} from "./blog-article-create";
+} from "./blog-module-article-create";
 export * from "./ecommerce-cart-selection";
 export * from "./ecommerce-product-purchase";
 import type { ISelectSchema } from "@sps/rbac/models/subject/backend/repository/database";
@@ -85,7 +85,7 @@ export * from "./customer-order";
 export * from "./order-work";
 export * from "./protected-file";
 export * from "./article-access";
-export * from "./blog-article-private-files";
-export * from "./blog-publication-paths";
-export * from "./blog-publications";
-export * from "./blog-publication-products";
+export * from "./blog-module-article-private-files";
+export * from "./blog-module-article-paths";
+export * from "./blog-module-article";
+export * from "./blog-module-article-access-products";

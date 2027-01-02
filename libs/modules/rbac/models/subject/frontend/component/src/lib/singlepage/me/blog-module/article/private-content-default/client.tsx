@@ -4,16 +4,16 @@ import "client-only";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
 import {
   clientHost as fileStorageModuleFileHost,
-  publicationContentPath,
+  fileContentPath,
 } from "@sps/file-storage/models/file/sdk/model";
 import { memo, useCallback } from "react";
 
-import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
+import { widgetMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
 import { QueryScopeProvider } from "@sps/shared-frontend-client-api";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 
-import { publicationProductLimit } from "@sps/rbac/models/subject/sdk/model";
+import { articleAccessProductLimit } from "@sps/rbac/models/subject/sdk/model";
 import { Component as BlogModuleArticlesToEcommerceModuleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
 
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
@@ -83,7 +83,7 @@ interface IAuthorizedFileProps extends TArticleFile {
 }
 
 type TArticleFile = ReturnType<
-  typeof api.blogArticleWidgetContent
+  typeof api.blogModuleArticleWidgetContent
 >["files"][number];
 
 const AuthorizedFile = memo(function AuthorizedFile(
@@ -93,7 +93,7 @@ const AuthorizedFile = memo(function AuthorizedFile(
   const onDownload = useCallback(
     (signal?: AbortSignal, maxBytes?: number) =>
       props.open
-        ? fileStorageModuleFileApi.publicationContent({ id: fileId, signal })
+        ? fileStorageModuleFileApi.content({ id: fileId, signal })
         : api.privateMediaDownload({
             target: ["files", fileId],
             signal,
@@ -108,7 +108,7 @@ const AuthorizedFile = memo(function AuthorizedFile(
       metadata={props.metadata}
       publicSrc={
         props.open
-          ? fileStorageModuleFileHost + publicationContentPath(fileId)
+          ? fileStorageModuleFileHost + fileContentPath(fileId)
           : undefined
       }
       streamSrc={props.open ? undefined : privateMediaPath(["files", fileId])}
@@ -169,7 +169,7 @@ function LockedContent({
       language={language}
       apiProps={{
         params: {
-          limit: publicationProductLimit,
+          limit: articleAccessProductLimit,
           filters: {
             and: [
               { column: "articleId", method: "eq", value: articleId },
@@ -277,7 +277,7 @@ function ArticleWidgets({
     loading,
     error,
     retry,
-  } = api.blogArticleWidgetContent({ articleId, subjectId, renderedIds });
+  } = api.blogModuleArticleWidgetContent({ articleId, subjectId, renderedIds });
   const blocks = allBlocks.filter(({ placement }) => {
     if (orderIndex !== undefined)
       return (
@@ -290,13 +290,13 @@ function ArticleWidgets({
   });
   const inlineIds = new Set(
     allBlocks.flatMap(({ widget }) =>
-      widget.material ? [...publicationMaterialFileIds(widget.material)] : [],
+      widget.material ? [...widgetMaterialFileIds(widget.material)] : [],
     ),
   );
   const publicFileIds = new Set(
     allBlocks.flatMap(({ placement, widget }) =>
       placement.variant === "default" && widget.material
-        ? [...publicationMaterialFileIds(widget.material)]
+        ? [...widgetMaterialFileIds(widget.material)]
         : [],
     ),
   );

@@ -266,7 +266,7 @@ it("runs publication deletion only for the authenticated Subject in the path", a
   const app = createApp({
     isAuthorizedService: { getSubjectId: async () => subjectId },
     authenticationMe: async () => ({ authenticated: true }),
-    authorPublications: {
+    authorArticles: {
       assertProfile: jest.fn(),
       managedArticle: async () => ({ id: articleId }),
       delete: remove,

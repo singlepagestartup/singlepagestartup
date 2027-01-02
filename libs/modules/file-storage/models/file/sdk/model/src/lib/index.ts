@@ -15,40 +15,39 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/file-storage/files";
-export function publicationContentPath(id: string) {
-  if (!UUID_VALUE_REGEX.test(id))
-    throw new TypeError("Invalid publication file ID");
-  return route + "/" + id + "/publication-content";
+export function fileContentPath(id: string) {
+  if (!UUID_VALUE_REGEX.test(id)) throw new TypeError("Invalid file ID");
+  return route + "/" + id + "/content";
 }
 export {
-  editorImageDirectory as publicationImageDirectory,
-  editorVideoDirectory as publicationVideoDirectory,
-  publicEditorImagePath as publicPublicationImagePath,
-  publicEditorImageId as publicPublicationImageId,
-  publicEditorVideoId as publicPublicationVideoId,
-  publicEditorVideoPath as publicPublicationVideoPath,
-  editorDraftImageId as publicationDraftImageId,
-  isEditorPhotoFile as isPublicationPhotoFile,
-  editorPhotoAccept as publicationPhotoAccept,
-  editorPhotoMimeTypes as publicationPhotoMimeTypes,
+  editorImageDirectory as editorImageDirectory,
+  editorVideoDirectory as editorVideoDirectory,
+  publicEditorImagePath as publicEditorImagePath,
+  publicEditorImageId as publicEditorImageId,
+  publicEditorVideoId as publicEditorVideoId,
+  publicEditorVideoPath as publicEditorVideoPath,
+  editorDraftImageId as editorDraftImageId,
+  isEditorPhotoFile as isEditorPhotoFile,
+  editorPhotoAccept as editorPhotoAccept,
+  editorPhotoMimeTypes as editorPhotoMimeTypes,
 } from "@sps/shared-utils";
-export const publicationDownloadDirectory =
+export const editorDownloadDirectory =
   "file-storage/dynamic/publication-downloads";
-export function publicPublicationDownloadPath(fileId: string) {
-  return "/public/" + publicationDownloadDirectory + "/" + fileId + ".bin";
+export function publicEditorDownloadPath(fileId: string) {
+  return "/public/" + editorDownloadDirectory + "/" + fileId + ".bin";
 }
 
-export function publicPublicationDownloadId(src: string) {
+export function publicEditorDownloadId(src: string) {
   const id = src.slice(-40, -4);
   return UUID_VALUE_REGEX.test(id) &&
     id === id.toLowerCase() &&
-    src === publicPublicationDownloadPath(id)
+    src === publicEditorDownloadPath(id)
     ? id
     : undefined;
 }
 
-export const publicationVideoMaxBytes = 50 * 1024 * 1024;
-export const publicationImageFileLimits = {
+export const editorVideoMaxBytes = 50 * 1024 * 1024;
+export const editorImageFileLimits = {
   maxFileBytes: 8 * 1024 * 1024,
   maxPixels: 24_000_000,
   maxDimension: 8192,

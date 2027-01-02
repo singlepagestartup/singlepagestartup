@@ -23,10 +23,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   privatePlacements(articleId: string) {
-    return this.publicationPlacements(articleId, ["private"]);
+    return this.articlePlacements(articleId, ["private"]);
   }
 
-  publicationPlacements(articleId: string, variants = ["default", "private"]) {
+  articlePlacements(articleId: string, variants = ["default", "private"]) {
     return this.find({
       params: {
         filters: {
@@ -72,7 +72,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  async lockPublicationPlacements(articleId: string, placementIds: string[]) {
+  async lockArticlePlacements(articleId: string, placementIds: string[]) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "inArray", value: placementIds }],
     });
@@ -91,7 +91,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .for("update");
   }
 
-  async updatePublicationPlacement(props: {
+  async updateArticlePlacement(props: {
     id: string;
     articleId: string;
     orderIndex: number;

@@ -11,7 +11,7 @@ import { and, eq, sql } from "drizzle-orm";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async findPublicationRequest(requestId: string) {
+  async findArticleRequest(requestId: string) {
     await trackRepositoryRead(Table, this.db);
     const [row] = await this.db
       .select({ id: Table.id })

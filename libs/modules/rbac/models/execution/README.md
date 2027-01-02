@@ -50,7 +50,7 @@ rounds. A retry can reuse a paid verdict only for matching input.
 
 Each text, Decision, summary, tool-selection or image call holds a fixed
 amount on the store’s work-funding account. The Store attribute `work_request_reserve_usd`
-takes precedence. Without that attribute the API reads `EMPLOYEE_CHAT_RESERVE_USD`
+takes precedence. Without that attribute the API reads `EXECUTION_RESERVE_USD`
 from its environment, defaulting to 1 USD. The amount must be positive and
 fit the USD account’s precision. Invalid values stop dispatch.
 

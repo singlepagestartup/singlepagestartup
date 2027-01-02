@@ -21,7 +21,9 @@ export class Handler {
         true,
         this.service.repository.appAssembly,
       );
-      if (!file || (await this.service.isProtectedPublicReceipt(file))) {
+      if (!file)
+        return await this.service.content.readSharedContent(id, c.req.raw);
+      if (await this.service.isProtectedPublicReceipt(file)) {
         throw new Error("Not Found error. File not found");
       }
       const bytes = await this.service.readBytes(file);

@@ -8,7 +8,7 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
-import { cleanPublication } from "./cleanup";
+import { cleanArticle } from "./cleanup";
 import { register } from "./registration.mjs";
 import { session, visit } from "./session.mjs";
 import { browserVisitors } from "./visitors.mjs";
@@ -91,9 +91,9 @@ test("publication.draft · Автор возвращается к чернови
     expect(await record.text()).not.toContain(title);
   };
   try {
-    await steps.openPublicationEditor(page, title);
+    await steps.openArticleEditor(page, title);
     await page.getByRole("textbox", { name: "Адрес статьи" }).fill(slug);
-    await steps.selectPublicationStatus(page, "Черновик");
+    await steps.selectArticleStatus(page, "Черновик");
     await button("Сохранить черновик").click();
     await page.waitForURL("**/edit/*");
     const id = new URL(page.url()).pathname.split("/").at(-1);
@@ -148,7 +148,7 @@ test("publication.draft · Автор возвращается к чернови
     await guest.page
       .getByText("Готовая версия статьи", { exact: true })
       .waitFor();
-    await steps.selectPublicationStatus(page, "Черновик");
+    await steps.selectArticleStatus(page, "Черновик");
     await button("Сохранить черновик").click();
     await open.waitFor({ state: "detached" });
     await checkHidden(id);
@@ -170,7 +170,7 @@ test("publication.draft · Автор возвращается к чернови
     expect(Math.min(green, blue)).toBeGreaterThan(190);
     await steps.deleteFromEditor(page, title);
   } finally {
-    await cleanPublication(author.id, title);
+    await cleanArticle(author.id, title);
   }
 }, 150000);
 
@@ -247,7 +247,7 @@ test("publication.seo · Гость видит SEO английской стат
     const guest = await visitors.arrive();
     const path = "/blog/articles/" + article.slug;
     await visit(guest.page, "/ru" + path);
-    expect((await steps.readPublicationMetadata(guest.page)).title).toContain(
+    expect((await steps.readArticleMetadata(guest.page)).title).toContain(
       heading,
     );
     const title = "Search title " + requestId.slice(0, 8);
@@ -264,7 +264,7 @@ test("publication.seo · Гость видит SEO английской стат
     ).toEqual(widgets);
     for (const locale of ["ru", "en"]) {
       await visit(guest.page, "/" + locale + path);
-      const meta = await steps.readPublicationMetadata(guest.page);
+      const meta = await steps.readArticleMetadata(guest.page);
       expect(meta.title).toContain(title);
       expect(meta.descriptions).toEqual([summary, summary, summary]);
       for (const selector of [
@@ -304,7 +304,7 @@ test("publication.seo · Гость видит SEO английской стат
       (await guest.page.request.get(visitors.servers.api + result.cover)).ok(),
     ).toBe(true);
   } finally {
-    await cleanPublication(author.id, heading, name);
+    await cleanArticle(author.id, heading, name);
   }
 }, 150000);
 
@@ -397,7 +397,7 @@ test("publication.photos · Автор управляет отдельными �
     await steps.removeArticlePhoto(page, 2);
     expect(await read()).toEqual([first, last]);
   } finally {
-    await cleanPublication(author.id, title);
+    await cleanArticle(author.id, title);
   }
 }, 150000);
 
@@ -651,7 +651,7 @@ test("publication.translations · Автор переводит блоки и п
       expect(await readCaption(guest.page, caption)).toEqual(src);
       await guest.page.getByText(first, { exact: true }).waitFor();
       await guest.page.getByText(last, { exact: true }).waitFor();
-      const meta = await steps.readPublicationMetadata(guest.page);
+      const meta = await steps.readArticleMetadata(guest.page);
       expect(meta.descriptions).toEqual([
         description,
         description,
@@ -691,7 +691,7 @@ test("publication.translations · Автор переводит блоки и п
     }
     await steps.deleteFromEditor(page, title);
   } finally {
-    await cleanPublication(author.id, title);
+    await cleanArticle(author.id, title);
   }
 }, 150000);
 
@@ -864,7 +864,7 @@ test("publication.headings · Заголовки H2–H5 и абзацы сох�
       await guest.page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
   } finally {
-    await cleanPublication(author.id, title, undefined, ["Закрытая глава"]);
+    await cleanArticle(author.id, title, undefined, ["Закрытая глава"]);
   }
 }, 150000);
 
@@ -1015,7 +1015,7 @@ test("publication.private-file · Автор скачивает вложение
     const guestText = await guest.page.locator("body").innerText();
     expect(guestText).not.toContain("Закрытая подпись");
     for (const section of sections) expect(guestText).not.toContain(section);
-    const metadata = await steps.readPublicationMetadata(guest.page);
+    const metadata = await steps.readArticleMetadata(guest.page);
     expect(metadata.title).toContain(title);
     expect(metadata.descriptions).toEqual([]);
     expect(
@@ -1042,7 +1042,7 @@ test("publication.private-file · Автор скачивает вложение
           response.request().method() === "DELETE" &&
           response.url().includes("/blog-module/articles/"),
       ),
-      steps.removePublication(page, title),
+      steps.removeWidget(page, title),
     ]);
     const removal = new URL(removed.url());
     expect(removal.origin).toBe(visitors.servers.api);
@@ -1066,7 +1066,7 @@ test("publication.private-file · Автор скачивает вложение
             visitors.servers.api +
               "/api/file-storage/files/" +
               slide.id +
-              "/publication-content",
+              "/content",
           )
         ).status(),
       );
@@ -1075,7 +1075,7 @@ test("publication.private-file · Автор скачивает вложение
     expect(denied.bytes).toBe(0);
     expect(denied.filename).toBeNull();
   } finally {
-    await cleanPublication(author.id, title, attachment.name, [
+    await cleanArticle(author.id, title, attachment.name, [
       ...sections,
       "Послесловие",
     ]);

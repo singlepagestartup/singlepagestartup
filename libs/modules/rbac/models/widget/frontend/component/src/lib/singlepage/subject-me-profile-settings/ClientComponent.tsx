@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { ProfileSettingsPanel } from "@sps/social/models/profile/frontend/component";
 import { Select, Icon } from "@sps/ui-adapter";
 import Link from "next/link";
-import { publicationHref } from "@sps/rbac/models/subject/sdk/model";
+import { authorArticleHref } from "@sps/rbac/models/subject/sdk/model";
 import { usePathname, useRouter } from "next/navigation";
 import { getLocalizedHref } from "@sps/shared-frontend-client-utils";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
@@ -61,7 +61,7 @@ function Settings(props: ISettingsProps) {
       "/rbac/subjects/billing-module/wallets",
     ),
     Orders: getLocalizedHref(pathname, "/rbac/subjects/orders"),
-    Publications: publicationHref({ language: props.language }),
+    Publications: authorArticleHref({ language: props.language }),
     Chats: getLocalizedHref(pathname, "/social/chats"),
   };
   const sections = [

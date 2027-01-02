@@ -385,7 +385,7 @@ export class WorkPayment {
     currencyId: string,
     precision: number,
   ) {
-    const fallback = process.env.EMPLOYEE_CHAT_RESERVE_USD?.trim() || "1";
+    const fallback = process.env.EXECUTION_RESERVE_USD?.trim() || "1";
     return this.subject.modules.ecommerce.storesToProducts.storeWorkReserveUsd(
       storeId,
       currencyId,

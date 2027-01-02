@@ -12,7 +12,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.retainedForArticle(articleId);
   }
 
-  publicationImageScope() {
+  editorImageScope() {
     return this.repository.visibleMedia();
   }
 

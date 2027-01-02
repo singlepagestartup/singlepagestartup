@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
-import { publicPublicationDownloadId } from "@sps/file-storage/models/file/sdk/model";
+import { publicEditorDownloadId } from "@sps/file-storage/models/file/sdk/model";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import { articleTitleStyle } from "@sps/ui-adapter/tiptap";
 import { FilePreview } from "@sps/ui-adapter";
@@ -189,7 +189,7 @@ export function PublicDownload({ language, src, name }: IPublicDownloadProps) {
       }),
     [src],
   );
-  const id = publicPublicationDownloadId(src);
+  const id = publicEditorDownloadId(src);
   if (!id) return null;
   return (
     <div

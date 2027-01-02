@@ -2,14 +2,12 @@ import { createModule } from "../module";
 import { createModules } from "@sps/website-builder/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { PublicationNodeService } from "@sps/website-builder/backend/app/api/src/lib/publication-service";
+import { WidgetNodeService } from "@sps/website-builder/backend/app/api/src/lib/widget-service";
 import { Table } from "@sps/website-builder/models/slide/backend/repository/database";
 
 @injectable()
 @injectFromBase()
-export class Service extends PublicationNodeService<
-  (typeof Table)["$inferSelect"]
-> {
+export class Service extends WidgetNodeService<(typeof Table)["$inferSelect"]> {
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

@@ -1,6 +1,5 @@
 import type { Hono, Env } from "hono";
 import type { createConsistencyRuntime } from "@sps/shared-backend-api";
-import type { IRouteRule } from "@sps/shared-utils";
 import { Middleware as OperatorSecretMiddleware } from "../operator-secret";
 
 export interface IMiddlewareOptions {
@@ -8,7 +7,6 @@ export interface IMiddlewareOptions {
     ReturnType<typeof createConsistencyRuntime>,
     "cache" | "clearCache"
   >;
-  excludedRoutes?: IRouteRule[];
 }
 
 /** HTTP response caching delegates freshness and credential isolation to one runtime. */
@@ -16,9 +14,7 @@ export class Middleware {
   constructor(private readonly options: IMiddlewareOptions) {}
 
   init() {
-    return this.options.runtime.cache({
-      excludedRoutes: this.options.excludedRoutes,
-    });
+    return this.options.runtime.cache();
   }
 
   registerRoutes<Environment extends Env>(app: Hono<Environment>) {

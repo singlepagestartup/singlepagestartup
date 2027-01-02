@@ -16,10 +16,10 @@ import { Component as ChatAttachment } from "./chat-attachment";
 
 import { Component as AuthenticatedContent } from "./authenticated-content";
 
-import { Component as PublicationInlineImage } from "./publication-inline-image";
+import { Component as EditorInlineImage } from "./publication-inline-image";
 
 export const variants = {
-  "publication-inline-image": PublicationInlineImage,
+  "publication-inline-image": EditorInlineImage,
   hidden: Hidden,
   find: Find,
   "find-by-id": FindById,

@@ -8,7 +8,7 @@ import {
   options,
 } from "@sps/website-builder/models/widget/sdk/model";
 import { factory, queryClient } from "@sps/shared-frontend-client-api";
-import { usePublicationMaterials } from "./publication-materials";
+import { useWidgetMaterials } from "./widget-materials";
 export { Provider, queryClient } from "@sps/shared-frontend-client-api";
 
 export type IProps = {};
@@ -16,7 +16,7 @@ export type IProps = {};
 export type IResult = {};
 
 export const api = {
-  publicationMaterials: usePublicationMaterials,
+  widgetMaterials: useWidgetMaterials,
   ...factory<IModel>({
     queryClient,
     route,

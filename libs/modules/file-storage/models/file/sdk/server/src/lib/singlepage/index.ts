@@ -1,9 +1,4 @@
 import {
-  action as publicationContent,
-  type IProps as IPublicationContentProps,
-  type IResult as IPublicationContentResult,
-} from "./publication-content";
-import {
   action as content,
   type IProps as IContentProps,
   type IResult as IContentResult,
@@ -35,7 +30,6 @@ import {
 } from "./actions/create-private";
 
 export type IProps = {
-  IPublicationContentProps: IPublicationContentProps;
   IContentProps: IContentProps;
   IGenerateProps: IGenerateProps;
   ICreateFromUrlProps: ICreateFromUrlProps;
@@ -43,7 +37,6 @@ export type IProps = {
 };
 
 export type IResult = {
-  IPublicationContentResult: IPublicationContentResult;
   IContentResult: IContentResult;
   IGenerateResult: IGenerateResult;
   ICreateFromUrlResult: ICreateFromUrlResult;
@@ -51,8 +44,6 @@ export type IResult = {
 };
 
 export const api = {
-  /** @summary Read the original media of a public article widget by file ID. Requires separate record and byte permissions. */
-  publicationContent,
   /** @summary Download the file contents by ID using the caller's access to the stored file. */
   content,
   ...factory<IModel>({

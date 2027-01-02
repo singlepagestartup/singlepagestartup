@@ -415,7 +415,7 @@ For subsequent grants and revocations, pass `articleId`, `fileId` and
 role under lock, derives the protected GET and HEAD paths from the stored
 File UUID, and rejects changes to conditional grants. The response includes
 the ordered files and their exact unconditional grants. Projects may override
-each operation in [Startup](backend/app/api/src/lib/service/startup/blog/article/private-files).
+each operation in [Startup](backend/app/api/src/lib/service/startup/blog-module/article/private-files).
 
 Projects can specialize `canRead` in
 [`service/startup/protected-file.ts`](backend/app/api/src/lib/service/startup/protected-file.ts)
@@ -2194,7 +2194,7 @@ article. The editor uploads private media with `purpose: "material"` and
 download blocks with `purpose: "download"`. Previously saved standalone
 attachments remain at the end of the article. The server checks each stream
 separately. A public widget file has an exact GET Permission on
-`/api/file-storage/files/{id}/publication-content` while published. Locking
+`/api/file-storage/files/{id}/content` while published. Locking
 the widget or returning to draft removes that Permission. Use distinct files
 for different audiences. Readers may keep previously downloaded copies.
 
@@ -2254,12 +2254,12 @@ the stream method and the caller's access. The introduction stays public.
 Revocation affects the next authorized request.
 Bytes previously delivered to a reader cannot be recalled.
 
-Use [the Subject SDK](sdk/model/src/lib/blog-publications.ts) for reading
+Use [the Subject SDK](sdk/model/src/lib/blog-module-article.ts) for reading
 and writing. The API [paths](sdk/model/src/lib/paths.yaml) require the
 authenticated Subject ID. The workspace response omits private text and
 file details until an individual article is selected. Private responses
-bypass shared caching. Extend the [article service](backend/app/api/src/lib/service/startup/blog/article/publications/index.ts)
-or [product service](backend/app/api/src/lib/service/startup/ecommerce/publication-products.ts)
+bypass shared caching. Extend the [article service](backend/app/api/src/lib/service/startup/blog-module/article/author/index.ts)
+or [product service](backend/app/api/src/lib/service/startup/ecommerce-module/article-access-products)
 in Startup to customize profile eligibility or product selection.
 Keep server-side ownership checks in each replacement. The
 [page composition](../widget/README.md#publishing-from-the-account-menu)

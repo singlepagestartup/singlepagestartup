@@ -240,8 +240,8 @@ export const { bootstrap, createService } = serviceBootstrap;
 export function configureSubjectRecordAccess(assembly: IAppAssembly) {
   const subject = createService(assembly);
   configureRecordAccess(subject.recordAccess, assembly);
-  subject.modules.fileStorage.file.configurePublicationImageScope(
-    subject.modules.blog.articlesToFileStorageModuleFiles.publicationImageScope(),
+  subject.modules.fileStorage.file.configureEditorImageScope(
+    subject.modules.blog.articlesToFileStorageModuleFiles.editorImageScope(),
   );
   return subject;
 }

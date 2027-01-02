@@ -7,12 +7,12 @@ import { Table } from "@sps/blog/relations/articles-to-website-builder-module-wi
 
 import type { Repository } from "../../repository";
 
-interface IPublicationSlider {
+interface IWidgetSlider {
   id?: string | null;
   fileIds: string[];
 }
 
-interface IPublicationWidget {
+interface IArticleWidget {
   hasMaterial?: boolean;
   articleId: string;
   orderIndex: number;
@@ -51,10 +51,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  async publicationSliders(articleId: string) {
+  async widgetSliders(articleId: string) {
     const placements = await this.sliderPlacements(articleId);
-    const gallery = this.modules.websiteBuilder.widget.publicationSlider;
-    const result = new Map<number, IPublicationSlider>();
+    const gallery = this.modules.websiteBuilder.widget.widgetSlider;
+    const result = new Map<number, IWidgetSlider>();
     for (const { id, orderIndex, websiteBuilderModuleWidgetId } of placements) {
       if (result.has(orderIndex)) {
         throw new Error("Conflict error. Ambiguous publication carousel");
@@ -65,8 +65,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return result;
   }
 
-  publicationPlacements(articleId: string) {
-    return this.repository.publicationPlacements(articleId);
+  articlePlacements(articleId: string) {
+    return this.repository.articlePlacements(articleId);
   }
 
   privatePlacements(articleId: string) {
@@ -77,7 +77,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.placementsForWidget(widgetId);
   }
 
-  async publicationWidgets(placements: Array<typeof Table.$inferSelect>) {
+  async articleWidgets(placements: Array<typeof Table.$inferSelect>) {
     if (!placements.length) {
       return [];
     }
@@ -98,7 +98,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  createPublicationWidget({
+  createArticleWidget({
     visibility,
     hasMaterial,
     articleId,
@@ -106,10 +106,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     title,
     subtitle,
     description,
-  }: IPublicationWidget & { visibility: "public" | "private" }) {
+  }: IArticleWidget & { visibility: "public" | "private" }) {
     return this.repository.inTransaction(async () => {
       const widget =
-        await this.modules.websiteBuilder.widget.createPublicationWidget({
+        await this.modules.websiteBuilder.widget.createArticleWidget({
           visibility,
           hasMaterial,
           title,
@@ -138,7 +138,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
-  updatePublicationWidget({
+  updateArticleWidget({
     visibility,
     hasMaterial,
     articleId,
@@ -149,14 +149,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     description,
     exclusive,
     owner,
-  }: IPublicationWidget & {
+  }: IArticleWidget & {
     visibility: "public" | "private";
     placementId: string;
     exclusive?: boolean;
     owner?: { route: string; id: string };
   }) {
     return this.repository.inTransaction(async () => {
-      const placement = await this.repository.updatePublicationPlacement({
+      const placement = await this.repository.updateArticlePlacement({
         id: placementId,
         articleId,
         orderIndex,
@@ -165,7 +165,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         throw new Error("Not Found error. Article Widget not found");
       }
       const widgets = this.modules.websiteBuilder.widget;
-      await widgets.lockForPublication(placement.websiteBuilderModuleWidgetId);
+      await widgets.lockForEditing(placement.websiteBuilderModuleWidgetId);
       if (
         exclusive &&
         !(await widgets.isExclusivePlacement(
@@ -195,7 +195,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  reorderPublicationPlacements(
+  reorderArticlePlacements(
     articleId: string,
     orderedPlacementIds: string[],
     placements: Array<typeof Table.$inferSelect>,
@@ -209,26 +209,26 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         new Set(orderedPlacementIds).size !== placements.length ||
         orderedPlacementIds.some((id) => !byId.has(id))
       ) {
-        throw new Error("Conflict error. Publication sections changed");
+        throw new Error("Conflict error. Article sections changed");
       }
 
       for (const [orderIndex, id] of orderedPlacementIds.entries()) {
         if (byId.get(id)?.orderIndex === orderIndex) {
           continue;
         }
-        const updated = await this.repository.updatePublicationPlacement({
+        const updated = await this.repository.updateArticlePlacement({
           id,
           articleId,
           orderIndex,
         });
         if (!updated) {
-          throw new Error("Conflict error. Publication sections changed");
+          throw new Error("Conflict error. Article sections changed");
         }
       }
     });
   }
 
-  async removePublicationPlacements(
+  async removeArticlePlacements(
     articleId: string,
     placementIds: string[],
     ownership?: { route: string; ownerIds: ReadonlyMap<string, string> },
@@ -237,13 +237,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       return;
     }
     return this.repository.inTransaction(async () => {
-      const placements = await this.repository.lockPublicationPlacements(
+      const placements = await this.repository.lockArticlePlacements(
         articleId,
         placementIds,
       );
       const widgets = this.modules.websiteBuilder.widget;
       for (const { id, widgetId } of placements) {
-        await widgets.lockForPublication(widgetId);
+        await widgets.lockForEditing(widgetId);
         const ownerId = ownership?.ownerIds.get(widgetId);
         const owner =
           ownerId && ownership
@@ -252,7 +252,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         const exclusive = await widgets.isExclusivePlacement(widgetId, owner);
         await this.delete({ id });
         if (exclusive) {
-          await widgets.removePublicationWidget(widgetId);
+          await widgets.removeArticleWidget(widgetId);
         }
       }
     });

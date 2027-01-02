@@ -18,7 +18,7 @@ import { parse } from "dotenv";
 
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
-  publicationHref,
+  authorArticleHref,
   protectedFileContentPath,
 } from "@sps/rbac/models/subject/sdk/model";
 import { launchBrowser } from "../browser-chromium.mjs";
@@ -217,7 +217,7 @@ for (const { enabled, publish, task } of scenarios) {
               },
             });
             const publicFile = new URL(
-              "/api/file-storage/files/" + file.id + "/publication-content",
+              "/api/file-storage/files/" + file.id + "/content",
               servers.api,
             );
             const bytes = await fetch(publicFile);
@@ -317,12 +317,12 @@ for (const { enabled, publish, task } of scenarios) {
         expect((await response.body()).equals(image)).toBe(true);
         const guestBytes = await fetch(
           new URL(
-            "/api/file-storage/files/" + fileId + "/publication-content",
+            "/api/file-storage/files/" + fileId + "/content",
             servers.api,
           ),
         );
         expect(guestBytes.status).toBe(403);
-        const edit = publicationHref({
+        const edit = authorArticleHref({
           language: "ru",
           socialModuleProfileId: profiles[0].id,
           articleId: saved.id,
@@ -349,7 +349,7 @@ for (const { enabled, publish, task } of scenarios) {
         const read = async () =>
           (await rbacModuleSubjectApi.articleWorkspace(target)).article;
         const publicFile = new URL(
-          "/api/file-storage/files/" + fileId + "/publication-content",
+          "/api/file-storage/files/" + fileId + "/content",
           servers.api,
         );
         try {

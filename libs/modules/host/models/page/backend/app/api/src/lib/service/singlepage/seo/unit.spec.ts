@@ -315,20 +315,28 @@ it.each([
     expectedDescription: "English search description",
   },
   { ru: "Заголовок", expectedTitle: "Заголовок", expectedDescription: "" },
+  {
+    ru: "",
+    noOverride: true,
+    expectedTitle: "English heading",
+    expectedDescription: "English subtitle",
+  },
 ])(
-  "renders article metadata in the reader's language when the local title is '$ru'",
-  async ({ ru, expectedTitle, expectedDescription }) => {
+  "renders article metadata in the reader's language using '$expectedTitle'",
+  async ({ ru, noOverride, expectedTitle, expectedDescription }) => {
     find.mockResolvedValue([
       {
         id: "article",
         title: { ru, en: "English heading" },
         subtitle: { en: "English subtitle" },
-        metadata: {
-          seo: {
-            title: { en: "English search title" },
-            description: { en: "English search description" },
-          },
-        },
+        metadata: noOverride
+          ? {}
+          : {
+              seo: {
+                title: { en: "English search title" },
+                description: { en: "English search description" },
+              },
+            },
       },
     ]);
     jest.mocked(metadataApi.find).mockResolvedValue([

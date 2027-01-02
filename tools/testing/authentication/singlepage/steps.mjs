@@ -468,7 +468,7 @@ async function addSection(page, type, upload) {
   await picker.setFiles(upload);
 }
 
-export async function openPublicationEditor(page, title) {
+export async function openArticleEditor(page, title) {
   await visit(page, "/ru/rbac/subjects/publications");
   await link(page, "Новая статья").click();
   await page
@@ -479,7 +479,7 @@ export async function openPublicationEditor(page, title) {
     .fill(title);
 }
 
-export async function selectPublicationStatus(page, name) {
+export async function selectArticleStatus(page, name) {
   const option = page
     .getByRole("radiogroup", { name: "Статус статьи" })
     .getByRole("radio", { name, exact: true });
@@ -494,7 +494,7 @@ async function saveAndReopen(page) {
 }
 
 export async function publishIllustratedArticle(page, title, slug, photo) {
-  await openPublicationEditor(page, title);
+  await openArticleEditor(page, title);
   await writeSection(
     page,
     "Вступление для всех читателей",
@@ -634,7 +634,7 @@ export async function deleteFromEditor(page, title) {
 }
 
 export async function publishHeadings(page, title, headings, paragraphs) {
-  await openPublicationEditor(page, title);
+  await openArticleEditor(page, title);
   await writeSection(
     page,
     "Вступление для всех читателей",
@@ -681,7 +681,7 @@ export async function publishHeadings(page, title, headings, paragraphs) {
 }
 
 export async function previewCarousels(page) {
-  await openPublicationEditor(page, "Две карусели");
+  await openArticleEditor(page, "Две карусели");
   await writeSection(page, "Текст статьи", "Сравнение фотографий");
   await insertCarousel(page);
   await button(page, "Закрыть блок 2").waitFor();
@@ -714,7 +714,7 @@ export async function publish(
   page,
   { title, introduction, attachment, sections },
 ) {
-  await openPublicationEditor(page, title);
+  await openArticleEditor(page, title);
   await writeSection(
     page,
     "Вступление для всех читателей",
@@ -826,7 +826,7 @@ export async function readHeadingLink(heading) {
   });
 }
 
-export async function readPublicationMetadata(page) {
+export async function readArticleMetadata(page) {
   await page
     .locator('meta[property="og:title"]')
     .waitFor({ state: "attached" });
@@ -869,7 +869,7 @@ export async function saveChatAttachment(page, name) {
   return { preview, download: await downloadAttachment(page, dialog) };
 }
 
-export async function removePublication(page, title) {
+export async function removeWidget(page, title) {
   await visit(page, "/ru/rbac/subjects/publications");
   await button(page, "Удалить статью · " + title).click();
   await button(page.getByRole("alertdialog"), "Удалить статью").click();

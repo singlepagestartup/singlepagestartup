@@ -11,9 +11,9 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
-  publicationImageDirectory,
-  publicationDownloadDirectory,
-  publicationVideoDirectory,
+  editorImageDirectory,
+  editorDownloadDirectory,
+  editorVideoDirectory,
   route,
 } from "@sps/file-storage/models/file/sdk/model";
 import {
@@ -48,7 +48,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  publicationImageScope?: {
+  editorImageScope?: {
     condition: (id: typeof Table.id, variant: typeof Table.variant) => SQL;
     track: (db: Repository["db"]) => Promise<void>;
   };
@@ -57,11 +57,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
     filters?: Parameters<typeof trackRepositoryRead>[2],
   ) {
     await super.trackRead(filters);
-    await this.publicationImageScope?.track(this.db);
+    await this.editorImageScope?.track(this.db);
   }
 
   private get visibleMedia() {
-    return this.publicationImageScope
+    return this.editorImageScope
       ? or(
           // Only the separately authorized deleted collection can reach it.
           isNotNull(Table.deletedAt),
@@ -70,7 +70,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
             ne(Table.variant, "publication-inline-video"),
             ne(Table.variant, "publication-inline-download"),
           ),
-          this.publicationImageScope.condition(Table.id, Table.variant),
+          this.editorImageScope.condition(Table.id, Table.variant),
         )
       : undefined;
   }
@@ -169,9 +169,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   protected override async prepareSeedRecord(data: Record<string, any>) {
     if (
       data.privateDigest ||
-      data.file?.includes(publicationImageDirectory + "/") ||
-      data.file?.includes(publicationVideoDirectory + "/") ||
-      data.file?.includes(publicationDownloadDirectory + "/")
+      data.file?.includes(editorImageDirectory + "/") ||
+      data.file?.includes(editorVideoDirectory + "/") ||
+      data.file?.includes(editorDownloadDirectory + "/")
     ) {
       await this.requireSeedIdentity({
         id: data.id,
@@ -284,7 +284,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return result.linked;
   }
 
-  async insertPublicationMedia(data: typeof Table.$inferInsert) {
+  async insertEditorMedia(data: typeof Table.$inferInsert) {
     const values = this.insertSchema.parse(data) as typeof Table.$inferInsert;
     return this.inTransaction(async () => {
       // The URL contains a preallocated UUID. This insert preserves it instead of generating another ID.

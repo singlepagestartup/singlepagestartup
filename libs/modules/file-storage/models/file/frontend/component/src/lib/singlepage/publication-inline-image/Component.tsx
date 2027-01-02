@@ -1,10 +1,10 @@
 import { cn } from "@sps/shared-frontend-client-utils";
-import { publicPublicationImagePath } from "@sps/file-storage/models/file/sdk/model";
+import { publicEditorImagePath } from "@sps/file-storage/models/file/sdk/model";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
-  const src = publicPublicationImagePath(props.data.id);
+  const src = publicEditorImagePath(props.data.id);
   if (src !== `/public${props.data.file}`) return null;
   return (
     <img
