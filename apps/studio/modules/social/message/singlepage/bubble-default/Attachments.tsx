@@ -34,6 +34,7 @@ function Icon(props: {
 }
 
 export interface SocialMessageAttachment {
+  file?: File;
   id?: string;
   name: string;
   size: string;
@@ -79,6 +80,10 @@ export function SocialMessageAttachments({
           <button
             type="button"
             key={attachment.id ?? attachment.name}
+            data-module="file-storage"
+            data-model="file"
+            data-id={attachment.id}
+            data-variant="chat-attachment"
             className={classes}
             aria-label={`Preview ${attachment.name}`}
             onClick={() => onPreview(attachment)}
@@ -88,6 +93,10 @@ export function SocialMessageAttachments({
         ) : attachment.url ? (
           <a
             key={attachment.id ?? attachment.name}
+            data-module="file-storage"
+            data-model="file"
+            data-id={attachment.id}
+            data-variant="chat-attachment"
             className={classes}
             href={attachment.url}
             download={attachment.name}
@@ -96,7 +105,14 @@ export function SocialMessageAttachments({
             {content}
           </a>
         ) : (
-          <div key={attachment.id ?? attachment.name} className={classes}>
+          <div
+            key={attachment.id ?? attachment.name}
+            data-module="file-storage"
+            data-model="file"
+            data-id={attachment.id}
+            data-variant="chat-attachment"
+            className={classes}
+          >
             {content}
           </div>
         );

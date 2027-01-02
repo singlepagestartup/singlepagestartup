@@ -10,7 +10,7 @@ function Component(props: IProviderConnectProps) {
 const meta = {
   id: "modules-rbac-models-subject-singlepage-authentication-provider-connect-default",
   title:
-    "Modules/RBAC/Subject/Singlepage/authentication/provider-connect/default",
+    "Modules/RBAC/Subject/Singlepage/Authentication/Provider Connect/Default",
   component: Component,
   args: { provider: "oauth_google" },
   argTypes: {

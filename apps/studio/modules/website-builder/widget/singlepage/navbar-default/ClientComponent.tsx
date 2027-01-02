@@ -50,6 +50,8 @@ function Icon(props: {
 export function NavbarDefault({
   variant = "navbar-default",
   activeHref = "/",
+  catalog,
+  language,
   brand,
   cartButton,
   subjectAccount,
@@ -77,17 +79,39 @@ export function NavbarDefault({
         <div className="flex min-w-0 items-center gap-6">
           <Logotype variant="default" brand={brand} />
           <div className="hidden lg:block">
-            <ButtonsArray variant="navbar-default" activeHref={activeHref} />
+            <ButtonsArray
+              variant="navbar-default"
+              activeHref={activeHref}
+              language={language}
+              catalog={catalog}
+            />
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {catalog && (
+            <a
+              className="hidden min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 lg:inline-flex"
+              target="_top"
+              href="/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-find--default"
+            >
+              Каталог агентов <Icon name="arrow-right" className="size-4" />
+            </a>
+          )}
           {cartButton}
           {subjectAccount}
           <button
             ref={trigger}
             type="button"
             className="inline-flex size-11 items-center justify-center rounded-xl border border-border text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground lg:hidden"
-            aria-label={open ? "Close navigation menu" : "Open navigation menu"}
+            aria-label={
+              language === "ru"
+                ? open
+                  ? "Закрыть меню"
+                  : "Открыть меню"
+                : open
+                  ? "Close navigation menu"
+                  : "Open navigation menu"
+            }
             aria-expanded={open}
             aria-controls={menuId}
             onClick={() => setOpen((value) => !value)}
@@ -101,6 +125,8 @@ export function NavbarDefault({
           <ButtonsArray
             variant="navbar-default"
             activeHref={activeHref}
+            language={language}
+            catalog={catalog}
             orientation="vertical"
             onNavigate={closeNavigation}
           />

@@ -1,0 +1,27 @@
+{
+  "id": "billing.wallet.money-operation",
+  "title": "Перевод и обмен",
+  "description": "Котировка, проверка и подтверждение операции.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "wallet",
+    "variant": "money-operation"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.wallet",
+    "pageName": "billing",
+    "variantName": "money-operation",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

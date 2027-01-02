@@ -5,7 +5,7 @@ import { defaultCartButtonDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-cart-singlepage-cart-button-default",
-  title: "Modules/Ecommerce/Cart/Singlepage/cart-button-default",
+  title: "Modules/Ecommerce/Cart/Singlepage/Button",
   component: Cart,
   parameters: {
     layout: "centered",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

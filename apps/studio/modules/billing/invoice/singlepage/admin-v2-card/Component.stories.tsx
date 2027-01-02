@@ -5,7 +5,7 @@ import fixture from "../admin-v2-table/data.json";
 
 const meta = {
   id: "modules-billing-models-invoice-singlepage-admin-v2-card",
-  title: "Modules/Billing/Invoice/Singlepage/admin-v2-card",
+  title: "Modules/Billing/Invoice/Singlepage/Admin/V2/Card",
   component: Invoice,
   args: { variant: "admin-v2-card", id: fixture.records[0].id },
   argTypes: { id: { control: "text" } },

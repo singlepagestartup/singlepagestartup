@@ -19,7 +19,7 @@ interface IAvatarFieldProps {
 export function AvatarField(props: IAvatarFieldProps) {
   const ru = props.language === "ru";
   return (
-    <div className="mt-6">
+    <div className="mt-6 [&_button]:min-h-11 [&_button]:w-auto [&_button]:rounded-xl [&_button]:border-transparent [&_button]:bg-transparent [&_button]:font-semibold [&_button]:text-muted-foreground [&_button:hover]:bg-muted [&_button:hover]:text-foreground">
       <ImageUploadField
         language={props.language}
         label={ru ? "Аватар" : "Avatar"}

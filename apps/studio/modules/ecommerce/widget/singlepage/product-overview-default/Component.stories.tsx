@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-ecommerce-models-widget-singlepage-product-overview-default",
-  title: "Modules/Ecommerce/Widget/Singlepage/product-overview-default",
+  title: "Modules/Ecommerce/Widget/Singlepage/Product/Overview",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: { variant: "product-overview-default" },
@@ -16,4 +16,4 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = { name: "default" };
+export const Default: Story = {};

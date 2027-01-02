@@ -217,8 +217,8 @@ export function Component(props: IClientComponentProps) {
                 <AlertDialogTrigger asChild>
                   <Button
                     type="button"
-                    variant="ghost"
-                    className="min-h-11 w-auto gap-2 rounded-xl text-destructive hover:bg-destructive-surface hover:text-destructive"
+                    variant="destructive-ghost"
+                    className="min-h-11 w-auto gap-2 rounded-xl text-destructive"
                     aria-label={
                       ru ? "Удалить источник знаний" : "Delete knowledge"
                     }
@@ -259,7 +259,7 @@ export function Component(props: IClientComponentProps) {
                     </AlertDialogCancel>
                     <AlertDialogAction
                       disabled={props.isDeleting}
-                      className="min-h-11 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      className="min-h-11 rounded-xl bg-destructive text-destructive-foreground hover:brightness-90"
                       onClick={() => {
                         void props.onDelete?.(props.data);
                       }}

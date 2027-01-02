@@ -5,7 +5,7 @@ import fixture from "../admin-v2-table/data.json";
 
 const meta = {
   id: "modules-broadcast-models-channel-singlepage-admin-v2-card",
-  title: "Modules/Broadcast/Channel/Singlepage/admin-v2-card",
+  title: "Modules/Broadcast/Channel/Singlepage/Admin/V2/Card",
   component: Channel,
   args: { variant: "admin-v2-card", id: fixture.records[0].id },
   argTypes: { id: { control: "text" } },

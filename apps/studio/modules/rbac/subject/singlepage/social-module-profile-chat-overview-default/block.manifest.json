@@ -1,0 +1,27 @@
+{
+  "id": "rbac.subject.social-module-profile-chat-overview-default",
+  "title": "Profile chat overview",
+  "description": "Show the signed-in profile’s selected conversation or its access notice.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "rbac",
+    "entityType": "model",
+    "entity": "subject",
+    "variant": "social-module-profile-chat-overview-default"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "rbac.subject",
+    "pageName": "rbac",
+    "variantName": "social-module-profile-chat-overview-default",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

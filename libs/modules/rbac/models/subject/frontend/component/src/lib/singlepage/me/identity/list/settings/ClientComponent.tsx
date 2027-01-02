@@ -21,10 +21,8 @@ export function Component(props: IComponentPropsExtended) {
       <h2 className="text-xl font-semibold">
         {ru ? "Способы входа" : "Sign-in methods"}
       </h2>
-      <p className="mt-3 mb-5 text-sm leading-6 text-muted-foreground">
-        {ru
-          ? "Выберите, как входить в аккаунт. Управляйте каждым подключённым аккаунтом отдельно."
-          : "Choose how you sign in. Manage each connected account separately."}
+      <p className="mt-2 mb-5 text-sm leading-6 text-muted-foreground">
+        {ru ? "Выберите, как входить в аккаунт." : "Choose how you sign in."}
       </p>
       {identities.isError ? (
         <div role="alert" className="space-y-3 text-sm">

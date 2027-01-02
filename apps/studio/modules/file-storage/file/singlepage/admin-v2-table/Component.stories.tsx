@@ -3,7 +3,7 @@ import { Component as File } from "../../index";
 
 const meta = {
   id: "modules-file-storage-models-file-singlepage-admin-v2-table",
-  title: "Modules/File-Storage/File/Singlepage/admin-v2-table",
+  title: "Modules/File-Storage/File/Singlepage/Admin/V2/Table",
   component: File,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

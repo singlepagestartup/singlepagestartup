@@ -33,7 +33,7 @@ export interface IStoreEmployeeProfile extends IStoreParticipant {
   workPayout?: {
     wallets: { id: string; title: string }[];
     selectedWalletId?: string;
-    bankStoreId: string;
+    bankStoreId?: string;
   };
   training?: IStoreEmployeeTraining;
 }

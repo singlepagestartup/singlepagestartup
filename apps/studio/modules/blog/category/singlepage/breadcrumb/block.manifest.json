@@ -1,0 +1,27 @@
+{
+  "id": "blog.category.breadcrumb",
+  "title": "Category breadcrumb",
+  "description": "Category link for the navigation above an article.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "blog",
+    "entityType": "model",
+    "entity": "category",
+    "variant": "breadcrumb"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "blog.category",
+    "pageName": "blog",
+    "variantName": "breadcrumb",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

@@ -436,7 +436,7 @@ export function WalletTransfer({
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder={ru ? "Вставьте ID счёта" : "Paste account ID"}
-              className="h-11 min-w-0 px-2 font-mono text-[11px] sm:px-3 sm:text-sm"
+              className="min-h-12 rounded-xl min-w-0 px-2 font-mono text-[11px] sm:px-3 sm:text-sm"
             />
           </label>
           <div className="text-sm text-muted-foreground" aria-live="polite">
@@ -536,7 +536,7 @@ export function WalletTransfer({
               autoComplete="off"
               maxLength={100}
               value={quantity}
-              className="h-12 text-lg tabular-nums md:text-lg"
+              className="h-12 rounded-xl text-lg tabular-nums md:text-lg"
               placeholder={ru ? "0,00" : "0.00"}
               onChange={(event) => {
                 setQuantity(event.target.value);
@@ -634,7 +634,7 @@ export function WalletTransfer({
         <label className={field}>
           {ru ? "Назначение перевода" : "Payment reference"}
           <Input
-            className="h-11"
+            className="min-h-12 rounded-xl"
             readOnly={fromPlan}
             value={purpose}
             maxLength={180}
@@ -656,7 +656,7 @@ export function WalletTransfer({
         </p>
       )}
       <Button
-        className="min-h-11 w-full"
+        className="min-h-11 w-full rounded-xl"
         type="submit"
         disabled={!ready || pending}
       >

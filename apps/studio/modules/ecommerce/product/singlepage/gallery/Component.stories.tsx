@@ -5,7 +5,7 @@ import { defaultProductGalleryProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-gallery",
-  title: "Modules/Ecommerce/Product/Singlepage/gallery",
+  title: "Modules/Ecommerce/Product/Singlepage/Gallery",
   component: Product,
   parameters: {
     layout: "fullscreen",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

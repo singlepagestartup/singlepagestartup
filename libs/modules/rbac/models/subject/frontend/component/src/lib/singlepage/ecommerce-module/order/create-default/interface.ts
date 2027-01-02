@@ -79,6 +79,7 @@ export interface IProductWithOfferPriceProps extends IOfferPriceProps {
   isServer: boolean;
   topSlot?: ReactNode;
   middleSlot?: ReactNode;
+  offerDetailsLabel?: string;
 }
 
 export interface IClientProps extends IComponentPropsExtended {

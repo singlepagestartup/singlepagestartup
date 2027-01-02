@@ -1,0 +1,24 @@
+{
+  "componentName": "rbac.subject",
+  "pageName": "rbac",
+  "variantName": "me-ecommerce-module-product-checkout-default",
+  "nodeId": null,
+  "variantNodeId": null,
+  "syncStatus": "not-created",
+  "metadataFile": "figma.json",
+  "metadata": {
+    "singlepagestartup.studio.blockId": "rbac.subject.me-ecommerce-module-product-checkout-default",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "rbac/subject/singlepage/me/ecommerce-module/product/checkout-default",
+    "sps.source.module": "rbac",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "subject",
+    "sps.source.variant": "me-ecommerce-module-product-checkout-default",
+    "sps.code.component": "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/product/checkout-default/Component.tsx",
+    "sps.code.story": "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/product/checkout-default/Component.stories.tsx",
+    "sps.figma.component": "rbac.subject",
+    "sps.figma.variant": "me-ecommerce-module-product-checkout-default",
+    "sps.contractVersion": "0.1.0"
+  },
+  "imports": []
+}

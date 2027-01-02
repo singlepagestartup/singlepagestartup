@@ -126,6 +126,9 @@ it("opens the personal Telegram inbox even when an assistant appears first", asy
       language: "en",
     }),
   );
-  expect(screen.getByRole("button", { name: "New chat" })).toBeTruthy();
+  const create = screen.getByRole("button", { name: "New chat" });
+  expect(create.closest("header")).toBe(
+    screen.getByRole("heading", { level: 1, name: "Chats" }).closest("header"),
+  );
   expect(screen.getByText("No chats yet")).toBeTruthy();
 });

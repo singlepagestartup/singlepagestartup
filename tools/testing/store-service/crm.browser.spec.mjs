@@ -3,7 +3,7 @@
  * Given two owners with independent hiring and payout grants
  * When they open the same employee and one loses access during a payout
  * Then only the current owner sees the details until access is restored.
- * Given a store employee without a payout account
+ * Given a store employee whose bank servicing has ended
  * When the store detaches the employee during account creation
  * Then the card closes and reattaching the employee reveals no new account.
  * Given an owner saving funnel settings while the store link is locked
@@ -109,7 +109,15 @@ scenario(
     } = await created.json();
     const employee = "/employees/" + id;
     const payout = employee + "/work-wallet";
+    const initial = await steps.readAutomaticPayout(hiring.page);
+    expect(initial).toEqual({
+      id: expect.any(String),
+      actions: 0,
+      selectors: 0,
+    });
+    await fixture.endPayoutService(id);
     await fixture.restrictPayout(id);
+    await steps.openPayouts(hiring.page, slug, id);
     await steps.openPayouts(payroll.page, slug, id);
     const [denied] = await Promise.all([
       hiring.response("PATCH", payout),
@@ -146,6 +154,7 @@ scenario(
     expect(saved.status()).toBe(200);
     const wallet = (await saved.json()).data.data.walletId;
     expect(wallet).toBeTruthy();
+    expect(wallet).not.toBe(initial.id);
     expect(await steps.readPayoutAccount(payroll.page)).toBe(wallet);
     expect(await steps.readPayoutAccount(hiring.page)).toBe(wallet);
 
@@ -177,10 +186,11 @@ scenario(
 );
 
 scenario(
-  "detaching the employee during payout leaves the employee without a wallet",
+  "detaching the employee prevents creation of a replacement payout account",
   async (fixture, hiring, payroll) => {
     await fixture.prepareHiring();
     const { id } = await fixture.hire();
+    await fixture.endPayoutService(id);
     const employee = "/employees/" + id;
     const { slug } = fixture.store;
     await steps.openPayouts(payroll.page, slug, id);

@@ -15,7 +15,7 @@ export const defaultSubjectAuthenticationFormDefaultProps: ISubjectAuthenticatio
     forgotHref:
       "/rbac/subject/authentication/email-and-password/forgot-password",
     submitLabel: "Sign in",
-    submitHref: "/rbac/subject/settings",
+    submitHref: "/rbac/subjects/settings",
     registerPrompt: "Don't have an account?",
     registerLabel: "Sign up for free",
     registerHref:

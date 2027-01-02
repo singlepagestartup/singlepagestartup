@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-page-singlepage-composition",
-  title: "Modules/Host/Page/Singlepage/composition",
+  title: "Modules/Host/Page/Singlepage/Admin/Page/Composition",
   component: Page,
   parameters: { layout: "padded" },
   args: { variant: "composition" },

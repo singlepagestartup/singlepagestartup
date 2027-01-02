@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-social-module-profile-chat-overview-default",
   title:
-    "Modules/RBAC/Widget/Singlepage/subject/me/social-module/profile/chat/overview-default",
+    "Modules/RBAC/Widget/Singlepage/Subject/Me/Social/Profile/Chat/Overview",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

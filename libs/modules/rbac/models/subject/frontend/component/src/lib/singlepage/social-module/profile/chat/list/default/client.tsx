@@ -57,9 +57,16 @@ function Page(props: IComponentProps) {
   const status = error && "status" in error ? error.status : undefined;
   if (!data || status === 401 || status === 403) {
     return (
-      <div role="alert" className="grid justify-items-start gap-2 p-4 text-sm">
+      <div
+        role="alert"
+        className="grid justify-items-start gap-4 rounded-2xl border border-border bg-card p-5 text-sm"
+      >
         {ru ? "Не удалось загрузить чаты." : "Could not load chats."}
-        <Button variant="outline" onClick={() => void refetch()}>
+        <Button
+          variant="outline"
+          className="min-h-11 rounded-xl"
+          onClick={() => void refetch()}
+        >
           {ru ? "Повторить" : "Retry"}
         </Button>
       </div>
@@ -80,6 +87,7 @@ function Page(props: IComponentProps) {
           >
             <Button
               variant="outline"
+              className="min-h-11 rounded-xl"
               disabled={page === 0 || isPlaceholderData}
               onClick={() => setPage(page - 1)}
             >
@@ -87,6 +95,7 @@ function Page(props: IComponentProps) {
             </Button>
             <Button
               variant="outline"
+              className="min-h-11 rounded-xl"
               disabled={!hasNext || isPlaceholderData}
               onClick={() => setPage(page + 1)}
             >

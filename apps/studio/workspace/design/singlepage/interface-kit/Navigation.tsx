@@ -44,7 +44,7 @@ export function CompactNavigation() {
     <div className="overflow-hidden rounded-2xl border border-[var(--workspace-brand-line)]">
       <header className="flex flex-wrap items-center justify-between gap-3 bg-[var(--workspace-brand-surface)] p-4">
         <span className="flex items-center gap-2 text-sm font-semibold">
-          <Icon name="stack" /> Проект
+          <Icon name="stack" size={16} className={kit.muted} /> Проект
         </span>
         <Button
           ref={menuButtonRef}
@@ -66,7 +66,7 @@ export function CompactNavigation() {
               type="button"
               key={item.id}
               aria-current={active === item.id ? "page" : undefined}
-              className={`min-h-11 rounded-xl px-4 py-2 text-left text-sm font-medium ${kit.focus} ${active === item.id ? "bg-[var(--workspace-brand-background)] text-[var(--workspace-brand-foreground)]" : `${kit.muted} hover:bg-[var(--workspace-brand-background)]`}`}
+              className={`min-h-11 cursor-pointer rounded-xl px-4 py-2 text-left text-sm font-medium transition-colors active:bg-[var(--workspace-brand-line)] motion-reduce:transition-none ${kit.focus} ${active === item.id ? "bg-[var(--workspace-brand-background)] text-[var(--workspace-brand-foreground)]" : `${kit.muted} hover:bg-[var(--workspace-brand-foreground)]/8 hover:text-[var(--workspace-brand-foreground)]`}`}
               onClick={() => {
                 setActive(item.id);
                 if (open) menuButtonRef.current?.focus();
@@ -130,7 +130,7 @@ export function PaginationControls({
             </span>
           ) : null}
           <Button
-            variant={page === pageIndex ? "primary" : "plain"}
+            variant={page === pageIndex ? "primary" : "quiet"}
             className="min-w-11 px-3"
             aria-label={`Page ${pageIndex + 1}`}
             aria-current={page === pageIndex ? "page" : undefined}
@@ -155,7 +155,7 @@ export function PaginationControls({
 
 function BreadcrumbExample() {
   const [depth, setDepth] = useState(2);
-  const labels = ["Workspace", "Materials", "Заметки проекта"];
+  const labels = ["Проект", "Материалы", "Заметки проекта"];
 
   return (
     <div className={kit.card}>
@@ -164,7 +164,11 @@ function BreadcrumbExample() {
           {labels.slice(0, depth + 1).map((label, index) => (
             <li className="flex min-w-0 items-center gap-2" key={label}>
               {index > 0 ? (
-                <Icon name="arrow-right" className={kit.muted} />
+                <Icon
+                  name="caret-right"
+                  size={12}
+                  className={`${kit.muted} opacity-70`}
+                />
               ) : null}
               {index === depth ? (
                 <span aria-current="page" className="font-semibold">
@@ -173,7 +177,7 @@ function BreadcrumbExample() {
               ) : (
                 <button
                   type="button"
-                  className={`min-h-11 rounded-md underline-offset-4 hover:underline ${kit.muted} ${kit.focus}`}
+                  className={`min-h-6 cursor-pointer pointer-coarse:min-h-11 ${kit.textAction} ${kit.muted} ${kit.focus}`}
                   onClick={() => setDepth(index)}
                 >
                   {label}
@@ -228,13 +232,13 @@ export function NavigationSpecimens() {
             <div className="flex flex-wrap items-center gap-4 text-sm">
               <a
                 href={`#${publicNavId}-intro`}
-                className={`inline-flex min-h-11 items-center rounded-md underline-offset-4 hover:underline ${kit.focus}`}
+                className={`inline-flex min-h-6 items-center rounded-sm underline-offset-4 hover:underline focus-visible:underline pointer-coarse:min-h-11 ${kit.focus}`}
               >
                 Введение
               </a>
               <a
                 href={`#${publicNavId}-usage`}
-                className={`inline-flex min-h-11 items-center rounded-md underline-offset-4 hover:underline ${kit.focus}`}
+                className={`inline-flex min-h-6 items-center rounded-sm underline-offset-4 hover:underline focus-visible:underline pointer-coarse:min-h-11 ${kit.focus}`}
               >
                 Применение
               </a>
@@ -328,8 +332,8 @@ export function NavigationSpecimens() {
           "клавиатурный фокус",
           "только корень",
         ]}
-        usage="Label the nav landmark, use an ordered list and aria-current=page on the final item. This local example opens parent levels; the reset action restores the full trail."
-        recipe="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm; parent: min-h-11 underline-offset-4 hover:underline; current: font-semibold; kit.focus"
+        usage="Разделитель тише текста и меньше его кегля. Предыдущие уровни открываются по подписи. Текущую страницу отмечаем через aria-current и оставляем без ссылки."
+        recipe="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm · caret-right size-3 · kit.textAction · font-semibold"
       >
         <BreadcrumbExample />
       </Specimen>
@@ -347,7 +351,7 @@ export function NavigationSpecimens() {
           "клавиатурный фокус",
         ]}
         usage="Для локальной замены результатов — кнопки. Для отдельных адресуемых страниц — настоящие URL. Большие наборы показывают первую, последнюю и соседние страницы с пропусками; максимум семь номерных кнопок."
-        recipe="flex flex-wrap items-center gap-2; numbered controls: min-w-11 px-3; kit.button / kit.plain / kit.secondary; aria-current=page"
+        recipe="flex flex-wrap items-center gap-2; numbered controls: min-w-11 px-3; kit.button / kit.quiet / kit.secondary; aria-current=page"
       >
         <div className="grid gap-4">
           <p className={`text-sm ${kit.muted}`} aria-live="polite">

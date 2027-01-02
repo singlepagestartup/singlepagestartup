@@ -68,17 +68,25 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   createPublicationWidget({
+    visibility,
+    hasMaterial,
     title,
     subtitle,
     description,
-  }: Pick<typeof Table.$inferInsert, "title" | "subtitle" | "description">) {
+  }: Pick<typeof Table.$inferInsert, "title" | "subtitle" | "description"> & {
+    visibility?: "public" | "private";
+    hasMaterial?: boolean;
+  }) {
     return this.create({
       data: {
         title,
         ...(subtitle && { subtitle }),
         description,
         adminTitle: title?.ru || title?.en || undefined,
-        variant: "content-protected-rich",
+        variant:
+          visibility === "public" && !hasMaterial
+            ? "content-rich"
+            : "content-protected-rich",
       },
     });
   }

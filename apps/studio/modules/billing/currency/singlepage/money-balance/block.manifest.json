@@ -1,0 +1,27 @@
+{
+  "id": "billing.currency.money-balance",
+  "title": "Валюта кошелька",
+  "description": "Выбор валюты и доступный остаток.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "currency",
+    "variant": "money-balance"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.currency",
+    "pageName": "billing",
+    "variantName": "money-balance",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

@@ -330,3 +330,71 @@ it("shows the buyer's saved checkout and receipt on the detail only", () => {
   expect(screen.queryByText("buyer@example.test")).toBeNull();
   expect(screen.queryByRole("button", { name: "Download receipt" })).toBeNull();
 });
+
+it("links a compact order summary to the full details without nesting product links", () => {
+  mockRead.mockReturnValue({
+    data: [
+      {
+        ...sample,
+        customerDetails: {
+          ...sample.customerDetails,
+          lines: [
+            {
+              ...sample.customerDetails.lines[0],
+              title: { en: "Notebook", ru: "Блокнот" },
+            },
+            {
+              id: "extra",
+              productId: "extra",
+              title: { ru: "Ручка" },
+              quantity: 1,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  render(
+    <Orders
+      isServer={false}
+      language="ru"
+      variant="me-ecommerce-module-order-list-customer-default"
+    />,
+  );
+  const row = screen.getByRole("link", {
+    name: /Заказ №order-on.*Блокнот и ещё 1.*Нет данных/,
+  });
+  expect(row.getAttribute("href")).toBe("/ru/rbac/subjects/orders/order-one");
+  expect(row.closest("article")?.getAttribute("data-id")).toBe("order-one");
+  expect(screen.queryByText("Ручка")).toBeNull();
+  expect(screen.queryByText("Qty 2")).toBeNull();
+});
+
+it("shows the saved total in the list without recomputing it from historical items", () => {
+  mockRead.mockReturnValue({
+    data: [
+      {
+        ...sample,
+        customerDetails: {
+          ...sample.customerDetails,
+          checkout: {
+            total: {
+              amount: 1,
+              exactAmount: "1.000000000000001",
+              symbol: "USD",
+            },
+          },
+        },
+      },
+    ],
+  });
+  render(
+    <Orders
+      isServer={false}
+      language="en"
+      variant="me-ecommerce-module-order-list-customer-default"
+    />,
+  );
+  expect(screen.getAllByText("Order total")).toHaveLength(1);
+  expect(screen.getByText("1.000000000000001 USD")).toBeTruthy();
+});

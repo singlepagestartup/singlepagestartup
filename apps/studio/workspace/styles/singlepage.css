@@ -8,7 +8,9 @@
 
 @layer workspace-singlepage {
   [data-workspace-projection="singlepage"],
-  [data-workspace-projection="default"] {
+  [data-workspace-projection="default"],
+  body:has([data-specimen="composer"] [aria-expanded="true"])
+    [data-radix-popper-content-wrapper] {
     --workspace-brand-font-body: "Onest", ui-sans-serif, system-ui, sans-serif;
     --workspace-brand-font-display:
       "Onest", ui-sans-serif, system-ui, sans-serif;
@@ -18,8 +20,13 @@
     --workspace-brand-danger: #b42338;
     --workspace-brand-danger-surface: #fff1f3;
     --workspace-brand-danger-line: #e9b4bd;
-    --workspace-brand-focus: #18232a;
-    --workspace-brand-focus-inverse: #ffffff;
+    --workspace-brand-focus: #76818a;
+    --workspace-brand-focus-inverse: #a4afb7;
+    --workspace-brand-secondary-text: #69747c;
+    --workspace-brand-success: #386016;
+    --workspace-brand-success-surface: #ebf7d8;
+    --workspace-brand-review: #844608;
+    --workspace-brand-review-surface: #fff4d6;
     --workspace-brand-foreground: #18232a;
     --workspace-brand-line: #dce2e6;
     --workspace-brand-muted: #5b6870;
@@ -27,5 +34,19 @@
     --workspace-brand-on-primary: #ffffff;
     --workspace-brand-muted-on-primary: #c4cdd3;
     --workspace-brand-surface: #ffffff;
+  }
+
+  /* The picker opens in a portal outside the Workspace theme. */
+  body:has([data-specimen="composer"] [aria-expanded="true"])
+    [data-radix-popper-content-wrapper] {
+    :is([role="dialog"], [role="menu"], [role="dialog"] > div) {
+      border-color: var(--workspace-brand-line);
+    }
+    input:focus-visible {
+      --tw-ring-color: var(--workspace-brand-focus);
+    }
+    button:focus-visible {
+      outline-color: var(--workspace-brand-focus);
+    }
   }
 }

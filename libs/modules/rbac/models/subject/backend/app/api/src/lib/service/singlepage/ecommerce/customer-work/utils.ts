@@ -7,7 +7,6 @@ import {
   type IFunnelStage,
 } from "@sps/crm/models/funnel/sdk/model";
 import {
-  formatWalletTokens,
   richTextToPlainText,
   NEXT_PUBLIC_HOST_SERVICE_URL,
   OPEN_AI_STAGE_TEXT_DEFAULT,
@@ -599,10 +598,7 @@ export function catalogFixedPriceLabel(
     }
     const amount = new Decimal(quote.amount);
     const symbol = currency.symbol || currency.title;
-    const display = (language: "ru" | "en") =>
-      currency.slug === "token"
-        ? formatWalletTokens(amount, language, { approximate: true })
-        : catalogNumber(amount, language);
+    const display = (language: "ru" | "en") => catalogNumber(amount, language);
     ru.push(`${display("ru")} ${symbol}`);
     en.push(`${display("en")} ${symbol}`);
   }

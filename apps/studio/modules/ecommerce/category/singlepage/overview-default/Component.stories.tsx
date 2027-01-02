@@ -3,7 +3,7 @@ import { Component as Model, defaultCategoryCardProps } from "../..";
 
 const meta = {
   id: "modules-ecommerce-models-category-singlepage-overview-default",
-  title: "Modules/Ecommerce/Category/Singlepage/overview-default",
+  title: "Modules/Ecommerce/Category/Singlepage/Overview",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: { ...{}, variant: "overview-default" },
@@ -12,8 +12,7 @@ const meta = {
 >;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = {};
-export const MultipleMedia: Story = {
+export const Default: Story = {
   args: {
     media: [
       <img

@@ -1,0 +1,21 @@
+{
+  "componentName": "host.widget",
+  "pageName": "host",
+  "variantName": "profile-navigation",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "host.widget.profile-navigation",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "host/widget/singlepage/profile-navigation",
+    "sps.figma.component": "host.widget",
+    "sps.figma.variant": "profile-navigation",
+    "sps.source.module": "host",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "widget",
+    "sps.source.variant": "profile-navigation",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/host/widget/singlepage/profile-navigation/Component.tsx",
+    "sps.code.story": "apps/studio/modules/host/widget/singlepage/profile-navigation/Component.stories.tsx"
+  }
+}

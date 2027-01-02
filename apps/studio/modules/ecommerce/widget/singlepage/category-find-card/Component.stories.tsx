@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 import { Skeleton } from "./Skeleton";
 const meta = {
   id: "modules-ecommerce-models-widget-singlepage-category-find-card",
-  title: "Modules/Ecommerce/Widget/Singlepage/category-find-card",
+  title: "Modules/Ecommerce/Widget/Singlepage/Category/Find/Card",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

@@ -55,7 +55,7 @@ it("publishes only one-off products linked by the wallet top-up widget", async (
   await expect(
     walletTopups(context, {
       id: "wallet",
-      variant: "subject-me-ecommerce-module-token-find",
+      variant: "subject-me-ecommerce-module-deposit-find",
     }),
   ).resolves.toEqual([
     {
@@ -95,7 +95,7 @@ it.each([
     await expect(
       walletTopups(context, {
         id: "wallet",
-        variant: "subject-me-ecommerce-module-token-find",
+        variant: "subject-me-ecommerce-module-deposit-find",
       }),
     ).resolves.toEqual([]);
     expect(find).not.toHaveBeenCalled();

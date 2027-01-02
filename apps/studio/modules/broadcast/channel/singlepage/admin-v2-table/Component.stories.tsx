@@ -3,7 +3,7 @@ import { Component as Channel } from "../../index";
 
 const meta = {
   id: "modules-broadcast-models-channel-singlepage-admin-v2-table",
-  title: "Modules/Broadcast/Channel/Singlepage/admin-v2-table",
+  title: "Modules/Broadcast/Channel/Singlepage/Admin/V2/Table",
   component: Channel,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

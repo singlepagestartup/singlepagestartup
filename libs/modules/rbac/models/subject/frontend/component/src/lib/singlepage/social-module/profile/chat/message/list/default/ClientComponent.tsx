@@ -531,6 +531,11 @@ function FullChat(props: IComponentPropsExtended) {
                 </p>
               )}
               <Composer
+                hasAssignedAgent={
+                  isCustomerWork &&
+                  (work?.assignment === "assistant" ||
+                    serviceTask?.assigneeKind === "ai")
+                }
                 messageInput={work?.messageInput}
                 stageSkills={work?.stageSkills}
                 storefrontNavigation={canNavigate}

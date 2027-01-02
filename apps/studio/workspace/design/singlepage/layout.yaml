@@ -12,18 +12,27 @@ sections:
       - id: kit-foundations
         title: Иконки и тема
         source: interface-kit/Foundations.tsx
+      - id: kit-work-pages
+        title: Рабочие страницы
+        source: interface-kit/WorkPages/Component.tsx
       - id: kit-actions
         title: Действия
         source: interface-kit/Actions.tsx
       - id: kit-inputs
         title: Ввод данных
         source: interface-kit/Inputs.tsx
+      - id: kit-controls
+        title: Составные элементы
+        source: interface-kit/Controls.tsx
       - id: kit-navigation
         title: Навигация
         source: interface-kit/Navigation.tsx
       - id: kit-data
         title: Отображение данных
         source: interface-kit/DataDisplay.tsx
+      - id: kit-reports
+        title: Сводки и фильтры
+        source: interface-kit/Reports.tsx
       - id: kit-feedback
         title: Обратная связь
         source: interface-kit/Feedback.tsx

@@ -217,6 +217,9 @@ reviewTask.assignments = [
     reason: "Мария передала согласование ассистенту.",
   },
 ];
+reviewTask.description =
+  "Подготовить иллюстрацию для обложки, согласовать финальную версию с редактором и отправить файл в печать.";
+reviewTask.participants = ["studio-assistant", "maria"];
 reviewTask.assignmentCandidateIds = ["studio-assistant", "maria"];
 reviewTask.thread = {
   id: "thread-124",
@@ -234,15 +237,15 @@ reviewTask.costs = [
     at: "2026-11-19T10:39:00+03:00",
     title: "Подготовка ответа · OpenRouter",
     status: "Завершена",
-    amount: "12 токенов",
-    transfer: "12 токенов · Мастерская Север → Ассистент студии",
+    amount: "12 USD",
+    transfer: "12 USD · Мастерская Север → Ассистент студии",
   },
   {
     id: "RUN-2183",
     at: "2026-11-19T10:37:00+03:00",
     title: "Подготовка ответа · OpenRouter",
     status: "Отказ провайдера",
-    amount: "0 токенов",
+    amount: "0 USD",
   },
 ];
 reviewTask.terms =
@@ -278,12 +281,14 @@ export const demoWorkflows: WorkflowFixture = {
     { id: "igor", name: "Игорь Орлов", initials: "ИО", kind: "human" },
     {
       id: "studio-assistant",
+      payoutWalletId: "00000000-0000-4000-8000-000000006182",
       name: "Ассистент студии",
       initials: "АС",
       kind: "agent",
     },
     {
       id: "illustration-agent",
+      payoutWalletId: "00000000-0000-4000-8000-000000006703",
       name: "Агент иллюстраций",
       initials: "АИ",
       kind: "agent",

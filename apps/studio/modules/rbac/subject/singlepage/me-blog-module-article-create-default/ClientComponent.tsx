@@ -1,64 +1,119 @@
 "use client";
-import type { IComponentProps } from "./interface";
+import { useId, useState } from "react";
+import { twMerge } from "tailwind-merge";
+import { settingsFormStyles as styles } from "@sps/shared-ui-shadcn/form/styles";
+import { variant, type IComponentProps } from "./interface";
+
 export function Component(props: IComponentProps) {
+  const ru = props.language === "ru";
+  const hint = useId();
+  const [submitted, setSubmitted] = useState(false);
   if (props.signedIn === false)
     return (
       <a
         data-module="rbac"
         data-model="subject"
-        data-variant="me-blog-module-article-create-default"
+        data-variant={variant}
         href="/rbac/subject/authentication/select-method"
-        className="inline-flex min-h-11 items-center rounded-xl bg-primary px-5 font-semibold text-primary-foreground"
+        className={styles.primary}
       >
-        Sign in to publish
+        {ru ? "Войти для публикации" : "Sign in to publish"}
       </a>
     );
   return (
     <form
-      onSubmit={(event) => event.preventDefault()}
-      className="mx-auto w-full max-w-3xl space-y-6 "
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (props.pending || props.error) return;
+        const fields = event.currentTarget.querySelectorAll<
+          HTMLInputElement | HTMLTextAreaElement
+        >("[required]");
+        for (const field of Array.from(fields)) {
+          if (!field.value.trim()) {
+            field.setCustomValidity(ru ? "Заполните поле." : "Enter a value.");
+            field.reportValidity();
+            return;
+          }
+        }
+        setSubmitted(true);
+      }}
+      onInput={(event) => {
+        const field = event.target;
+        if (
+          field instanceof HTMLInputElement ||
+          field instanceof HTMLTextAreaElement
+        )
+          field.setCustomValidity("");
+        setSubmitted(false);
+      }}
+      className="mx-auto w-full max-w-3xl space-y-6"
       data-module="rbac"
       data-model="subject"
-      data-variant="me-blog-module-article-create-default"
+      data-variant={variant}
     >
       <p className="text-sm text-muted-foreground">
-        You publish under your current profile. A paid subscription is not
-        required.
+        {ru
+          ? "Автор — ваш текущий профиль. Платная подписка для публикации не нужна."
+          : "You publish under your current profile. A paid subscription is not required."}
       </p>
-      <fieldset disabled={props.pending} className="space-y-5">
-        <label className="block space-y-2 text-sm font-medium">
-          <span>Title *</span>
+      <fieldset disabled={props.pending} className="min-w-0 space-y-5">
+        <label className="grid gap-1.5 text-sm font-medium">
+          <span>{ru ? "Заголовок" : "Title"} *</span>
           <input
             required
+            name="title"
             maxLength={160}
-            className="min-h-11 w-full rounded-xl border border-input bg-background px-3"
-            placeholder="Article title"
+            className={styles.field}
+            placeholder={ru ? undefined : "Article title"}
           />
         </label>
-        <label className="block space-y-2 text-sm font-medium">
-          <span>Summary *</span>
+        <label className="grid gap-1.5 text-sm font-medium">
+          <span>{ru ? "Краткое описание" : "Summary"} *</span>
           <textarea
             required
+            name="summary"
             maxLength={500}
-            className="min-h-24 w-full rounded-xl border border-input bg-background p-3"
-            placeholder="What will the reader learn?"
+            className={twMerge(styles.textarea, "min-h-24")}
+            placeholder={ru ? undefined : "What will the reader learn?"}
           />
         </label>
-        <label className="block space-y-2 text-sm font-medium">
-          <span>Article *</span>
+        <label className="grid gap-1.5 text-sm font-medium">
+          <span>{ru ? "Текст статьи" : "Article"} *</span>
           <textarea
             required
-            className="min-h-64 w-full rounded-xl border border-input bg-background p-3"
-            placeholder="Write your article. Code blocks are optional."
+            name="body"
+            className={twMerge(styles.textarea, ru ? "min-h-80" : "min-h-64")}
+            aria-describedby={ru ? hint : undefined}
+            placeholder={
+              ru ? undefined : "Write your article. Code blocks are optional."
+            }
           />
         </label>
-        <label className="block space-y-2 text-sm font-medium">
-          <span>Category</span>
-          <select className="min-h-11 w-full rounded-xl border border-input bg-background px-3">
-            <option>No category</option>
-            <option>Frontend</option>
-            <option>Backend</option>
-            <option>DevOps</option>
+        {ru && (
+          <p id={hint} className="text-xs leading-5 text-muted-foreground">
+            Абзацы разделяйте пустой строкой. Для заголовка используйте #, для
+            кода — три обратных апострофа. Черновик хранится до ухода со
+            страницы.
+          </p>
+        )}
+        <label className="grid gap-1.5 text-sm font-medium">
+          <span>{ru ? "Категория" : "Category"}</span>
+          <select name="category" className={styles.field}>
+            <option value="">{ru ? "Без категории" : "No category"}</option>
+            {ru ? (
+              <>
+                <option>Серверная часть</option>
+                <option>Запуск проекта</option>
+                <option>Интерфейсы</option>
+                <option>Модули фреймворка</option>
+              </>
+            ) : (
+              <>
+                <option>Frontend</option>
+                <option>Backend</option>
+                <option>DevOps</option>
+              </>
+            )}
           </select>
         </label>
       </fieldset>
@@ -72,19 +127,35 @@ export function Component(props: IComponentProps) {
             <button
               type="button"
               onClick={props.onEditDraft}
-              className="min-h-11 rounded-xl border border-border bg-background px-4 font-medium"
+              className={styles.secondary}
             >
-              Edit draft
+              {ru ? "Изменить черновик" : "Edit draft"}
             </button>
           ) : null}
         </div>
+      ) : submitted ? (
+        <p role="status" className="rounded-xl bg-muted p-4 text-sm">
+          {ru
+            ? "Поля заполнены. В Studio статья остаётся в этом примере и не публикуется на сайте."
+            : "The article is ready. This preview does not publish to the website."}
+        </p>
       ) : null}
-      <button
-        disabled={props.pending}
-        className="min-h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground disabled:opacity-50"
-      >
-        {props.pending ? "Publishing…" : "Publish article"}
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="submit"
+          disabled={props.pending}
+          className={styles.primary}
+        >
+          {props.pending
+            ? ru
+              ? "Публикуем…"
+              : "Publishing…"
+            : ru
+              ? "Опубликовать статью"
+              : "Publish article"}
+        </button>
+        {props.secondaryAction}
+      </div>
     </form>
   );
 }

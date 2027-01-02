@@ -12,6 +12,7 @@ export interface IFooterColumn {
 }
 
 export type FooterDefaultProps = {
+  siteLinksLabel?: string;
   brand: string;
   description: string;
   copyright: string;

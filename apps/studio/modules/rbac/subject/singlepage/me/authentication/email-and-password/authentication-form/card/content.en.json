@@ -1,0 +1,23 @@
+{
+  "title": "Sign in",
+  "description": [],
+  "successDescription": [
+    "Open your account to return to your conversations and orders."
+  ],
+  "labels": {
+    "email-label": "Email address",
+    "email-placeholder": "you@example.com",
+    "password-label": "Password",
+    "submit": "Sign in",
+    "forgot-label": "Forgot password?",
+    "forgot-href": "/rbac/subject/authentication/email-and-password/forgot-password",
+    "register-label": "Create an account",
+    "register-href": "/rbac/subject/authentication/email-and-password/registration",
+    "no-account": "No account yet?",
+    "continue-label": "Open account",
+    "continue-href": "/rbac/subjects/settings",
+    "email-error": "Enter a valid email address.",
+    "password-error": "Enter your password.",
+    "success-message": "You’re signed in."
+  }
+}

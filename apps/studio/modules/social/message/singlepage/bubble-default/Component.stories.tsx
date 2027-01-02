@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-social-models-message-singlepage-bubble-default",
-  title: "Modules/Social/Message/Singlepage/bubble-default",
+  title: "Modules/Social/Message/Singlepage/Bubble",
   component: Message,
   parameters: {
     layout: "centered",

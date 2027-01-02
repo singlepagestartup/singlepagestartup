@@ -1,0 +1,38 @@
+{
+  "id": "social-module-chat-list",
+  "title": "Chats",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Host page recipe for the /social/chats route.",
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "blocks": [
+    {
+      "id": "host.layout.website",
+      "path": "../../../layout/singlepage/website"
+    },
+    {
+      "id": "social.widget.chat-list-default",
+      "path": "../../../../social/widget/singlepage/chat-list-default"
+    },
+    {
+      "id": "social.widget.chat-overview-default",
+      "path": "../../../../social/widget/singlepage/chat-overview-default"
+    },
+    {
+      "id": "website-builder.widget.content-ecommerce-default",
+      "path": "../../../../website-builder/widget/singlepage/content-ecommerce-default"
+    }
+  ],
+  "figma": {
+    "componentName": "host.page",
+    "pageName": "host",
+    "variantName": "social-module-chat-list",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

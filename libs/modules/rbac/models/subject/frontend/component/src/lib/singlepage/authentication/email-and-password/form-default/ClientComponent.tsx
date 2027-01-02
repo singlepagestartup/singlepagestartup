@@ -318,6 +318,7 @@ export function Component(props: IComponentProps) {
           )}
         </form>
       )}
+      {mode === "authentication" && props.alternativeMethods}
       {forgot || reset ? (
         formAction(
           "authentication",

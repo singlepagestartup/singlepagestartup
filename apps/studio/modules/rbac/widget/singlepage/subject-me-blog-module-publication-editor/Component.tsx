@@ -1,6 +1,5 @@
+import { Component as BlogModuleArticle } from "../../../../blog/article";
 import type { IComponentProps } from "./interface";
-import { Component as ClientComponent } from "./ClientComponent";
-
 export function Component(props: IComponentProps) {
-  return <ClientComponent variant={props.variant} empty={props.empty} />;
+  return <BlogModuleArticle {...props} variant="publication-editor" />;
 }

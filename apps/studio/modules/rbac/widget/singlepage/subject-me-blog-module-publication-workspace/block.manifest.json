@@ -2,7 +2,7 @@
   "$schema": "../../../../../block.schema.json",
   "id": "rbac.widget.subject-me-blog-module-publication-workspace",
   "title": "subject-me-blog-module-publication-workspace",
-  "description": "Публикации автора в выбранном профиле.",
+  "description": "Статьи, черновики и настройки доступа к публикациям.",
   "layer": "singlepage",
   "state": "draft",
   "source": {

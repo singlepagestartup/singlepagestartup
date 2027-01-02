@@ -3,10 +3,11 @@ import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-reset-password-split",
   title:
-    "Modules/Website-Builder/Widget/Singlepage/content/reset-password/split",
+    "Modules/Website-Builder/Widget/Singlepage/Content/Reset Password/Split",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {
+    language: "en",
     variant: "content-reset-password-split",
     children: (
       <div className="rounded-2xl border border-dashed border-border p-6">

@@ -1,6 +1,9 @@
 export const variant = "cart-default";
 
 export interface ProductCartDefaultItem {
+  currency?: string;
+  productId?: string;
+  canIncrease?: boolean;
   id: string;
   slug: string;
   title: string;
@@ -14,6 +17,8 @@ export interface ProductCartDefaultProps {
   variant?: "cart-default";
   item: ProductCartDefaultItem;
   compact?: boolean;
+  language?: "en" | "ru";
+  lineTotalLabel?: string;
   href?: string;
   showRemove?: boolean;
   target?: "_blank" | "_parent" | "_self" | "_top";

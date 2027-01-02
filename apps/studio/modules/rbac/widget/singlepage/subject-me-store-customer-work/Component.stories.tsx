@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useWorkspaceHistory } from "../../../useWorkspaceHistory";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Widget } from "../..";
 import { Component as EcommerceModuleProduct } from "../../../../ecommerce/product";
@@ -57,7 +58,7 @@ function Preview({ scenario }: IPreviewProps) {
   const offer = scenario === "product" ? physicalOffer : strategyOffer;
   const service = offer.kind === "service";
   const preset = scenario === "payment-error" || scenario === "declined";
-  const [screen, setScreen] = useState<IComponentProps["screen"]>(
+  const [screen, restoreScreen] = useState<IComponentProps["screen"]>(
     scenario === "access-denied"
       ? "access-denied"
       : scenario === "payment-error"
@@ -84,6 +85,14 @@ function Preview({ scenario }: IPreviewProps) {
         }
       : undefined,
   );
+  const record = useWorkspaceHistory(screen, (next) =>
+    restoreScreen(next === "order" && !draft ? "offer" : next),
+  );
+  function setScreen(next: IComponentProps["screen"]) {
+    if (screen === next) return;
+    record(next);
+    restoreScreen(next);
+  }
   const [orderSequence, setOrderSequence] = useState(preset ? 3 : 2);
   const [feedback, setFeedback] = useState("");
   const [pendingAction, setPendingAction] = useState<"ask" | "add">();
@@ -320,7 +329,6 @@ function Preview({ scenario }: IPreviewProps) {
       variant="subject-me-store-customer-work"
       store={offer.store}
       screen={screen}
-      onBackToOffer={() => setScreen("offer")}
       offer={
         <EcommerceModuleProduct
           variant="overview-customer-work"
@@ -408,7 +416,7 @@ function Preview({ scenario }: IPreviewProps) {
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-store-customer-work",
-  title: "Modules/RBAC/Widget/Singlepage/subject-me-store-customer-work",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Store/Customer Work",
   component: Preview,
   parameters: { layout: "fullscreen" },
   decorators: [

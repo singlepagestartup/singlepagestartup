@@ -3,9 +3,10 @@ import { Component as ClientComponent } from "./ClientComponent";
 
 export type { ContentRichProps } from "./interface";
 export function ContentRich({
+  recordId,
   content = defaultContentRichProps.content,
 }: IComponentProps = {}) {
-  return <ClientComponent content={content} />;
+  return <ClientComponent content={content} recordId={recordId} />;
 }
 
 export const defaultContentRichProps = {

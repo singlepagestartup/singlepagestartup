@@ -1,0 +1,21 @@
+{
+  "componentName": "billing.wallet",
+  "pageName": "billing",
+  "variantName": "money-list",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "billing.wallet.money-list",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "billing/wallet/singlepage/money-list",
+    "sps.figma.component": "billing.wallet",
+    "sps.figma.variant": "money-list",
+    "sps.source.module": "billing",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "wallet",
+    "sps.source.variant": "money-list",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/billing/wallet/singlepage/money-list/Component.tsx",
+    "sps.code.story": "apps/studio/modules/billing/wallet/singlepage/money-list/Component.stories.tsx"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "componentName": "rbac.subject",
+  "pageName": "rbac",
+  "variantName": "store-employee-overview",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "rbac.subject.store-employee-overview",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "rbac/subject/singlepage/store-employee-overview",
+    "sps.figma.component": "rbac.subject",
+    "sps.figma.variant": "store-employee-overview",
+    "sps.source.module": "rbac",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "subject",
+    "sps.source.variant": "store-employee-overview",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/rbac/subject/singlepage/store-employee-overview/Component.tsx",
+    "sps.code.story": "apps/studio/modules/rbac/subject/singlepage/store-employee-overview/Component.stories.tsx"
+  }
+}

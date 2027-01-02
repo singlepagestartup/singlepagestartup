@@ -1,5 +1,5 @@
 {
-  "title": "Создать аккаунт",
+  "title": "Подтверждение почты",
   "description": ["Отправим код подтверждения на вашу электронную почту."],
   "successDescription": ["Откройте свой аккаунт, чтобы настроить профиль."],
   "labels": {
@@ -32,7 +32,7 @@
     "sign-in-href": "/rbac/subject/authentication/email-and-password",
     "existing-account": "Уже есть аккаунт?",
     "continue-label": "Открыть аккаунт",
-    "continue-href": "/rbac/subject/settings",
+    "continue-href": "/rbac/subjects/settings",
     "email-error": "Введите корректный адрес электронной почты.",
     "incomplete-code": "Введите шестизначный код.",
     "wrong-code": "Код неверный. Запросите новый код.",

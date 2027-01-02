@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-website-builder-models-logotype-singlepage-default",
-  title: "Modules/Website-Builder/Logotype/Singlepage/default",
+  title: "Modules/Website-Builder/Logotype/Singlepage/Default",
   component: Logotype,
   parameters: { layout: "fullscreen" },
   args: { compact: false, variant: "default" },

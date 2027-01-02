@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Execution } from "../../index";
 const meta = {
   id: "modules-rbac-models-execution-singlepage-admin-v2-table",
-  title: "Modules/RBAC/Execution/Singlepage/admin-v2-table",
+  title: "Modules/RBAC/Execution/Singlepage/Admin/V2/Table",
   component: Execution,
   args: { variant: "admin-v2-table", empty: false },
   argTypes: { empty: { control: "boolean" } },

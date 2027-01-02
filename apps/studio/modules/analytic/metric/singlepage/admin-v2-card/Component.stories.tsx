@@ -5,7 +5,7 @@ import fixture from "../admin-v2-table/data.json";
 
 const meta = {
   id: "modules-analytic-models-metric-singlepage-admin-v2-card",
-  title: "Modules/Analytic/Metric/Singlepage/admin-v2-card",
+  title: "Modules/Analytic/Metric/Singlepage/Admin/V2/Card",
   component: Metric,
   args: { variant: "admin-v2-card", id: fixture.records[0].id },
   argTypes: { id: { control: "text" } },

@@ -1,0 +1,27 @@
+{
+  "id": "billing.wallet.money-balance",
+  "title": "Баланс",
+  "description": "Доступный остаток, резерв, пополнение и перевод.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "wallet",
+    "variant": "money-balance"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.wallet",
+    "pageName": "billing",
+    "variantName": "money-balance",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

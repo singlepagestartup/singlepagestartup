@@ -5,7 +5,7 @@ import { defaultCrmRequestDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-crm-models-request-singlepage-default",
-  title: "Modules/CRM/Request/Singlepage/default",
+  title: "Modules/CRM/Request/Singlepage/Default",
   component: Request,
   parameters: {
     layout: "padded",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

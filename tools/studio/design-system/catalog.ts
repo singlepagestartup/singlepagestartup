@@ -725,7 +725,13 @@ export async function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
         : entity.module === "rbac"
           ? "RBAC"
           : title(entity.module);
-    const storyTitle = `Modules/${moduleTitle}/${title(entity.entity)}/Singlepage/${variant}`;
+    const storyGroup =
+      variant === "admin-v2-card"
+        ? "Admin/V2/Card"
+        : variant === "admin-v2-table"
+          ? "Admin/V2/Table"
+          : title(variant);
+    const storyTitle = `Modules/${moduleTitle}/${title(entity.entity)}/Singlepage/${storyGroup}`;
     const storyId = `modules-${entity.module}-models-${entity.entity}-singlepage-${variant}`;
     const controls =
       variant === "list"
@@ -735,7 +741,7 @@ export async function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
           : '  argTypes: { id: { control: "text" } },\n';
     await write(
       path.join(folder, "Component.stories.tsx"),
-      `import type { Meta, StoryObj } from "@storybook/react-vite";\nimport { Component as ${alias} } from "../../index";\n${variant === "admin-v2-card" ? `import fixture from "${dataImport}";\n` : ""}const meta = {\n  id: ${JSON.stringify(storyId)},\n  title: ${JSON.stringify(storyTitle)},\n  component: ${alias},\n  args: { variant: ${JSON.stringify(variant)}${variant === "admin-v2-card" ? ", id: fixture.records[0].id" : variant === "list" ? ", count: 3, empty: false" : ", empty: false"} },\n${controls}} satisfies Meta<Extract<React.ComponentProps<typeof ${alias}>, { variant: ${JSON.stringify(variant)} }>>;\nexport default meta;\ntype Story = StoryObj<typeof meta>;\nexport const Default: Story = {};\n${variant !== "admin-v2-card" ? "export const Empty: Story = { args: { empty: true } };\n" : ""}${variant === "list" ? "export const Many: Story = { args: { count: 20 } };\n" : ""}`,
+      `import type { Meta, StoryObj } from "@storybook/react-vite";\nimport { Component as ${alias} } from "../../index";\n${variant === "admin-v2-card" ? `import fixture from "${dataImport}";\n` : ""}const meta = {\n  id: ${JSON.stringify(storyId)},\n  title: ${JSON.stringify(storyTitle)},\n  component: ${alias},\n  args: { variant: ${JSON.stringify(variant)}${variant === "admin-v2-card" ? ", id: fixture.records[0].id" : variant === "list" ? ", count: 3, empty: false" : ", empty: false"} },\n${controls}} satisfies Meta<Extract<React.ComponentProps<typeof ${alias}>, { variant: ${JSON.stringify(variant)} }>>;\nexport default meta;\ntype Story = StoryObj<typeof meta>;\nexport const Default: Story = {};\n${variant !== "admin-v2-card" ? "export const Empty: Story = { args: { empty: true } };\n" : ""}`,
       true,
     );
     await metadata(root, folder, entity, variant);

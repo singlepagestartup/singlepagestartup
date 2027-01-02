@@ -8,7 +8,7 @@ const task = demoWorkflows.tasks.find((task) => task.id === "CRM-124")!;
 
 const meta = {
   id: "modules-crm-models-widget-singlepage-task-detail",
-  title: "Modules/CRM/Widget/Singlepage/task-detail",
+  title: "Modules/CRM/Widget/Singlepage/Task/Overview",
   component: Widget,
   render: function Render(args) {
     const [, updateArgs] = useArgs<typeof args>();
@@ -38,28 +38,27 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { name: "default" };
-export const Customer: Story = { args: { audience: "customer" } };
-export const RestrictedConversation: Story = {
-  args: { canReadConversation: false },
-};
-export const LongNames: Story = {
+export const Default: Story = {
   args: {
     task: {
       ...task,
       label:
-        "Обложка для каталога коллекции дизайнерской мебели и предметов интерьера",
-      customer: "Анна Александровна Ковалёва-Петровская",
+        "Cover illustration for the new collection of furniture, lighting and home accessories",
+      customer: "Anna Alexandra Kovaleva-Petrovskaya",
     },
     people: demoWorkflows.people.map((person) =>
       person.id === task.assignee
         ? {
             ...person,
-            name: "Ассистент по подготовке иллюстраций для каталога",
+            name: "Catalog illustration and image preparation assistant",
           }
         : person,
     ),
   },
+};
+export const Customer: Story = { args: { audience: "customer" } };
+export const RestrictedConversation: Story = {
+  args: { canReadConversation: false },
 };
 export const Unassigned: Story = {
   args: {

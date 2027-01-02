@@ -47,6 +47,7 @@ export type IResult = {
 };
 
 export const api = {
+  /** @summary Manage durable channel deliveries. Publish by key, reserve work, acknowledge or release a receipt, or remove completed entries. */
   delivery,
   ...factory<IModel>({
     route,
@@ -54,8 +55,12 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Push a payload to a broadcast channel. Request deduplication to reuse a live registration for the same payload. */
   pushMessage,
+  /** @summary List messages associated with a particular broadcast channel. */
   findByIdMessageFind,
+  /** @summary Create messages directly in the specified broadcast channel and return the resulting messages. */
   messageCreate,
+  /** @summary Remove the message from this channel. An ordinary message with no other active channel links is deleted too. */
   messageDelete,
 };

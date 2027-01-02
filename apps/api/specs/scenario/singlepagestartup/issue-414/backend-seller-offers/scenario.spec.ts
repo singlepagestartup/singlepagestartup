@@ -282,40 +282,6 @@ async function offer(
 }
 
 beforeAll(async () => {
-  for (const [method, operation] of [
-    ["GET", "catalogue-context"],
-    ["POST", "offers"],
-    ["POST", "catalogue-attributes"],
-    ["POST", "stores"],
-    [
-      "PATCH",
-      "stores/[ecommerce.stores.id]/attributes/[ecommerce.attributes.id]",
-    ],
-    [
-      "PATCH",
-      "stores/[ecommerce.stores.id]/offers/[ecommerce.stores-to-products.id]",
-    ],
-    [
-      "POST",
-      "stores/[ecommerce.stores.id]/offers/[ecommerce.stores-to-products.id]/links",
-    ],
-  ]) {
-    const path = `/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/${operation}`;
-    const installed = await rbacModulePermissionApi.find({
-      params: {
-        filters: {
-          and: [
-            { column: "method", method: "eq", value: method },
-            { column: "path", method: "eq", value: path },
-          ],
-        },
-      },
-      options: operator(),
-    });
-    if (!installed?.length) {
-      await create(rbacModulePermissionApi, { type: "HTTP", method, path });
-    }
-  }
   const keys = await ecommerceModuleAttributeKeyApi.find({
     options: operator(),
   });
@@ -1232,11 +1198,11 @@ it("quotes the same contractor services for guests and buyers across two SKUs of
   expect(incompatible.amount).toBeNull();
   expect(incompatible.currencyIds).not.toContain(usd.id);
   await expect(
-    rbacModuleSubjectApi.ecommerceModuleCatalogAttributeSet({
+    rbacModuleSubjectApi.ecommerceModuleProductFindByIdAttributeSet({
       id: b.id,
+      ecommerceModuleProductId: mainA.product.id,
       options: b.options,
       data: {
-        owner: { type: "product", id: mainA.product.id },
         key: "price_formula",
         field: "formula",
         formula: "0",
@@ -1382,16 +1348,19 @@ it("quotes the same contractor services for guests and buyers across two SKUs of
   expect(new Set(selectedOffers?.map((link) => link.offerId))).toEqual(
     new Set([mainB.offer.id, deliveryA.offer.id, assemblyA.offer.id]),
   );
-  await rbacModuleSubjectApi.ecommerceModuleCatalogAttributeSet({
-    id: a.id,
-    options: a.options,
-    data: {
-      owner: { type: "offer", id: mainA.offer.id },
-      key: "stock_quantity",
-      field: "number",
-      number: "0",
+  await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet(
+    {
+      id: a.id,
+      ecommerceModuleStoreId: mainA.offer.storeId,
+      ecommerceModuleOfferId: mainA.offer.id,
+      options: a.options,
+      data: {
+        key: "stock_quantity",
+        field: "number",
+        number: "0",
+      },
     },
-  });
+  );
   const soldOut = await ecommerceModuleStoresToProductsApi.quote({
     data: selectionA,
   });

@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { CopyIdentifier } from "./CopyIdentifier";
 import Link from "next/link";
 import {
@@ -19,7 +20,9 @@ export function WalletHeading({ language, wallet, settlement }: IHeadingProps) {
   const personal = language === "ru" ? "Личные счета" : "Personal accounts";
   if (!wallet)
     return (
-      <h1 className="text-2xl font-semibold tracking-tight">{personal}</h1>
+      <h1 className="text-3xl leading-9 font-semibold tracking-tight">
+        {personal}
+      </h1>
     );
   return (
     <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
@@ -32,11 +35,11 @@ export function WalletHeading({ language, wallet, settlement }: IHeadingProps) {
           <>
             <Link
               href={walletHref({ language })}
-              className="w-fit text-sm text-muted-foreground hover:underline"
+              className={settingsFormStyles.plain}
             >
               {personal}
             </Link>
-            <h1 className="break-words text-2xl font-semibold tracking-tight">
+            <h1 className="break-words text-3xl leading-9 font-semibold tracking-tight">
               {wallet.title}
             </h1>
           </>
@@ -74,7 +77,7 @@ export function WalletNavigation({
         .filter((tab) => !storeId || tab.section !== "exchange")
         .map((tab) => (
           <Link
-            className="flex min-h-11 items-center border-b-2 border-transparent py-2 text-xs sm:text-sm text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+            className="flex min-h-11 items-center border-b-2 border-transparent py-2 text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
             key={tab.section ?? "balance"}
             aria-current={section === tab.section ? "page" : undefined}
             href={walletHref({

@@ -6,6 +6,7 @@ export function Component(props: IComponentProps) {
     <ClientComponent
       variant={props.variant}
       fixture={props.fixture}
+      store={props.store}
       scenario={props.scenario}
     />
   );

@@ -5,15 +5,12 @@ export class Service {
   constructor(protected readonly publications: Publications) {}
   execute(scope: IArticleScope, input: IPublicationWidgetInput) {
     return this.publications.withArticleLock(scope, async () => {
-      const article = await this.publications.privateArticle(scope);
+      const article = await this.publications.managedArticle(scope);
       const service =
         this.publications.blog.articlesToWebsiteBuilderModuleWidgets;
-      const placements = await service.privatePlacements(article.id);
-      await this.publications.assertOwnedWidgets(
-        scope.profileId,
-        placements,
-        true,
-      );
+      const audience = this.publications.audience;
+      const state = await audience.current(scope, article);
+      const { placements } = state;
       const prepared = await this.publications.prepareWidget(
         scope,
         input,
@@ -23,7 +20,7 @@ export class Service {
       if (!prepared) {
         return this.publications.detail(scope, article);
       }
-      const { placement } = await service.createPrivateTextWidget(
+      const { placement } = await service.createPublicationWidget(
         prepared.data,
       );
       const widgetId = placement.websiteBuilderModuleWidgetId;
@@ -40,18 +37,7 @@ export class Service {
           variant: "publication-owner",
         },
       });
-      const roles = await this.publications.rolesForNewContent(
-        scope,
-        article,
-        placements,
-      );
-      await this.publications.subject.publicationGrants.setPlacementRoles(
-        [placement],
-        roles,
-        true,
-      );
-
-      return this.publications.detail(scope, article);
+      return audience.apply(scope, article, state);
     });
   }
 }

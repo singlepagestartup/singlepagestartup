@@ -5,7 +5,7 @@ import { defaultOrderCheckoutStepperDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-order-singlepage-order-checkout-stepper-default",
-  title: "Modules/Ecommerce/Order/Singlepage/order-checkout-stepper-default",
+  title: "Modules/Ecommerce/Order/Singlepage/Checkout/Stepper",
   component: Order,
   parameters: {
     layout: "fullscreen",
@@ -25,9 +25,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const Payment: Story = {
   name: "payment",

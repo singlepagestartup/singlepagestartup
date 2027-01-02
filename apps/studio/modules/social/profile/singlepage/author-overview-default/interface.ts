@@ -4,6 +4,7 @@ export interface IComponentProps {
   variant?: typeof variant;
   id?: string;
   name?: string;
+  handle?: string;
   subtitle?: string;
   description?: string;
   avatar?: string;

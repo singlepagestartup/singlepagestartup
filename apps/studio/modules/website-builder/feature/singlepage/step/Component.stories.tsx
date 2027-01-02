@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-step",
-  title: "Modules/Website-Builder/Feature/Singlepage/step",
+  title: "Modules/Website-Builder/Feature/Singlepage/Step",
   component: Model,
   parameters: { layout: "fullscreen" },
   decorators: [

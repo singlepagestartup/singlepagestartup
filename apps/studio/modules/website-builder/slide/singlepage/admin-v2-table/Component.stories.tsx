@@ -3,7 +3,7 @@ import { Component as Slide } from "../../index";
 
 const meta = {
   id: "modules-website-builder-models-slide-singlepage-admin-v2-table",
-  title: "Modules/Website-Builder/Slide/Singlepage/admin-v2-table",
+  title: "Modules/Website-Builder/Slide/Singlepage/Admin/V2/Table",
   component: Slide,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

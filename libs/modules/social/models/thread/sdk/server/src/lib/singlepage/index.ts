@@ -21,6 +21,7 @@ const crud = factory<IModel>({
 
 export const api = {
   ...crud,
+  /** @summary Replace one namespace of thread metadata only if its current value matches expectedValue. Other namespaces are preserved. */
   updateMetadataNamespace: async (
     props: Omit<Parameters<typeof crud.update>[0], "data"> &
       IThreadMetadataNamespaceUpdate,

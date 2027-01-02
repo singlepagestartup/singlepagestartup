@@ -1,12 +1,16 @@
 export const variant = "gallery";
 
 export interface GalleryImage {
+  id?: string;
+  placementId?: string;
   src: string;
   alt: string;
 }
 
 export interface ProductGalleryProps {
   variant?: "gallery";
+  embedded?: boolean;
+  productId?: string;
   images?: GalleryImage[];
   title?: string;
   eyebrow?: string;

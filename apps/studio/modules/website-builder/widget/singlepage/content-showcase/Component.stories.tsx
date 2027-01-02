@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Model } from "../..";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-showcase",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-showcase",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Showcase",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

@@ -252,7 +252,7 @@ export const defaultAccountMenuActions: AccountMenuAction[] = [
   {
     key: "profile",
     label: "Мой профиль",
-    href: "/rbac/subject/settings",
+    href: "/rbac/subjects/settings",
     icon: User,
   },
   {
@@ -264,7 +264,7 @@ export const defaultAccountMenuActions: AccountMenuAction[] = [
   {
     key: "settings",
     label: "Настройки аккаунта",
-    href: "/rbac/subject/settings",
+    href: "/rbac/subjects/settings",
     icon: Shield,
   },
   {

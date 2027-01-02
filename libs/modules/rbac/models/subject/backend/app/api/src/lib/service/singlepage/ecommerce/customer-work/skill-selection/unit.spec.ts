@@ -245,6 +245,24 @@ it("builds one bounded skill decision from the assigned profile and the accepted
   ]);
 });
 
+it("retains an explicit destination before more than sixteen authorized follow-ups", async () => {
+  const { service, run, entries, workConversationHistory } = fixture();
+  const older = entries[0];
+  const followUps = Array.from({ length: 25 }, (_, i) => ({
+    ...older,
+    message: { ...older.message, id: "note-" + i, description: "Правка " + i },
+  }));
+  workConversationHistory.mockResolvedValue([
+    older,
+    ...followUps,
+    ...entries.slice(1),
+  ]);
+  const context = await service.skillSelectionContext(run);
+  expect(context?.authoredMessages[0].text).toContain("YouTube");
+  expect(context?.messages).toHaveLength(28);
+  expect(context?.messages.at(-1)?.content).toContain("@reels-cover");
+});
+
 it("skips skill selection without viable candidates or a pending authorized input", async () => {
   const {
     service,

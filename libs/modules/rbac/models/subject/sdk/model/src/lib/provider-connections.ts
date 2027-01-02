@@ -195,6 +195,7 @@ export interface IProviderChatModelOption {
   name: string;
   description: string;
   contextLength: number;
+  maxInputTokens?: number;
   inputModalities: string[];
   outputModalities: string[];
   supportedParameters: string[];

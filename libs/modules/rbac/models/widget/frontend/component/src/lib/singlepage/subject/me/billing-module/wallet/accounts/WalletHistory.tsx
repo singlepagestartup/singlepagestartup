@@ -178,7 +178,7 @@ export function WalletHistory({
   return (
     <section
       aria-label={title}
-      className="min-w-0 rounded-2xl border bg-card p-5 sm:p-6"
+      className="min-w-0 rounded-2xl border border-border bg-card p-5"
     >
       {!transactionId && (
         <h2 className="mb-3 text-xl font-semibold">{title}</h2>

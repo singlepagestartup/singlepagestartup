@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-definition-card",
-  title: "Modules/Website-Builder/Feature/Singlepage/definition-card",
+  title: "Modules/Website-Builder/Feature/Singlepage/Definition/Card",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

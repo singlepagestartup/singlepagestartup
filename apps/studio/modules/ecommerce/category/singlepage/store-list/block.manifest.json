@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.category.store-list",
+  "title": "Категория · список",
+  "description": "Таблица каталога с поиском и переходом к записи.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "category",
+    "variant": "store-list"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.category",
+    "pageName": "ecommerce",
+    "variantName": "store-list",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

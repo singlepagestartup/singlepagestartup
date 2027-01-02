@@ -10,6 +10,7 @@ export function SocialMessageBubbleDefault(props?: IComponentProps) {
   const viewProps = { ...defaultSocialMessageBubbleDefaultProps, ...props };
   return (
     <ClientComponent
+      id={props?.id ?? (props?.body === undefined ? viewProps.id : undefined)}
       variant={viewProps.variant}
       author={viewProps.author}
       role={viewProps.role}

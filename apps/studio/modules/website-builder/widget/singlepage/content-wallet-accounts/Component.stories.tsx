@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { Component as Widget } from "../..";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-wallet-accounts",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-wallet-accounts",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Wallet/Accounts",
   component: Widget,
   args: {
     variant: "content-wallet-accounts",

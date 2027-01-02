@@ -16,6 +16,7 @@ export type IProps = { IMessageProps: IMessageProps };
 export type IResult = { IMessageResult: IMessageResult };
 
 export const api = {
+  /** @summary Read the message referenced by a channel-to-message link using the link ID. */
   message,
   ...factory<IModel>({
     route,

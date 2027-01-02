@@ -124,6 +124,7 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   Component: (props: {
     variant: string;
     socialModuleThread?: { title: string };
+    navigation?: React.ReactNode;
   }) => {
     if (props.variant === "social-module-profile-chat-list-default") {
       const List = jest.requireActual("../../list/default/client").default;
@@ -139,6 +140,7 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
     mockThreadView(props);
     return (
       <>
+        {props.navigation}
         <p data-testid="conversation">{props.socialModuleThread?.title}</p>
         <input aria-label="Message draft" />
         <input aria-label="Attachments" type="file" />
@@ -583,22 +585,35 @@ it("renders the searchable chat sidebar before a chat is selected", () => {
     />,
   );
   const sidebar = within(screen.getByRole("complementary"));
-  expect(sidebar.getByRole("heading", { name: "Chats" })).toBeTruthy();
-  const searchButton = sidebar.getByRole("button", { name: "Search chats" });
-  expect(sidebar.queryByRole("searchbox")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Chats", level: 1 })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { name: "Select a chat", level: 2 }),
+  ).toBeTruthy();
+  const search = sidebar.getByRole("searchbox", { name: "Search chats" });
   const teamChat = sidebar.getByRole("link", { name: /Team chat/ });
   expect(teamChat.querySelector("time")?.dateTime).toBe(
     "2026-01-03T14:21:00.000Z",
   );
   expect(teamChat.textContent).toContain("Unread: 3");
-  fireEvent.click(searchButton);
-  const search = sidebar.getByRole("searchbox", { name: "Search chats" });
   fireEvent.change(search, { target: { value: "missing" } });
   expect(sidebar.getByRole("status").textContent).toBe("No matching chats");
+  fireEvent.click(sidebar.getByRole("button", { name: "Clear search" }));
+  expect(document.activeElement).toBe(search);
+  expect(search).toHaveProperty("value", "");
+  fireEvent.change(search, { target: { value: "support" } });
+  expect(sidebar.getAllByRole("link")).toHaveLength(1);
   fireEvent.keyDown(search, { key: "Escape" });
-  expect(sidebar.queryByRole("searchbox")).toBeNull();
-  expect(document.activeElement).toBe(searchButton);
+  expect(document.activeElement).toBe(search);
+  expect(search).toHaveProperty("value", "");
   expect(sidebar.getAllByRole("link")).toHaveLength(2);
+});
+
+it("moves focus to the selected chat on mobile return", () => {
+  renderChat(defaultThread.id);
+  fireEvent.click(screen.getByRole("button", { name: "Back to chats" }));
+  expect(document.activeElement).toBe(
+    screen.getByRole("link", { name: /Team chat/ }),
+  );
 });
 
 it("opens the only thread with the searchable chat list still in the sidebar", () => {
@@ -608,6 +623,7 @@ it("opens the only thread with the searchable chat list still in the sidebar", (
   );
   expect(screen.getByTestId("conversation").textContent).toBe("General");
   const chats = within(screen.getByRole("navigation", { name: "Chats" }));
+  expect(chats.getByRole("heading", { level: 2, name: "Chats" })).toBeTruthy();
   expect(chats.getByRole("button", { name: "Chat settings" })).toBeTruthy();
   fireEvent.click(chats.getByRole("link", { name: /Team chat/ }));
   expect(screen.queryByRole("navigation", { name: "Threads" })).toBeNull();

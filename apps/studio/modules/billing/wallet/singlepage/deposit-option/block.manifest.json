@@ -1,0 +1,27 @@
+{
+  "id": "billing.wallet.deposit-option",
+  "title": "Account option",
+  "description": "Show a personal account and its available balance in the selected currency.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "wallet",
+    "variant": "deposit-option"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.wallet",
+    "pageName": "billing",
+    "variantName": "deposit-option",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

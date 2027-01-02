@@ -17,15 +17,15 @@ export interface IAccountPreviewProps {
 }
 
 const routes = {
+  "/rbac/subject/authentication/select-method":
+    "rbac-module-subject-me-authentication-select-method",
   "/rbac/subject/authentication/email-and-password":
-    "rbac-module-subject-me-authentication-select-method-split",
+    "rbac-module-subject-me-authentication-select-method",
   "/rbac/subject/authentication/email-and-password/registration":
     "rbac-module-subject-me-authentication-registration-split",
-  "/rbac/subject/settings": "rbac-module-subject-me-settings",
+  "/rbac/subjects/settings": "rbac-module-subject-me-settings",
   "/reset-password": "rbac-module-subject-me-authentication-reset-password",
   "/framework": "framework",
-  "/privacy": "privacy",
-  "/terms": "terms",
 } as const;
 
 export function AccountPreview({
@@ -72,8 +72,7 @@ export function AccountPreview({
       signedIn={signedIn ?? !initialHref.includes("/authentication/")}
     >
       <div onClick={followLink} data-preview-href={initialHref}>
-        {variant ===
-        "rbac-module-subject-me-authentication-select-method-split" ? (
+        {variant === "rbac-module-subject-me-authentication-select-method" ? (
           <Page variant={variant} copy={loginCopy} />
         ) : (
           <Page variant={variant} />

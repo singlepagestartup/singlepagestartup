@@ -1922,7 +1922,8 @@ async function privateArticleForProduct(
   });
   const placements =
     f.subject.modules.blog.articlesToWebsiteBuilderModuleWidgets;
-  const { placement, widget } = await placements.createPrivateTextWidget({
+  const { placement, widget } = await placements.createPublicationWidget({
+    visibility: "private",
     articleId: article.id,
     orderIndex: 0,
     title: {},

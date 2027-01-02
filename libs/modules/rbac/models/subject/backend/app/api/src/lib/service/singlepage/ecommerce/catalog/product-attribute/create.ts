@@ -16,17 +16,15 @@ export class Service {
   constructor(protected readonly subject: Pick<Subject, "ecommerceCatalog">) {}
   async execute(props: IInput) {
     const input = inputSchema.parse(props);
-    return this.subject.ecommerceCatalog.createRecord(
-      "products-to-attributes",
-      {
-        subjectId: input.subjectId,
-        scope: {
-          storeId: input.storeId,
-          productId: input.productId,
-          parentColumn: "productId",
-        },
-        data: { ...input.data, productId: input.productId },
+    const catalog = this.subject.ecommerceCatalog;
+    return catalog.createRecord(catalog.productAttributeAccess, {
+      subjectId: input.subjectId,
+      scope: {
+        storeId: input.storeId,
+        productId: input.productId,
+        parentColumn: "productId",
       },
-    );
+      data: { ...input.data, productId: input.productId },
+    });
   }
 }

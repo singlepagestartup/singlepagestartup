@@ -17,6 +17,8 @@ export function ProfileArticleFindByIdCommentFormDefault(
     <ClientComponent
       variant={viewProps.variant}
       submitLabel={viewProps.submitLabel}
+      onPost={viewProps.onPost}
+      replyingTo={viewProps.replyingTo}
       placeholder={viewProps.placeholder}
     />
   );

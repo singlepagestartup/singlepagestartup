@@ -2,8 +2,7 @@ import { Component as Widget } from "../../../../../../..";
 import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-social-module-profile-chat-list-default",
-  title:
-    "Modules/RBAC/Widget/Singlepage/subject/me/social-module/profile/chat/list-default",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Social/Profile/Chat/List",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

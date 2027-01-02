@@ -1,14 +1,18 @@
 {
   "id": "ecommerce-module-category-slug",
-  "title": "Host Page / ecommerce-module-category-slug",
+  "title": "Категория товаров",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Framework page composed from public Studio model and widget entries.",
+  "description": "Категория, обложка, описание и товары с состояниями предложений.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
   },
   "blocks": [
+    {
+      "id": "host.layout.website",
+      "path": "../../../layout/singlepage/website"
+    },
     {
       "id": "ecommerce.widget.category-overview-default",
       "path": "../../../../ecommerce/widget/singlepage/category-overview-default"
@@ -16,6 +20,18 @@
     {
       "id": "ecommerce.category.overview-default",
       "path": "../../../../ecommerce/category/singlepage/overview-default"
+    },
+    {
+      "id": "ecommerce.cart.button-default",
+      "path": "../../../../ecommerce/cart/singlepage/button-default"
+    },
+    {
+      "id": "ecommerce.cart.drawer-default",
+      "path": "../../../../ecommerce/cart/singlepage/drawer-default"
+    },
+    {
+      "id": "ecommerce.product.card",
+      "path": "../../../../ecommerce/product/singlepage/card"
     }
   ],
   "figma": {

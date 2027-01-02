@@ -27,5 +27,6 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Send the specified notification using the supplied delivery details. */
   send,
 };

@@ -12,6 +12,7 @@ export interface IAccountRecovery {
 
 export interface ISelectMethodProps {
   variant?: "me-authentication-select-method-default";
+  language?: "ru" | "en";
   initialMethod?: TAuthenticationMethod;
   recovery?: IAccountRecovery;
 

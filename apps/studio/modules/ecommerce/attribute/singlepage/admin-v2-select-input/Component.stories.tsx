@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-ecommerce-models-attribute-singlepage-admin-v2-select-input",
-  title: "Modules/Ecommerce/Attribute/Singlepage/admin-v2-select-input",
+  title: "Modules/Ecommerce/Attribute/Singlepage/Admin/V2/Select Input",
   component: Attribute,
   parameters: { layout: "centered" },
   args: { variant: "admin-v2-select-input" },

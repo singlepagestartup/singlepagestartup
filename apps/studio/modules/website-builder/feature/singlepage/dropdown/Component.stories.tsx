@@ -5,7 +5,7 @@ import { defaultFeatureDropdownProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-dropdown",
-  title: "Modules/Website-Builder/Feature/Singlepage/dropdown",
+  title: "Modules/Website-Builder/Feature/Singlepage/Dropdown",
   component: Feature,
   parameters: {
     layout: "padded",
@@ -19,9 +19,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 export const Collapsed: Story = {
   name: "collapsed",

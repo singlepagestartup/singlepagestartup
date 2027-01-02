@@ -23,7 +23,7 @@ function Component(
 }
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-identity-create-oauth-google",
-  title: "Modules/RBAC/Subject/Singlepage/me/identity/create/oauth-google",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Identity/Create/Google OAuth",
   component: Component,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Component>;

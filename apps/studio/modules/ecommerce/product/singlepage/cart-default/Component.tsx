@@ -90,6 +90,8 @@ export const ProductCartDefault = memo(function ProductCartDefault(
   const {
     item,
     compact,
+    language,
+    lineTotalLabel,
     href,
     showRemove,
     target,
@@ -108,6 +110,7 @@ export const ProductCartDefault = memo(function ProductCartDefault(
       data-ds-layer="singlepage"
       data-module="ecommerce"
       data-model="product"
+      data-id={item.productId}
       data-variant={props.variant ?? "cart-default"}
     >
       <a
@@ -151,7 +154,9 @@ export const ProductCartDefault = memo(function ProductCartDefault(
         <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3">
           {compact ? (
             <span className="text-xs text-muted-foreground">
-              Qty: {item.quantity}
+              {language === "ru"
+                ? `${item.quantity} шт.`
+                : `Qty: ${item.quantity}`}
             </span>
           ) : (
             <div
@@ -177,6 +182,7 @@ export const ProductCartDefault = memo(function ProductCartDefault(
                 variant="plain"
                 aria-label={`Increase ${item.title} quantity`}
                 className="h-11 w-11 px-0"
+                disabled={item.canIncrease === false}
                 onClick={() => onIncrease?.(item)}
               >
                 <Plus className="h-5 w-5" />
@@ -184,7 +190,8 @@ export const ProductCartDefault = memo(function ProductCartDefault(
             </div>
           )}
           <span className="text-sm font-semibold text-foreground">
-            {formatCartMoney(item.price * item.quantity)}
+            {lineTotalLabel ??
+              formatCartMoney(item.price * item.quantity, item.currency)}
           </span>
         </div>
       </div>

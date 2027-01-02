@@ -6,15 +6,17 @@ import {
 } from "@sps/file-storage/models/file/sdk/model";
 
 import { PhotoCarousel } from "@sps/shared-ui-shadcn/tiptap";
-import { useId, useState } from "react";
+import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   FilePlus2,
+  ImagePlus,
   Link2,
   Plus,
+  Replace,
   Trash2,
   X,
 } from "lucide-react";
@@ -79,6 +81,7 @@ export function fileSelectionError(
 }
 
 interface IMaterialEditorProps extends IAttachments {
+  caption?: IPublicationMaterialItem["description"];
   fileKind?: TFileBlock;
   locale: "ru" | "en";
   material: IPublicationMaterial;
@@ -203,9 +206,9 @@ function FilePicker({
           <Button
             disabled={locked}
             type="button"
-            variant="ghost"
+            variant="destructive-ghost"
             size="icon"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="size-11 shrink-0 rounded-xl"
             aria-label={ru ? "Убрать файл из блока" : "Remove file from block"}
             onClick={() => onChange(undefined)}
           >
@@ -300,6 +303,255 @@ function itemKeys(item: IPublicationMaterialItem) {
   };
 }
 
+interface IPhotoRowProps extends Pick<
+  IMaterialEditorProps,
+  "language" | "locale" | "saved" | "selected" | "locked"
+> {
+  item: IPublicationMaterialItem;
+  index: number;
+  onReplace: (index: number, files: File[]) => void;
+  onUpdate: (index: number, item?: IPublicationMaterialItem) => void;
+}
+
+const PhotoRow = memo(function PhotoRow({
+  language,
+  locale,
+  saved,
+  selected,
+  locked,
+  item,
+  index,
+  onReplace,
+  onUpdate,
+}: IPhotoRowProps) {
+  const ru = language === "ru";
+  const text = publicationText(language);
+  const { replaceFile: replace, deleteFile: remove } = text;
+  const picker = useRef<HTMLInputElement>(null);
+  const id = item.fileStorageModuleFileId!;
+  const found =
+    id.startsWith("/public/") ||
+    saved.some((option) => option.id === id) ||
+    selected.some((option) => option.id === id);
+  return (
+    <div
+      role="group"
+      aria-label={text.photoPosition.replace("{number}", String(index + 1))}
+      {...(item.relationId && {
+        "data-module": "website-builder",
+        "data-relation": "widgets-to-file-storage-module-files",
+        "data-id": item.relationId,
+        "data-variant": "publication-private",
+      })}
+      className="group/photo grid min-w-0 gap-1"
+    >
+      <div className="relative min-h-12 min-w-0">
+        {found ? (
+          <DraftFile
+            key={id}
+            id={id}
+            language={language}
+            saved={saved}
+            selected={selected}
+          />
+        ) : (
+          <p role="alert" className="pe-24 text-sm text-destructive">
+            {ru
+              ? "Файл недоступен. Загрузите его заново."
+              : "File unavailable. Upload it again."}
+          </p>
+        )}
+        <div className="absolute end-2 top-2 z-10 flex items-center gap-0.5 rounded-full border border-border bg-background p-1 shadow-sm transition-opacity lg:pointer-events-none lg:opacity-0 lg:group-hover/photo:pointer-events-auto lg:group-hover/photo:opacity-100 lg:group-focus-within/photo:pointer-events-auto lg:group-focus-within/photo:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+          <input
+            ref={picker}
+            type="file"
+            hidden
+            accept={blockAccept.photo}
+            aria-label={replace}
+            disabled={locked}
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              onReplace(index, files);
+            }}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-9 rounded-full"
+            disabled={locked}
+            aria-label={replace + " " + (index + 1)}
+            title={replace}
+            onClick={() => picker.current?.click()}
+          >
+            <Replace aria-hidden className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-9 rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+            disabled={locked}
+            aria-label={remove}
+            title={remove}
+            onClick={() => onUpdate(index)}
+          >
+            <Trash2 aria-hidden className="size-4" />
+          </Button>
+        </div>
+      </div>
+      <input
+        aria-label={text.photoDescription}
+        placeholder={text.photoDescription}
+        lang={locale}
+        value={item.description?.[locale] ?? ""}
+        maxLength={300}
+        disabled={locked}
+        onChange={(event) =>
+          onUpdate(index, {
+            ...item,
+            description: {
+              ...item.description,
+              [locale]: event.currentTarget.value,
+            },
+          })
+        }
+        className="min-w-0 w-full border-0 bg-transparent py-1 text-sm text-muted-foreground outline-none focus-visible:underline"
+      />
+    </div>
+  );
+});
+
+function PhotoList({
+  material,
+  caption,
+  language,
+  locale,
+  saved,
+  selected,
+  locked,
+  onSelect,
+  onChange,
+}: IMaterialEditorProps) {
+  const [error, setError] = useState<string>();
+  const picker = useRef<HTMLInputElement>(null);
+  const text = publicationText(language);
+  const items = material.items;
+  // Older articles kept the first caption on the Widget. Carry it onto its own file link on edit.
+  const photos = useMemo(
+    () =>
+      items.map((item, index) =>
+        index === 0 &&
+        !item.description &&
+        caption &&
+        Object.values(caption).some(Boolean)
+          ? { ...item, description: caption }
+          : item,
+      ),
+    [items, caption],
+  );
+  const update = useCallback(
+    (index: number, item?: IPublicationMaterialItem) => {
+      if (locked) {
+        return;
+      }
+      setError(undefined);
+      const next = photos.slice();
+      if (item) {
+        next[index] = item;
+      } else {
+        next.splice(index, 1);
+      }
+      onChange({ kind: "media", items: next });
+    },
+    [locked, onChange, photos],
+  );
+  const choose = useCallback(
+    (index: number, files: File[]) => {
+      if (locked || !files.length) {
+        return;
+      }
+      const append = index === photos.length;
+      const issue =
+        append && photos.length + files.length > limits.items
+          ? text.tooManyPhotos.replace("{count}", String(limits.items))
+          : fileSelectionError(files, "photo", language);
+      setError(issue);
+      if (issue) {
+        return;
+      }
+      const selectedFiles = files.map((file) => ({
+        id: crypto.randomUUID(),
+        file,
+        purpose: "material" as const,
+      }));
+      onSelect(selectedFiles);
+      if (append) {
+        onChange({
+          kind: "media",
+          items: [
+            ...photos,
+            ...selectedFiles.map(({ id }) => ({ fileStorageModuleFileId: id })),
+          ],
+        });
+      } else {
+        update(index, {
+          ...photos[index],
+          fileStorageModuleFileId: selectedFiles[0].id,
+        });
+      }
+    },
+    [language, locked, onChange, onSelect, photos, text.tooManyPhotos, update],
+  );
+  return (
+    <fieldset disabled={locked} className="grid min-w-0 gap-3">
+      {photos.map((item, index) => (
+        <PhotoRow
+          key={item.relationId ?? item.fileStorageModuleFileId}
+          item={item}
+          index={index}
+          language={language}
+          locale={locale}
+          saved={saved}
+          selected={selected}
+          locked={locked}
+          onUpdate={update}
+          onReplace={choose}
+        />
+      ))}
+      <input
+        ref={picker}
+        type="file"
+        hidden
+        multiple
+        accept={blockAccept.photo}
+        disabled={locked}
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          choose(photos.length, files);
+        }}
+      />
+      {error && (
+        <span role="alert" className="text-sm text-destructive">
+          {error}
+        </span>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full gap-2 rounded-xl border-dashed text-muted-foreground"
+        disabled={locked || photos.length >= limits.items}
+        onClick={() => picker.current?.click()}
+      >
+        <ImagePlus aria-hidden className="size-4" />
+        {text.addPhoto}
+      </Button>
+    </fieldset>
+  );
+}
+
 export function MaterialEditor(props: IMaterialEditorProps) {
   const {
     material,
@@ -312,6 +564,9 @@ export function MaterialEditor(props: IMaterialEditorProps) {
     onRemove,
   } = props;
   const [error, setError] = useState<string>();
+  if (material.kind === "media" && props.fileKind === "photo") {
+    return <PhotoList {...props} />;
+  }
   if (!isPublicationGallery(material)) return <MaterialFields {...props} />;
   const photos = material.items.map((item) => item.fileStorageModuleFileId!);
   return (
@@ -518,9 +773,9 @@ function MaterialFields(props: IMaterialEditorProps) {
                 ) : (
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="destructive-ghost"
                     size="icon"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="size-11 shrink-0 rounded-xl"
                     aria-label={(ru ? "Удалить" : "Remove") + " · " + label}
                     onClick={() => setPendingRemoval(index)}
                   >
@@ -615,9 +870,9 @@ function MaterialFields(props: IMaterialEditorProps) {
                     />
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="destructive-ghost"
                       size="icon"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className="size-11 shrink-0 rounded-xl"
                       aria-label={
                         (ru ? "Удалить кнопку" : "Remove button") +
                         " " +

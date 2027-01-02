@@ -2,8 +2,7 @@ import { Component as Widget } from "../../../..";
 import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-social-chat-default",
-  title:
-    "Modules/Website-Builder/Widget/Singlepage/content/social/chat-default",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Social/Chat",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

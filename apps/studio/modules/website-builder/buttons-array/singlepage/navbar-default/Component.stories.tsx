@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-website-builder-models-buttons-array-singlepage-navbar-default",
-  title: "Modules/Website-Builder/Buttons-Array/Singlepage/navbar-default",
+  title: "Modules/Website-Builder/Buttons-Array/Singlepage/Navbar",
   component: ButtonsArray,
   parameters: { layout: "fullscreen" },
   args: {

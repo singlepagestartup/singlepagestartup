@@ -4,6 +4,7 @@ import { twMerge } from "tailwind-merge";
 
 export function Component({
   id,
+  recordId,
   className,
   eyebrow,
   title,
@@ -26,6 +27,7 @@ export function Component({
       data-ds-block="website-builder.widget.content-definition-grid"
       data-module="website-builder"
       data-model="widget"
+      data-id={recordId}
       data-variant="content-definition-grid"
     >
       <header className="flex flex-wrap items-end justify-between gap-5">

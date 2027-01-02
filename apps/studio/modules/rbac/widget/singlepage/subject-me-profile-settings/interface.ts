@@ -2,7 +2,8 @@ export const variant = "subject-me-profile-settings";
 
 export interface SubjectMeProfileSettingsProps {
   variant?: "subject-me-profile-settings";
-  initialSection?: "profile" | "sign-in" | "purchases" | "data";
+  language?: "en" | "ru";
+  initialSection?: "profile" | "sign-in" | "data";
   profileId?: string;
 }
 

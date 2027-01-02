@@ -1,4 +1,5 @@
 "use client";
+import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import { memo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Plus, Wallet } from "lucide-react";
@@ -31,75 +32,79 @@ interface IWalletRowProps extends Pick<IListProps, "language"> {
   currencies: IWalletOverview["currencies"];
 }
 
-const columns =
-  "grid min-w-0 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_1rem] items-center gap-x-2 px-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_1rem] sm:gap-x-5 sm:px-6";
-
 const WalletRow = memo(function WalletRow({
   language,
   wallet,
   currencies,
 }: IWalletRowProps) {
+  const bank =
+    wallet.bank?.title ??
+    (language === "ru" ? "Без обслуживающего банка" : "No servicing bank");
   return (
-    <li
+    <tr
+      className="relative transition-colors hover:bg-muted/60 focus-within:bg-muted/60 active:bg-muted motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ring"
       data-module="billing"
       data-model="wallet"
       data-id={wallet.id}
       data-variant={variant}
     >
-      <Link
-        href={walletHref({ language, walletId: wallet.id })}
-        className={
-          columns +
-          " py-4 text-sm transition-colors hover:bg-muted/50 focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring"
-        }
-      >
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-muted sm:flex">
+      <th scope="row" className="py-4 ps-5 pe-2 text-start font-normal">
+        <Link
+          href={walletHref({ language, walletId: wallet.id })}
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl text-start after:absolute after:inset-0 focus-visible:outline-none"
+        >
+          <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground sm:flex">
             <Wallet aria-hidden className="size-5" />
           </span>
           <span className="grid min-w-0 gap-1">
-            <strong className="break-words font-semibold sm:text-base">
+            <strong className="break-words font-semibold">
               {wallet.title}
             </strong>
-            {wallet.bank && (
-              <span className="break-words text-xs text-muted-foreground sm:hidden">
-                {wallet.bank.title}
-              </span>
-            )}
+            <span className="text-xs text-muted-foreground">
+              •••• {wallet.id.slice(-4)}
+            </span>
+            <span className="text-xs text-muted-foreground sm:hidden">
+              {bank}
+            </span>
           </span>
-        </span>
-        <span className="hidden break-words text-muted-foreground sm:block">
-          {wallet.bank?.title ?? "—"}
-        </span>
-        <span className="grid min-w-0 gap-1 text-right tabular-nums">
-          {!wallet.balances.length && "—"}
-          {wallet.balances.map((balance) => {
-            const currency = currencies.find(
-              (row) => row.id === balance.currencyId,
-            );
-            const code =
-              currency?.code ??
-              ("code" in balance ? String(balance.code) : balance.currencyId);
-            return (
-              <span
-                key={balance.currencyId}
-                data-module="billing"
-                data-model="currency"
-                data-id={balance.currencyId}
-                data-variant={variant}
-                className="break-words font-medium"
-              >
-                {formatCurrencyAmount(balance.available, language)} {code}
-              </span>
-            );
-          })}
-        </span>
-        <ChevronRight
-          aria-hidden="true"
-          className="size-4 text-muted-foreground"
-        />
-      </Link>
-    </li>
+        </Link>
+      </th>
+      <td className="hidden px-2 text-muted-foreground sm:table-cell">
+        {bank}
+      </td>
+      <td className="py-4 ps-2 pe-5 text-end font-medium tabular-nums">
+        <div className="pointer-events-none flex items-center justify-end gap-2">
+          <span className="grid min-w-0 gap-1">
+            {!wallet.balances.length && "—"}
+            {wallet.balances.map((balance) => {
+              const currency = currencies.find(
+                (row) => row.id === balance.currencyId,
+              );
+              const code =
+                currency?.code ??
+                ("code" in balance ? String(balance.code) : balance.currencyId);
+              return (
+                <span
+                  key={balance.currencyId}
+                  data-module="billing"
+                  data-model="currency"
+                  data-id={balance.currencyId}
+                  data-variant={variant}
+                  className="break-words font-medium"
+                >
+                  {formatCurrencyAmount(balance.available, language)}&nbsp;
+                  {code}
+                </span>
+              );
+            })}
+          </span>
+          <ChevronRight
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+          />
+        </div>
+      </td>
+    </tr>
   );
 });
 
@@ -118,8 +123,7 @@ export function CreateWalletDialog({
       <DialogTrigger asChild>
         <Button
           type="button"
-          variant={overview.wallets.length ? "outline" : "default"}
-          className="w-fit shrink-0 gap-1.5"
+          className="min-h-11 w-fit gap-2 rounded-xl font-semibold"
         >
           <Plus aria-hidden className="size-4" />
           {title}
@@ -168,21 +172,40 @@ export function WalletList({
   return (
     <section
       aria-label={ru ? "Список счетов" : "Accounts"}
-      className="min-w-0 overflow-hidden rounded-2xl border bg-card"
+      className={
+        accounts.length
+          ? "min-w-0 overflow-hidden rounded-2xl border border-border bg-card [overflow-wrap:anywhere]"
+          : "min-w-0"
+      }
     >
       {accounts.length ? (
-        <>
-          <div
-            className={
-              columns +
-              " border-b bg-muted/50 py-3 text-xs font-medium text-muted-foreground"
-            }
-          >
-            <span>{ru ? "Счёт" : "Account"}</span>
-            <span className="hidden sm:block">{ru ? "Банк" : "Bank"}</span>
-            <span className="text-right">{ru ? "Доступно" : "Available"}</span>
-          </div>
-          <ul className="divide-y">
+        <table
+          className="w-full table-fixed text-start text-sm"
+          aria-label={ru ? "Список счетов" : "Accounts"}
+        >
+          <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
+            <tr>
+              <th
+                scope="col"
+                className="w-1/2 px-5 py-3 text-start font-medium sm:w-2/5"
+              >
+                {ru ? "Счёт" : "Account"}
+              </th>
+              <th
+                scope="col"
+                className="hidden px-2 py-3 text-start font-medium sm:table-cell"
+              >
+                {ru ? "Банк" : "Bank"}
+              </th>
+              <th
+                scope="col"
+                className="pe-12 ps-2 py-3 text-end font-medium sm:w-1/3"
+              >
+                {ru ? "Доступно" : "Available"}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
             {accounts.map((wallet) => (
               <WalletRow
                 key={wallet.id}
@@ -191,12 +214,18 @@ export function WalletList({
                 currencies={overview.currencies}
               />
             ))}
-          </ul>
-        </>
+          </tbody>
+        </table>
       ) : (
-        <p className="p-6 text-sm text-muted-foreground">
-          {ru ? "Счетов пока нет." : "No accounts yet."}
-        </p>
+        <TableEmptyState
+          icon={<Wallet />}
+          title={ru ? "Счетов пока нет" : "No accounts yet"}
+          description={
+            ru
+              ? "Создайте счёт и выберите валюты для операций."
+              : "Create an account and choose which currencies to use."
+          }
+        />
       )}
     </section>
   );

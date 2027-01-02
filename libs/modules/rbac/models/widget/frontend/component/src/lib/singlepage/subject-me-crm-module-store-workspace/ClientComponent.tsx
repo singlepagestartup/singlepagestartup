@@ -16,14 +16,14 @@ export function Component({
   language,
 }: IClientProps) {
   const fallback = (
-    <p className="rounded-lg border border-border bg-card p-5 text-sm">
+    <p className="rounded-2xl border border-border bg-card p-5 text-sm">
       {language === "ru"
         ? ecommerceModuleStoreSlug
           ? "Войдите в аккаунт, чтобы открыть задачи магазина."
-          : "Войдите в аккаунт, чтобы посмотреть свои магазины."
+          : "Войдите в аккаунт, чтобы увидеть свои компании."
         : ecommerceModuleStoreSlug
           ? "Sign in to view store tasks."
-          : "Sign in to view your stores."}
+          : "Sign in to view your companies."}
     </p>
   );
 

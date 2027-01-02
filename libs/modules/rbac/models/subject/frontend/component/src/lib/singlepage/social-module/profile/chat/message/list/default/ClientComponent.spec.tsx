@@ -578,6 +578,12 @@ describe("Service recommendations in Social chat", () => {
     const message = screen.getByRole("textbox", {
       name: "Message",
     }) as HTMLTextAreaElement;
+    const dataTransfer = {
+      types: ["Files"],
+      files: [new File(["private"], "hidden.txt")],
+    };
+    expect(fireEvent.drop(message, { dataTransfer })).toBe(false);
+    expect(screen.queryByRole("list", { name: "Attached files" })).toBeNull();
     const send = screen.getByRole("button", {
       name: "Send message",
     }) as HTMLButtonElement;
@@ -1582,6 +1588,62 @@ describe("Given: OpenRouter chat profile sidebar", () => {
         expect.any(Object),
       );
     });
+  });
+
+  it("appends dropped files to a staff draft without sending, replacing text or losing earlier files", async () => {
+    const { container } = renderComponent("store-employee");
+    const field = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(field, { target: { value: "Use these photos" } });
+    const note = new File(["brief"], "brief.txt", { type: "text/plain" });
+    fireEvent.change(container.querySelector("input[type=file]")!, {
+      target: { files: [note] },
+    });
+    const photo = new File(["photo"], "first.avif", { type: "image/avif" });
+    const other = new File(["other"], "second.jpg", { type: "image/jpeg" });
+    const dataTransfer = {
+      types: ["Files"],
+      files: [] as File[],
+      dropEffect: "none",
+    };
+    fireEvent.dragEnter(field, { dataTransfer });
+    expect(fireEvent.dragOver(field, { dataTransfer })).toBe(false);
+    expect(dataTransfer.dropEffect).toBe("copy");
+    expect(screen.getByText("Drop files to attach")).toBeTruthy();
+    const card = screen.getByRole("listitem");
+    fireEvent.dragEnter(card, { dataTransfer });
+    fireEvent.dragLeave(field, { dataTransfer });
+    expect(screen.getByText("Drop files to attach")).toBeTruthy();
+    dataTransfer.files = [photo, other];
+    fireEvent.drop(card, { dataTransfer });
+    expect(screen.queryByText("Drop files to attach")).toBeNull();
+    expect(mockMessageCreateMutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Send message"));
+    await waitFor(() =>
+      expect(mockMessageCreateMutate).toHaveBeenCalledTimes(1),
+    );
+    const [request] = mockMessageCreateMutate.mock.calls[0];
+    expect(request.data.description).toBe("Use these photos");
+    expect(request.data.files.map((file: File) => file.name)).toEqual([
+      note.name,
+      photo.name,
+      other.name,
+    ]);
+  });
+
+  it("cancels the file hint when leaving and leaves ordinary text drops to the browser", () => {
+    renderComponent("store-employee");
+    const field = screen.getByRole("textbox", { name: "Message" });
+    const dataTransfer = { types: ["Files"], files: [] };
+    fireEvent.dragEnter(field, { dataTransfer });
+    expect(screen.getByText("Drop files to attach")).toBeTruthy();
+    fireEvent.dragLeave(field, { dataTransfer });
+    expect(screen.queryByText("Drop files to attach")).toBeNull();
+    expect(
+      fireEvent.drop(field, {
+        dataTransfer: { types: ["text/plain"], files: [] },
+      }),
+    ).toBe(true);
+    expect(screen.queryByRole("list", { name: "Attached files" })).toBeNull();
   });
 
   it.each(["default", "store-employee"] as const)(

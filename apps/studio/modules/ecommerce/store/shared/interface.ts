@@ -1,0 +1,40 @@
+export type StoreScreen =
+  | "list"
+  | "create"
+  | "overview"
+  | "products"
+  | "productCreate"
+  | "productDetail"
+  | "productEdit"
+  | "categories"
+  | "categoryEdit"
+  | "categoryDetail"
+  | "attributeKeys"
+  | "attributeKeyEdit"
+  | "attributeKeyDetail"
+  | "attributes"
+  | "attributeEdit"
+  | "attributeDetail"
+  | "orders"
+  | "orderDetail"
+  | "customers"
+  | "customerDetail"
+  | "employees"
+  | "employeeEdit"
+  | "employeeCreate"
+  | "employeeDetail"
+  | "tasks"
+  | "taskEdit"
+  | "taskCreate"
+  | "taskDetail"
+  | "funnels"
+  | "funnelCreate"
+  | "funnelEdit"
+  | "settings";
+export interface ICompany {
+  id: string;
+  title: string;
+  slug: string;
+  productCount: number;
+  employeeCount: number;
+}

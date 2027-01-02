@@ -1,0 +1,27 @@
+{
+  "id": "rbac.subject.me-ecommerce-module-product-checkout-default",
+  "title": "Checkout",
+  "description": "Choose an eligible payment provider and review the deposit before checkout.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "rbac",
+    "entityType": "model",
+    "entity": "subject",
+    "variant": "me-ecommerce-module-product-checkout-default"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "rbac.subject",
+    "pageName": "rbac",
+    "variantName": "me-ecommerce-module-product-checkout-default",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

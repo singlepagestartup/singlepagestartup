@@ -3,7 +3,7 @@ import { Component as Action } from "../../index";
 
 const meta = {
   id: "modules-rbac-models-action-singlepage-admin-v2-table",
-  title: "Modules/RBAC/Action/Singlepage/admin-v2-table",
+  title: "Modules/RBAC/Action/Singlepage/Admin/V2/Table",
   component: Action,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

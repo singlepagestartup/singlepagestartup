@@ -1,12 +1,15 @@
+import type { AccountLink } from "../../../../../social/profile";
 import type { RbacAccountUser } from "../../../../shared";
 
 export const variant = "me-account";
 
 export interface ISubjectAccountProps {
   variant?: "me-account";
-  authorPublished?: boolean;
+  profileHref?: string;
   signedIn?: boolean;
   user?: RbacAccountUser;
+  workspaceLinks?: (AccountLink & { adminOnly?: boolean })[];
+  language?: "en" | "ru";
   onNavigate?: () => void;
 }
 

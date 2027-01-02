@@ -409,7 +409,22 @@ test("scaffolding preserves authored data and UI and skips relations and Telegra
   );
   expect(listStory).toContain("count: { control:");
   expect(listStory).toContain(
-    'title: "Modules/Analytic/Widget/Singlepage/list"',
+    'title: "Modules/Analytic/Widget/Singlepage/List"',
+  );
+  const tableStory = readFileSync(
+    path.join(table, "Component.stories.tsx"),
+    "utf8",
+  );
+  expect(tableStory).toContain(
+    'title: "Modules/Analytic/' +
+      entity.entity[0].toUpperCase() +
+      entity.entity.slice(1) +
+      '/Singlepage/Admin/V2/Table"',
+  );
+  expect(tableStory).toContain(
+    'id: "modules-analytic-models-' +
+      entity.entity +
+      '-singlepage-admin-v2-table"',
   );
   const model = path.dirname(path.dirname(table));
   const own = path.join(model, "singlepage/owned-list");

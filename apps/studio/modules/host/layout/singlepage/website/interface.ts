@@ -5,12 +5,14 @@ export const variant = "website";
 export interface IWebsiteLayoutProps {
   variant?: "website";
   children?: ReactNode;
+  language?: "ru" | "en";
   activeHref?: string;
   footer?: "default" | "compact";
   signedIn?: boolean;
   subjectAccount?: ReactNode;
   cartButton?: ReactNode;
   cartDrawer?: ReactNode;
+  initialCartItems?: import("../../../../ecommerce/cart/shared").CartItem[];
   cartCount?: number;
 }
 

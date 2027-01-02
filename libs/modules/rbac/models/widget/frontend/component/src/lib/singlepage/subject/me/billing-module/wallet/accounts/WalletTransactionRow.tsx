@@ -30,7 +30,7 @@ export function WalletTransactionRow({
 }: IWalletTransactionRowProps) {
   const content = (
     <>
-      <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-muted sm:flex">
+      <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground sm:flex">
         <Icon aria-hidden className="size-4" />
       </span>
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,0.9fr)] sm:gap-x-5">
@@ -69,7 +69,7 @@ export function WalletTransactionRow({
     </>
   );
   const row =
-    "flex min-w-0 items-center gap-2 rounded-lg px-2 py-4 text-sm sm:gap-3 sm:px-4";
+    "flex min-w-0 items-center gap-2 rounded-xl px-2 py-4 text-sm sm:gap-3 sm:px-4";
   return (
     <li>
       {href ? (
@@ -80,7 +80,10 @@ export function WalletTransactionRow({
           data-model="transaction"
           data-id={id}
           data-variant={variant}
-          className={row + " group hover:bg-muted/50"}
+          className={
+            row +
+            " group transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          }
         >
           {content}
         </Link>

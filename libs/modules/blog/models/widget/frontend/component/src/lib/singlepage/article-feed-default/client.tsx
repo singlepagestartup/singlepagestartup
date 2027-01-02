@@ -11,8 +11,12 @@ export function Component(props: IClientReaderProps) {
   const composition = useClientComposition();
   const [page, setPage] = useState(0);
   const limit = 6;
+  const filters = {
+    and: [{ column: "variant", method: "ne", value: "hidden" }],
+  };
   const entries = articleApi.find({
     params: {
+      filters,
       limit,
       offset: page * limit,
       orderBy: {
@@ -23,7 +27,7 @@ export function Component(props: IClientReaderProps) {
       },
     },
   });
-  const count = articleApi.count({});
+  const count = articleApi.count({ params: { filters } });
   const total = count.data ?? 0;
   const pages = Math.max(1, Math.ceil(total / limit));
   useEffect(() => {

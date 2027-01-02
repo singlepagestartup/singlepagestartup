@@ -1,5 +1,6 @@
 /** Sample account values used by Studio layouts. */
 export const studioAccount = {
+  isAdmin: true,
   subject: { id: "current-subject", slug: "alex" },
   profile: {
     id: "current-user",

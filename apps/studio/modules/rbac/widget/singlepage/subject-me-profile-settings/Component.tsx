@@ -10,6 +10,7 @@ export function SubjectMeProfileSettings(props: IComponentProps = {}) {
     <ClientComponent
       variant={props.variant}
       profileId={props.profileId}
+      language={props.language}
       initialSection={props.initialSection}
     />
   );

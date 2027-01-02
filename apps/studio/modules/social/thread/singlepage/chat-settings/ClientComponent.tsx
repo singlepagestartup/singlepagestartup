@@ -1,6 +1,7 @@
 "use client";
 
-import type { IComponentProps, SocialChatSettingsProps } from "./interface";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import type { IComponentProps } from "./interface";
 export type { SocialChatSettingsProps } from "./interface";
 
 import { Component as SharedIcon } from "../../../../shared/icon";
@@ -21,11 +22,6 @@ import {
   ChatImagePicker,
   ChatParticipantPicker,
 } from "../list-default/ChatControls";
-import type {
-  SocialThreadListDefaultProps,
-  SocialPreviewProfile,
-} from "../list-default/Component";
-import type { SocialPreviewAttachment } from "../../../widget/singlepage/chat-overview-default/utils";
 interface IModuleIconProps extends SVGProps<SVGSVGElement> {
   size?: number;
 }
@@ -124,7 +120,7 @@ export function Component(props: IComponentProps) {
                   Chat settings
                 </Dialog.Title>
                 <Dialog.Close
-                  className={`${kit.plain} px-3`}
+                  className="grid size-11 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-foreground/8 hover:text-foreground active:bg-foreground/15 focus-visible:bg-foreground/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   aria-label="Close chat settings"
                 >
                   <X className="h-5 w-5" />
@@ -189,7 +185,7 @@ export function Component(props: IComponentProps) {
                       />
                     </label>
                     <button
-                      className={`${kit.button} justify-self-start`}
+                      className={`${settingsFormStyles.primary} justify-self-start`}
                       disabled={!name.trim()}
                     >
                       Save chat details
@@ -220,7 +216,7 @@ export function Component(props: IComponentProps) {
                       </label>
                       <div className="flex flex-wrap gap-2">
                         <button
-                          className={kit.button}
+                          className={settingsFormStyles.primary}
                           disabled={!threadName.trim()}
                         >
                           {editingId ? "Save thread" : "Add thread"}
@@ -228,7 +224,7 @@ export function Component(props: IComponentProps) {
                         {editingId && (
                           <button
                             type="button"
-                            className={kit.secondary}
+                            className={settingsFormStyles.secondary}
                             onClick={() => {
                               setEditingId(undefined);
                               setThreadName("");
@@ -244,13 +240,17 @@ export function Component(props: IComponentProps) {
                       {props.threads.map((thread) => (
                         <li
                           key={thread.id}
+                          data-module="social"
+                          data-model="thread"
+                          data-id={thread.id}
+                          data-variant="chat-settings"
                           className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl bg-muted p-3"
                         >
                           <span className="min-w-0 break-words text-sm font-semibold">
                             {thread.title}
                           </span>
                           <button
-                            className={kit.secondary}
+                            className={settingsFormStyles.secondary}
                             onClick={() => {
                               setEditingId(thread.id);
                               setThreadName(thread.title);
@@ -306,12 +306,7 @@ const sectionIndicatorClass =
   "absolute bottom-1.5 left-1/2 h-1 w-4 -translate-x-1/2 rounded-full bg-primary text-primary-foreground";
 const focus =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-const buttonBase =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 const kit = {
-  button: `${buttonBase} bg-primary text-primary-foreground enabled:hover:brightness-95 ${focus}`,
-  secondary: `${buttonBase} border border-border bg-card text-foreground enabled:hover:bg-muted ${focus}`,
-  plain: `${buttonBase} text-muted-foreground enabled:hover:text-foreground ${focus}`,
   field:
     "min-h-12 w-full min-w-0 rounded-xl border border-border bg-card px-4 py-2 text-base text-foreground outline-none transition motion-reduce:transition-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-card)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 [&[readonly]]:bg-muted aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
   muted: "text-muted-foreground",
@@ -328,7 +323,7 @@ const SectionTabsTrigger = forwardRef<
       ref={ref}
       className={twMerge(
         sectionChoiceClass,
-        "group text-muted-foreground hover:text-foreground data-[state=active]:bg-card data-[state=active]:text-foreground",
+        "group text-muted-foreground hover:bg-card/70 hover:text-foreground active:bg-card focus-visible:bg-card/70 motion-reduce:transition-none data-[state=active]:bg-card data-[state=active]:text-foreground",
         className,
       )}
       {...props}

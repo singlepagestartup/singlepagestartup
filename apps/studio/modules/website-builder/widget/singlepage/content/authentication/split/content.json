@@ -1,20 +1,20 @@
 {
   "intro": {
-    "title": "Войдите в свой аккаунт.",
-    "paragraphs": ["Откройте настройки профиля, переписки и заказы."]
+    "title": "Войдите в аккаунт",
+    "paragraphs": ["Укажите почту, которую использовали при регистрации."]
   },
   "images": [
     {
       "src": "/module-assets/images/singlepage/generated/living-focus/singlepagestartup-photography-work-in-motion-square.png",
-      "alt": "Улыбающийся мастер в керамической студии.",
+      "alt": "Мастер передаёт заказ в керамической студии.",
       "assetId": "singlepage-generated-living-focus-photography-work-in-motion-square"
     }
   ],
   "aside": {
-    "title": "Не получается войти?",
+    "title": "",
     "paragraphs": [
-      "Забыли пароль? [Восстановите доступ](/reset-password). При ошибке входа проверьте данные и повторите попытку.",
-      "Ещё нет аккаунта? [Создайте его](/rbac/subject/authentication/email-and-password/registration)."
+      "Если вы забыли пароль, запросите ссылку для восстановления. Если вы здесь впервые, создайте аккаунт.",
+      "[Зарегистрироваться](/rbac/subject/authentication/email-and-password/registration)"
     ]
   }
 }

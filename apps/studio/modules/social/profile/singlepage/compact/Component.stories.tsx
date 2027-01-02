@@ -5,7 +5,7 @@ import { defaultProfileCompactProps } from "./Component";
 
 const meta = {
   id: "modules-social-models-profile-singlepage-compact",
-  title: "Modules/Social/Profile/Singlepage/compact",
+  title: "Modules/Social/Profile/Singlepage/Compact",
   component: Profile,
   parameters: {
     layout: "centered",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

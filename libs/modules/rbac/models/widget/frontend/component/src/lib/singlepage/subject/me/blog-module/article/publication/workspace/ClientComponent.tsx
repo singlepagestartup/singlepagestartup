@@ -1,17 +1,21 @@
 "use client";
 
+import { TableEmptyState } from "@sps/shared-ui-shadcn/table";
 import { DeleteArticle } from "../DeleteArticle";
 import {
   publicationHref,
   type IPublicationSummary,
 } from "@sps/rbac/models/subject/sdk/model";
-import { Badge, settingsFormStyles } from "@sps/shared-ui-shadcn";
-import { ChevronRight, Newspaper, Plus } from "lucide-react";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn";
+import { ChevronRight, FilePenLine, Newspaper, Plus } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 import { localizedTitle, publicationText } from "../dictionary";
-import { ProfilePicker, Scope, type IPublicationScope } from "../Scope";
+import { Scope, type IPublicationScope } from "../Scope";
 import { variant, type IComponentProps } from "./interface";
+
+const columns =
+  "grid min-w-0 grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-3 px-5 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] md:gap-x-4";
 
 interface IArticleRowProps {
   article: IPublicationSummary;
@@ -28,6 +32,8 @@ const ArticleRow = memo(function ArticleRow({
 }: IArticleRowProps) {
   const text = publicationText(language);
   const title = localizedTitle(article.title, language) || article.slug;
+  const isDraft = article.variant === "hidden";
+  const Icon = isDraft ? FilePenLine : Newspaper;
   const isPaid = article.productIds
     ? article.productIds.length > 0
     : Boolean(article.productId);
@@ -43,7 +49,7 @@ const ArticleRow = memo(function ArticleRow({
       data-model="article"
       data-id={article.id}
       data-variant={variant}
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_2.75rem] items-center pr-3"
     >
       <Link
         href={publicationHref({
@@ -52,30 +58,45 @@ const ArticleRow = memo(function ArticleRow({
           view: "edit",
           articleId: article.id,
         })}
-        className="group grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm hover:border-foreground/30 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:grid-cols-[auto_minmax(0,1fr)_10rem_8rem_auto]"
+        className={
+          columns +
+          " group gap-y-1.5 py-4 text-start text-sm transition-colors hover:bg-muted/60 active:bg-muted motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        }
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted">
-          <Newspaper aria-hidden="true" className="size-5" />
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground md:grid">
+            <Icon aria-hidden size={20} />
+          </span>
+          <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
+            {title}
+          </span>
         </span>
-        <span className="min-w-0 wrap-anywhere font-semibold">{title}</span>
-        <Badge
-          variant="outline"
-          className="col-start-2 justify-self-start whitespace-normal text-muted-foreground sm:col-start-auto"
-        >
-          {article.variant === "hidden" ? text.draft : articleAccess}
-        </Badge>
         <time
           dateTime={article.updatedAt}
-          className="col-start-2 text-xs text-muted-foreground sm:col-start-auto sm:text-sm"
+          className="col-start-1 row-start-2 text-xs text-muted-foreground tabular-nums md:col-start-2 md:row-start-1 md:text-sm"
         >
           <span className="sr-only">{text.articleDate} </span>
           {new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(
             new Date(article.updatedAt),
           )}
         </time>
+        <span
+          className={
+            "col-start-1 row-start-3 w-fit max-w-full rounded-full px-2.5 py-1 text-xs font-medium [overflow-wrap:anywhere] md:col-start-3 md:row-start-1 " +
+            (isDraft
+              ? "bg-muted text-muted-foreground"
+              : "bg-primary/20 text-foreground/80")
+          }
+        >
+          {isDraft ? text.draft : text.published}
+        </span>
+        <span className="col-start-1 row-start-4 text-xs text-muted-foreground [overflow-wrap:anywhere] md:col-start-4 md:row-start-1 md:text-sm">
+          {articleAccess}
+        </span>
         <ChevronRight
-          className="col-start-3 row-start-1 size-4 text-muted-foreground group-hover:text-foreground sm:col-start-5"
-          aria-hidden="true"
+          aria-hidden
+          size={16}
+          className="col-start-2 row-start-1 row-span-4 text-muted-foreground group-hover:text-foreground md:col-start-5 md:row-span-1 md:row-start-1"
         />
       </Link>
       <DeleteArticle
@@ -92,51 +113,54 @@ const ArticleRow = memo(function ArticleRow({
 function Articles({
   language,
   profile,
-  profiles,
   subjectId,
   workspace,
 }: IPublicationScope & { language: string }) {
   const text = publicationText(language);
-  const socialModuleProfileId = profile.id;
   return (
-    <section
-      className={settingsFormStyles.panel + " grid gap-5"}
-      aria-label={text.myPublications}
+    <div
+      className={
+        workspace.articles.length
+          ? "min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground"
+          : "min-w-0"
+      }
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <ProfilePicker
-          language={language}
-          profiles={profiles}
-          socialModuleProfileId={socialModuleProfileId}
-        />
-        <Link
-          className={settingsFormStyles.primary + " ml-auto"}
-          href={publicationHref({
-            language,
-            socialModuleProfileId,
-            view: "new",
-          })}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          {text.newArticle}
-        </Link>
-      </div>
       {workspace.articles.length ? (
-        <ul className="grid gap-2">
-          {workspace.articles.map((article) => (
-            <ArticleRow
-              key={article.id}
-              language={language}
-              subjectId={subjectId}
-              article={article}
-              socialModuleProfileId={socialModuleProfileId}
-            />
-          ))}
-        </ul>
+        <>
+          <div
+            aria-hidden
+            className="hidden border-b border-border bg-muted/40 py-3 pr-14 text-xs font-medium text-muted-foreground md:block"
+          >
+            <div className={columns}>
+              <span>{text.article}</span>
+              <span>{text.articleDate}</span>
+              <span>{text.statusColumn}</span>
+              <span>{text.accessColumn}</span>
+            </div>
+          </div>
+          <ul
+            aria-label={text.myPublications}
+            className="divide-y divide-border"
+          >
+            {workspace.articles.map((article) => (
+              <ArticleRow
+                key={article.id}
+                language={language}
+                subjectId={subjectId}
+                article={article}
+                socialModuleProfileId={profile.id}
+              />
+            ))}
+          </ul>
+        </>
       ) : (
-        <p className="text-sm text-muted-foreground">{text.noArticles}</p>
+        <TableEmptyState
+          icon={<Newspaper />}
+          title={text.noArticles}
+          description={text.firstArticleHint}
+        />
       )}
-    </section>
+    </div>
   );
 }
 
@@ -144,9 +168,35 @@ export function ClientComponent({
   language,
   socialModuleProfileId,
 }: Pick<IComponentProps, "language" | "socialModuleProfileId">) {
+  const text = publicationText(language);
   return (
-    <Scope language={language} socialModuleProfileId={socialModuleProfileId}>
-      {(scope) => <Articles {...scope} language={language} />}
-    </Scope>
+    <section className="grid min-w-0 gap-6" aria-label={text.myPublications}>
+      <Scope
+        language={language}
+        socialModuleProfileId={socialModuleProfileId}
+        renderHeader={(profile) => (
+          <header className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-4">
+            <h1 className="min-w-0 wrap-anywhere text-3xl font-semibold leading-9 tracking-tight text-foreground">
+              {text.myPublications}
+            </h1>
+            {profile && (
+              <Link
+                className={settingsFormStyles.primary}
+                href={publicationHref({
+                  language,
+                  socialModuleProfileId: profile.id,
+                  view: "new",
+                })}
+              >
+                <Plus className="size-5" aria-hidden="true" />
+                {text.newArticle}
+              </Link>
+            )}
+          </header>
+        )}
+      >
+        {(scope) => <Articles {...scope} language={language} />}
+      </Scope>
+    </section>
   );
 }

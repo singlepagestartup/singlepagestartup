@@ -3,7 +3,7 @@ import { Component as Skill } from "../../index";
 
 const meta = {
   id: "modules-social-models-skill-singlepage-admin-v2-table",
-  title: "Modules/Social/Skill/Singlepage/admin-v2-table",
+  title: "Modules/Social/Skill/Singlepage/Admin/V2/Table",
   component: Skill,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

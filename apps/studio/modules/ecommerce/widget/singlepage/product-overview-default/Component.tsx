@@ -18,7 +18,13 @@ export function ProductOverviewDefaultWidget(props: IComponentProps = {}) {
       data-model="widget"
       data-variant={props.variant ?? "product-overview-default"}
     >
-      <Product {...props} variant="overview-default" />
+      <Product
+        variant="overview-default"
+        product={props.product ?? defaultProductOverviewDefaultProps.product}
+        gallery={props.gallery ?? defaultProductOverviewDefaultProps.gallery}
+        widgets={props.widgets ?? defaultProductOverviewDefaultProps.widgets}
+        purchase={props.purchase}
+      />
     </div>
   );
 }

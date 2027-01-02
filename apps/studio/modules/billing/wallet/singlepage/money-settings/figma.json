@@ -1,0 +1,21 @@
+{
+  "componentName": "billing.wallet",
+  "pageName": "billing",
+  "variantName": "money-settings",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "billing.wallet.money-settings",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "billing/wallet/singlepage/money-settings",
+    "sps.figma.component": "billing.wallet",
+    "sps.figma.variant": "money-settings",
+    "sps.source.module": "billing",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "wallet",
+    "sps.source.variant": "money-settings",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/billing/wallet/singlepage/money-settings/Component.tsx",
+    "sps.code.story": "apps/studio/modules/billing/wallet/singlepage/money-settings/Component.stories.tsx"
+  }
+}

@@ -32,7 +32,7 @@ it("inherits only declared public variants and applies explicit overrides by key
       "find",
       "find-by-id",
       "loading",
-      "subject-me-ecommerce-module-token-find",
+      "subject-me-ecommerce-module-deposit-find",
     ],
     heading,
     {
@@ -47,7 +47,7 @@ it("inherits only declared public variants and applies explicit overrides by key
   expect(variants).toEqual({
     default: heading,
     card: body,
-    "subject-me-ecommerce-module-token-find": heading,
+    "subject-me-ecommerce-module-deposit-find": heading,
     "startup-variant": body,
   });
 });

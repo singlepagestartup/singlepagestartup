@@ -66,10 +66,23 @@ export function unknownErrorResponse(error: unknown) {
   return errorResponse("error", String(error));
 }
 
-export async function withContentErrorResponse<T>(action: () => T | Promise<T>) {
+export async function withContentErrorResponse<T>(
+  action: () => T | Promise<T>,
+  context?: { type: string; meta?: Record<string, unknown> },
+) {
   try {
     return await action();
   } catch (error) {
-    return unknownErrorResponse(error);
+    if (!context) return unknownErrorResponse(error);
+    const status =
+      error instanceof Error && "status" in error ? error.status : undefined;
+    return toMcpText({
+      ...context,
+      ...errorEnvelope(
+        "error",
+        error instanceof Error ? error.message : String(error),
+      ),
+      ...(typeof status === "number" && { status }),
+    });
   }
 }

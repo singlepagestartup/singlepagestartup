@@ -15,6 +15,11 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/file-storage/files";
+export function publicationContentPath(id: string) {
+  if (!UUID_VALUE_REGEX.test(id))
+    throw new TypeError("Invalid publication file ID");
+  return route + "/" + id + "/publication-content";
+}
 export {
   editorImageDirectory as publicationImageDirectory,
   editorVideoDirectory as publicationVideoDirectory,

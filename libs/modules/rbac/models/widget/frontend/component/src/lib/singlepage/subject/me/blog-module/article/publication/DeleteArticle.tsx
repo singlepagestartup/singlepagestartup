@@ -46,7 +46,7 @@ export function DeleteArticle({
     setDeleting(true);
     setError(undefined);
     try {
-      await subjectApi.deletePublication({
+      await subjectApi.deleteArticle({
         id: subjectId,
         socialModuleProfileId,
         articleId,
@@ -79,20 +79,25 @@ export function DeleteArticle({
         <Button
           type="button"
           disabled={disabled}
-          variant="ghost"
+          variant="destructive-ghost"
           size={onDeleted ? "default" : "icon"}
           aria-label={`${text.deleteArticle} · ${title}`}
           className={
             onDeleted
-              ? "min-h-10 w-full justify-center gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              : "text-destructive hover:bg-destructive/10 hover:text-destructive"
+              ? "min-h-11 w-full justify-center gap-2 rounded-xl text-destructive"
+              : "size-11 shrink-0 rounded-xl"
           }
         >
           <Trash2 className="size-4" aria-hidden="true" />
           {onDeleted && text.deleteArticle}
         </Button>
       </AlertDialogTrigger>
-      <AlertDialogContent className={settingsFormStyles.panel}>
+      <AlertDialogContent
+        className={
+          settingsFormStyles.panel + " w-[calc(100%_-_2rem)] sm:rounded-2xl"
+        }
+        overlayClassName="bg-black/40"
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">
             {text.deleteArticleQuestion.replace("{title}", () => title)}
@@ -107,12 +112,16 @@ export function DeleteArticle({
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleting}>
+          <AlertDialogCancel
+            className="min-h-11 rounded-xl"
+            disabled={deleting}
+          >
             {text.cancel}
           </AlertDialogCancel>
           <Button
             type="button"
             variant="destructive"
+            className="min-h-11 rounded-xl"
             disabled={deleting}
             onClick={remove}
           >

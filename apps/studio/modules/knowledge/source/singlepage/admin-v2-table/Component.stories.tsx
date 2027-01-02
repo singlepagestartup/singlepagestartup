@@ -3,7 +3,7 @@ import { Component as Source } from "../../index";
 
 const meta = {
   id: "modules-knowledge-models-source-singlepage-admin-v2-table",
-  title: "Modules/Knowledge/Source/Singlepage/admin-v2-table",
+  title: "Modules/Knowledge/Source/Singlepage/Admin/V2/Table",
   component: Source,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

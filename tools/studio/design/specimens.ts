@@ -3,7 +3,10 @@ import path from "node:path";
 import { parse } from "yaml";
 import ts from "typescript";
 import { documentVisibleText } from "../workspace/document";
-import { localizedHeading } from "../workspace/headings";
+import {
+  canonicalMarkdownHeadings,
+  localizedHeading,
+} from "../workspace/headings";
 
 import {
   flattenDesignSections,
@@ -67,6 +70,23 @@ export const conditionalSpecimens = {
  * surfaces a project ships call for them.
  */
 export const optionalSpecimens = {
+  "date-time-range":
+    "a start and end with minute precision and ordering feedback",
+  "input-otp": "a single input with six digits and support for paste",
+  "input-group": "a field with its unit and a clear action",
+  "button-group": "bounded actions on a shared value",
+  "toggle-group": "independently selected formatting options",
+  toggle: "a reversible action with a pressed state",
+  kbd: "keyboard commands for a real interaction",
+  spacing: "spacing and shape by semantic role",
+  metrics: "summary values with a common comparison period",
+  "comparison-chart": "zero-based bars and exact values",
+  "activity-timeline": "dated events with secondary context",
+  "filtered-list": "search and category filters with a reset action",
+  "page-header": "the page title, primary action and first record",
+  "record-cards": "the same searchable records as cards and list rows",
+  "balance-card": "an account choice with its available balance and currency",
+  "amount-table": "comparable amounts and their mobile record layout",
   "media-and-text": "an illustration beside the statement it explains",
   "numbered-steps": "the ordered steps a visitor walks through",
   "offer-comparison": "the offers a visitor chooses between",
@@ -96,12 +116,28 @@ export const specimenTitles: Record<SpecimenId, string> = {
   choices: "Флажки, радио и переключатели",
   combobox: "Выбор с поиском",
   "date-time": "Дата и время",
+  "date-time-range": "Диапазон дат и времени",
   range: "Диапазон и ползунок",
   tabs: "Вкладки",
   breadcrumbs: "Путь страницы",
   pagination: "Пагинация",
   avatars: "Аватары",
   "data-table": "Таблица данных",
+  "input-otp": "Одноразовый код",
+  "input-group": "Поле с дополнениями",
+  "button-group": "Группа кнопок",
+  "toggle-group": "Группа переключателей",
+  toggle: "Кнопка с двумя состояниями",
+  kbd: "Сочетания клавиш",
+  spacing: "Отступы и форма",
+  metrics: "Ключевые показатели",
+  "comparison-chart": "Сравнение значений",
+  "activity-timeline": "Лента событий",
+  "filtered-list": "Список с фильтрами",
+  "page-header": "Шапка рабочей страницы",
+  "record-cards": "Карточки и строки списка",
+  "balance-card": "Карточка баланса и выбор счёта",
+  "amount-table": "Таблица заказов и сумм",
   accordion: "Раскрывающиеся разделы",
   "structured-list": "Структурированный список",
   alerts: "Сообщения",
@@ -141,12 +177,28 @@ export const specimenCategories: Record<SpecimenId, string> = {
   choices: "inputs",
   combobox: "inputs",
   "date-time": "inputs",
+  "date-time-range": "inputs",
   range: "inputs",
   tabs: "navigation",
   breadcrumbs: "navigation",
   pagination: "navigation",
   avatars: "data-display",
   "data-table": "data-display",
+  "input-otp": "controls",
+  "input-group": "controls",
+  "button-group": "controls",
+  "toggle-group": "controls",
+  toggle: "controls",
+  kbd: "controls",
+  spacing: "foundations",
+  metrics: "reports",
+  "comparison-chart": "reports",
+  "activity-timeline": "reports",
+  "filtered-list": "reports",
+  "page-header": "work-pages",
+  "record-cards": "work-pages",
+  "balance-card": "work-pages",
+  "amount-table": "work-pages",
   accordion: "data-display",
   "structured-list": "data-display",
   alerts: "feedback",
@@ -301,7 +353,7 @@ function declaresDarkColumn(design: string): boolean {
   const header = section
     .split("\n")
     .find((line) => line.trim().startsWith("|"));
-  return Boolean(header && /\|\s*Dark\s*\|/i.test(header));
+  return Boolean(header && /\|\s*(?:Dark|Т[её]мная тема)\s*\|/i.test(header));
 }
 
 function omittedSpecimens(design: string): Map<string, string> {
@@ -340,9 +392,9 @@ export async function findMissingSpecimens(
     singlepage: await read(path.join(workspaceRoot, "design", "singlepage.md")),
     startup: await read(path.join(workspaceRoot, "design", "startup.md")),
   };
-  const documented = [design.singlepage, design.startup].filter((source) =>
-    interfaceHeading.test(source),
-  );
+  const documented = [design.singlepage, design.startup]
+    .map(canonicalMarkdownHeadings)
+    .filter((source) => interfaceHeading.test(source));
   if (!documented.length) return [];
 
   const layouts = await Promise.all(

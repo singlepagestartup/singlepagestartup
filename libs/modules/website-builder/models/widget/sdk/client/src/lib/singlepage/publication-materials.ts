@@ -250,8 +250,17 @@ export function usePublicationMaterials(
     for (const button of grouped.get(buttonsArrayId) ?? [])
       append(widgetId, "buttons", button);
   }
-  for (const { id, widgetId, fileStorageModuleFileId } of widgetFiles.links) {
-    append(widgetId, "media", { relationId: id, fileStorageModuleFileId });
+  for (const {
+    id,
+    widgetId,
+    fileStorageModuleFileId,
+    description,
+  } of widgetFiles.links) {
+    append(widgetId, "media", {
+      relationId: id,
+      fileStorageModuleFileId,
+      ...(description && { description }),
+    });
   }
   for (const { id, widgetId, logotypeId } of widgetLogotypes.links) {
     const logo = logotypes.records.get(logotypeId);

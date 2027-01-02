@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-copy-request",
-  title: "Modules/Website-Builder/Feature/Singlepage/copy-request",
+  title: "Modules/Website-Builder/Feature/Singlepage/Copy Request",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

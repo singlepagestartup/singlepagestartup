@@ -46,7 +46,7 @@ export function ConfirmationDialog({
               {title}
             </AlertDialog.Title>
             <AlertDialog.Description
-              className={`mt-3 text-sm leading-6 ${kit.muted}`}
+              className={`mt-1 text-sm leading-5 ${kit.muted}`}
             >
               {description}
             </AlertDialog.Description>

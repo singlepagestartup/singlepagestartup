@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { Button, Icon, kit, Specimen } from "../primitives";
-import { FileRow } from "./FileRow";
+import { FileList } from "./FileRow";
 import type { ILocalFile } from "./interface";
 
 export default function Files() {
@@ -74,7 +74,7 @@ export default function Files() {
           "Слишком большой",
           "Удалено",
         ]}
-        usage="До выбора назовите типы и ограничения. Пример читает только метаданные, не загружает и не сохраняет содержимое."
+        usage="До выбора назовите типы и ограничения. Объедините файлы в один список с разделителями. Подсветка занимает всю строку, кнопка удаления остаётся отдельной. Файлы открываются только на устройстве."
         recipe="rounded-2xl border border-dashed border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-6 text-center"
       >
         <div
@@ -98,7 +98,7 @@ export default function Files() {
           }}
         >
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--workspace-brand-surface)]">
-            <Icon name="upload-simple" size={24} />
+            <Icon name="upload-simple" size={20} className={kit.muted} />
           </span>
           <p className="mt-4 text-base font-semibold">Перетащите файлы сюда</p>
           <p
@@ -147,15 +147,17 @@ export default function Files() {
         ) : null}
         <p role="status" className={`mt-4 text-sm ${kit.muted}`}>
           {files.length
-            ? `${files.length} local ${files.length === 1 ? "файл выбран" : "файлов выбрано"}. Файлы ещё не загружены.`
+            ? `Выбрано файлов — ${files.length}. Файлы ещё не загружены.`
             : "Файлы не выбраны."}
         </p>
         {files.length ? (
-          <ul className="mt-4 grid gap-3">
-            {files.map((file) => (
-              <FileRow key={file.id} file={file} onRemove={onRemove} />
-            ))}
-          </ul>
+          <div className="mt-4">
+            <FileList
+              label="Выбранные файлы"
+              files={files}
+              onRemove={onRemove}
+            />
+          </div>
         ) : null}
       </Specimen>
 
@@ -176,7 +178,7 @@ export default function Files() {
         {attachmentVisible ? (
           <div className="rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-4">
             <div className="flex flex-wrap items-center gap-3">
-              <Icon name="file-text" />
+              <Icon name="file-text" size={16} className={kit.muted} />
               <div className="min-w-0 flex-1">
                 <p className="break-words text-sm font-semibold">
                   project-notes.md
@@ -195,8 +197,7 @@ export default function Files() {
                 {previewOpen ? "Скрыть просмотр" : "Просмотр"}
               </Button>
               <Button
-                variant="plain"
-                className="px-3"
+                variant="dangerIcon"
                 aria-label="Убрать пример вложения"
                 onClick={() => {
                   setAttachmentVisible(false);

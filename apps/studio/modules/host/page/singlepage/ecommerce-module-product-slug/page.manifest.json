@@ -1,9 +1,9 @@
 {
   "id": "ecommerce-module-product-slug",
-  "title": "Ecommerce Cart Flow Default",
+  "title": "Product overview",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Interactive host page prototype for adding a product to cart and opening checkout.",
+  "description": "A physical product, a service or a wallet deposit with product media, specifications, offers and linked Website Builder widgets.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
@@ -12,10 +12,6 @@
     {
       "id": "host.layout.website",
       "path": "../../../layout/singlepage/website"
-    },
-    {
-      "id": "host.widget.default",
-      "path": "../../../widget/singlepage/default"
     },
     {
       "id": "host.widget.default",
@@ -36,6 +32,50 @@
     {
       "id": "ecommerce.product.cart-default",
       "path": "../../../../ecommerce/product/singlepage/cart-default"
+    },
+    {
+      "id": "ecommerce.cart.button-default",
+      "path": "../../../../ecommerce/cart/singlepage/button-default"
+    },
+    {
+      "id": "ecommerce.product.overview-default",
+      "path": "../../../../ecommerce/product/singlepage/overview-default"
+    },
+    {
+      "id": "ecommerce.product.gallery",
+      "path": "../../../../ecommerce/product/singlepage/gallery"
+    },
+    {
+      "id": "ecommerce.product.card",
+      "path": "../../../../ecommerce/product/singlepage/card"
+    },
+    {
+      "id": "rbac.widget.subject-me-ecommerce-module-deposit-find",
+      "path": "../../../../rbac/widget/singlepage/subject-me-ecommerce-module-deposit-find"
+    },
+    {
+      "id": "ecommerce.widget.deposit-find",
+      "path": "../../../../ecommerce/widget/singlepage/deposit-find"
+    },
+    {
+      "id": "ecommerce.store.deposit-option",
+      "path": "../../../../ecommerce/store/singlepage/deposit-option"
+    },
+    {
+      "id": "billing.wallet.deposit-option",
+      "path": "../../../../billing/wallet/singlepage/deposit-option"
+    },
+    {
+      "id": "ecommerce.order.deposit-summary",
+      "path": "../../../../ecommerce/order/singlepage/deposit-summary"
+    },
+    {
+      "id": "rbac.subject.ecommerce-module-order-create-default",
+      "path": "../../../../rbac/subject/singlepage/ecommerce-module/order/create-default"
+    },
+    {
+      "id": "rbac.subject.me-ecommerce-module-product-checkout-default",
+      "path": "../../../../rbac/subject/singlepage/me/ecommerce-module/product/checkout-default"
     }
   ],
   "figma": {

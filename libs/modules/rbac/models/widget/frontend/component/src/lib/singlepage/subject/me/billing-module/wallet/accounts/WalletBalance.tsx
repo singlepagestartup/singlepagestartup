@@ -56,12 +56,23 @@ export function WalletBalance({
   return (
     <section
       aria-label={ru ? "Остаток счёта" : "Account balance"}
-      className="min-w-0 rounded-2xl border bg-card p-5 sm:p-6"
+      className="min-w-0 rounded-2xl border border-border bg-card p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-5">
+      {personal && (
+        <h2 className="mb-5 text-sm font-semibold">
+          {wallet.bank?.title ??
+            (ru ? "Без обслуживающего банка" : "No servicing bank")}
+        </h2>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         {balance && currency ? (
           <div className="min-w-0">
-            <p className="my-1 break-words text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
+            {personal && (
+              <p className="text-sm text-muted-foreground">
+                {ru ? "Доступно" : "Available"}
+              </p>
+            )}
+            <p className="my-2 break-words text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
               {amount(balance.available)} {currency.code}
             </p>
             <p className="text-sm text-muted-foreground">
@@ -85,7 +96,7 @@ export function WalletBalance({
               (canDebit ? (
                 <Button
                   asChild
-                  className="w-fit shrink-0"
+                  className="min-h-11 w-fit rounded-xl font-semibold"
                   variant={personal ? "outline" : "default"}
                 >
                   <Link href={walletHref({ ...location, section: "transfer" })}>
@@ -93,7 +104,11 @@ export function WalletBalance({
                   </Link>
                 </Button>
               ) : (
-                <Button type="button" className="w-fit shrink-0" disabled>
+                <Button
+                  type="button"
+                  className="min-h-11 w-fit rounded-xl font-semibold"
+                  disabled
+                >
                   {transferLabel}
                 </Button>
               ))}
@@ -122,12 +137,17 @@ export function WalletBalance({
                 data-id={row.currencyId}
                 data-variant={variant}
                 aria-pressed={balance?.currencyId === row.currencyId}
-                className="grid min-w-0 gap-1 rounded-xl border p-3 text-left text-sm hover:bg-muted aria-pressed:border-foreground/30 aria-pressed:bg-muted/60"
+                className="grid min-w-0 gap-2 rounded-xl p-3 text-start text-sm hover:bg-muted aria-pressed:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2"
                 onClick={() => onCurrencyChange(row.currencyId)}
               >
                 <span className="flex flex-wrap items-center justify-between gap-2">
-                  <strong>{item.code}</strong>{" "}
-                  <span className="font-medium tabular-nums">
+                  <strong>
+                    {item.code}
+                    {balance?.currencyId === row.currencyId && (
+                      <span aria-hidden> ✓</span>
+                    )}
+                  </strong>{" "}
+                  <span className="text-end font-medium tabular-nums">
                     {amount(row.available)}
                   </span>
                 </span>

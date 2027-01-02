@@ -1,5 +1,10 @@
 "use client";
 import {
+  action as publicationContent,
+  type IProps as IPublicationContentProps,
+  type IResult as IPublicationContentResult,
+} from "./publication-content";
+import {
   action as content,
   type IProps as IContentProps,
   type IResult as IContentResult,
@@ -26,18 +31,22 @@ import {
 export { Provider, queryClient } from "@sps/shared-frontend-client-api";
 
 export type IProps = {
+  IPublicationContentProps: IPublicationContentProps;
   IContentProps: IContentProps;
   IPreviewTextProps: IPreviewTextProps;
   IDownloadProps: IDownloadProps;
 };
 
 export type IResult = {
+  IPublicationContentResult: IPublicationContentResult;
   IContentResult: IContentResult;
   IPreviewTextResult: IPreviewTextResult;
   IDownloadResult: IDownloadResult;
 };
 
 export const api = {
+  /** @summary Read the original media of a public article widget by file ID. Requires separate record and byte permissions. */
+  publicationContent,
   content,
   ...factory<IModel>({
     queryClient,

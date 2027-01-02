@@ -287,16 +287,43 @@ export async function submitDeposit(
   await page.waitForURL(walletUrl(walletId));
 }
 
+export async function readRegistrationWallet(page, bank) {
+  const title = "Основной счёт";
+  await visit(page, walletPath);
+  const primary = page
+    .getByRole("main")
+    .getByRole("link")
+    .filter({ hasText: title });
+  await primary.filter({ hasText: bank }).waitFor();
+  expect(await primary.count()).toBe(1);
+  await primary.click();
+  await selectWallet(page, title);
+  const walletId = new URL(page.url()).pathname.split("/").at(-1);
+  expect(walletId).toMatch(/^[a-f0-9-]{36}$/i);
+  const usd = await readBalance(await selectCurrency(page, "USD"), "USD");
+  const rub = await readBalance(await selectCurrency(page, "RUB"));
+  return { title, walletId, bank, usd, rub };
+}
+
 export async function fundPersonalWallet(
   page,
   { title, bank, email, cents, currencies = ["RUB"] },
 ) {
-  expect(cents).toBeGreaterThan(0);
   const wallet = await openPersonalWallet(page, title, bank, currencies);
+  return fundWallet(page, wallet, email, cents);
+}
+
+export async function fundRegistrationWallet(page, { bank, email, cents }) {
+  const wallet = await readRegistrationWallet(page, bank);
+  return fundWallet(page, wallet, email, cents);
+}
+
+async function fundWallet(page, wallet, email, cents) {
+  expect(cents).toBeGreaterThan(0);
   const before = await readBalance(await selectCurrency(page, "RUB"));
   expect(before).toBe(0);
   await submitDeposit(page, wallet, email, cents);
-  await selectWallet(page, title);
+  await selectWallet(page, wallet.title);
   const after = await readBalance(await selectCurrency(page, "RUB"));
   expect(after).toBe(before + cents);
   await link(page, "Транзакции").click();

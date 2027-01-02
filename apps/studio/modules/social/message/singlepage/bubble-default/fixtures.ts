@@ -13,14 +13,16 @@ export const defaultReactionOptions = [
 
 export const defaultSocialMessageBubbleDefaultProps: SocialMessageBubbleDefaultProps =
   {
+    id: "message-review",
     author: "Jane Cooper",
     role: "Product lead",
-    body: "Let's keep this thread tied to the website-builder widget migration and attach screenshots from Storybook after the next pass.",
+    body: "I’ve attached our meeting notes. Can you check the delivery dates before we send the proposal?",
     time: "10:42",
     side: "incoming",
     attachments: [
       {
-        name: "storybook-chat-review.md",
+        id: "file-review",
+        name: "meeting-notes.md",
         size: "18 KB",
       },
     ],

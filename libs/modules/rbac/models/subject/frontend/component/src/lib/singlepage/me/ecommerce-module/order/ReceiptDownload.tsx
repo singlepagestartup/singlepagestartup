@@ -1,5 +1,6 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { useState } from "react";
 import { downloadOrderArtifact } from "../../../ecommerce-module/order/create-default/customer-work/OrderResult";
 
@@ -38,7 +39,7 @@ export function ReceiptDownload({
         type="button"
         onClick={download}
         disabled={pending}
-        className="inline-flex min-h-11 items-center rounded-xl border border-border px-4 text-sm font-medium disabled:opacity-50"
+        className={settingsFormStyles.secondary}
       >
         {ru ? "Скачать чек" : "Download receipt"}
       </button>

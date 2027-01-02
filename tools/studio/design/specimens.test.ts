@@ -98,6 +98,40 @@ describe("required Design specimens", () => {
   });
 
   /**
+   * BDD Scenario: Check the localized document against the resolved project kit
+   * Given the Russian framework documents both themes
+   * When a Startup kit omits the standard table and the theme pair
+   * Then both omissions are reported while optional work pages remain optional
+   */
+  test("checks Russian headings and theme columns in inherited Design rules", async () => {
+    const root = await workspace({
+      "design/singlepage.md": `# Дизайн
+### Цвета по назначению
+
+| Роль | Светлая тема | Тёмная тема |
+| --- | --- | --- |
+| Фон | #ffffff | #111111 |
+
+## Интерфейс и поверхности продуктов
+
+Правила.`,
+      "design/singlepage/layout.yaml": layout,
+      "design/singlepage/kit.html": kit(everySpecimen),
+      "design/startup/layout.yaml": layout,
+      "design/startup/kit.html": kit(
+        Object.keys(requiredSpecimens).filter((id) => id !== "data-table"),
+      ),
+    });
+
+    expect(
+      (await findMissingSpecimens(root)).map(({ requirement }) => requirement),
+    ).toEqual([
+      "Design declares a `data-table` specimen",
+      "Design declares a `dark-pair` specimen",
+    ]);
+  });
+
+  /**
    * BDD Scenario: Icon cards do not replace the icon system
    * Given the interface kit renders icon cards but no dedicated Icons block
    * When the workspace is validated

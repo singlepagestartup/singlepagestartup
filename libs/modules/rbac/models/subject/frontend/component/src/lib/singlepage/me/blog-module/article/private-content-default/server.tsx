@@ -41,6 +41,8 @@ async function section(id: string, articleId: string, language: string) {
     widget.variant === "hidden"
   )
     return null;
+  // This renderer needs the ordered material graph and file slots from the scoped reader.
+  if (widget.variant === "content-protected-rich") return undefined;
   return (
     <BlogModulePlacement
       key={id}
@@ -54,6 +56,9 @@ async function section(id: string, articleId: string, language: string) {
         isServer
         language={language}
         variant={widget.variant as any}
+        {...(widget.variant === "content-rich" && {
+          typography: "article" as const,
+        })}
         dataSource="props"
         data={widget}
       />

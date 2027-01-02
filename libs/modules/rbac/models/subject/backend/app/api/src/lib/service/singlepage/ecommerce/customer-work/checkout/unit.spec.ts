@@ -365,7 +365,7 @@ it.each(["web", "telegram"] as const)(
 );
 
 it.each([
-  [{ slug: "token", symbol: "SPS" }, "≈ 3 SPS"],
+  [{ slug: "usd", symbol: "$" }, "2,5 $"],
   [{ slug: "rub", symbol: "₽" }, "2,5 ₽"],
 ] as const)("formats the checkout notice for %o", async (currency, display) => {
   const f = fixture(currency, "2.5");

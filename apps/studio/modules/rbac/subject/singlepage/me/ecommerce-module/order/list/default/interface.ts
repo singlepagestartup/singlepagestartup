@@ -1,27 +1,9 @@
 export const variant = "me-ecommerce-module-order-list";
-
-export type IRepeatState =
-  "idle" | "confirmation" | "pending" | "success" | "error";
-
-export interface IOrder {
-  id: string;
-  date: string;
-  total: string;
-  status: string;
-  canRepeatPayment?: boolean;
-}
-
 export interface ISubjectOrderListProps {
-  variant?: "me-ecommerce-module-order-list";
+  variant?: typeof variant;
   empty?: boolean;
-  repeatState?: IRepeatState;
-  repeatOutcome?: "success" | "error";
+  language?: "ru" | "en";
+  orderHrefs?: Record<string, string>;
 }
-
-type IVariantInputs = NonNullable<ISubjectOrderListProps>;
-
-export interface IComponentProps extends Omit<IVariantInputs, "variant"> {
-  variant?: "me-ecommerce-module-order-list";
-}
-
+export interface IComponentProps extends ISubjectOrderListProps {}
 export interface IComponentPropsExtended extends IComponentProps {}

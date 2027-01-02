@@ -14,4 +14,3 @@ export type {
 } from "./interface";
 
 export type { IShowcaseItem } from "./singlepage/content-showcase/interface";
-export { ServiceCard } from "./singlepage/content-service-list/ServiceCard";

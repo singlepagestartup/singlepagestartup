@@ -1,3 +1,4 @@
+import type { IWorkPageSlots } from "./content-ecommerce-default/interface";
 import type {
   IWalletPresentationSlots,
   IComponentProps as IContentWalletAccounts,
@@ -94,4 +95,7 @@ export type IComponentProps =
   | never;
 
 export interface IPresentationSlots
-  extends IServiceDetailPresentationSlots, IWalletPresentationSlots {}
+  extends
+    IServiceDetailPresentationSlots,
+    IWalletPresentationSlots,
+    IWorkPageSlots {}

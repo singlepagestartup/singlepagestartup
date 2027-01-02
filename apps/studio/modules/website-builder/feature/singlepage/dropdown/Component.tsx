@@ -98,7 +98,7 @@ export function FeatureDropdown(props?: IComponentProps) {
             />
           </span>
         </summary>
-        <div className="px-4 pb-5 text-sm leading-7 text-muted-foreground group-open:text-black">
+        <div className="mx-4 border-white pb-5 pt-4 text-sm leading-7 text-muted-foreground group-open:border-t group-open:text-black">
           {answer}
         </div>
       </details>

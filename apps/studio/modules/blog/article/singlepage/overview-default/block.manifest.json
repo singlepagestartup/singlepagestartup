@@ -2,7 +2,7 @@
   "$schema": "../../../../../block.schema.json",
   "id": "blog.article.overview-default",
   "title": "Blog Article / Overview Default",
-  "description": "Singlepage article model overview that composes article.cover and article.detail.",
+  "description": "The article combines its cover, rich text, public headings and ordered widget slots.",
   "layer": "singlepage",
   "state": "draft",
   "source": {

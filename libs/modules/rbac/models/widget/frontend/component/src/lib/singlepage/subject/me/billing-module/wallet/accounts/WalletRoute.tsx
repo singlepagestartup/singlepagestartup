@@ -129,7 +129,10 @@ function Accounts({
   function content() {
     if (denied || active.isError)
       return (
-        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card p-5 text-sm"
+        >
           {denied
             ? storeId
               ? ru
@@ -141,7 +144,12 @@ function Accounts({
             : ru
               ? "Не удалось загрузить счета."
               : "Could not load accounts."}
-          <Button type="button" variant="outline" onClick={refresh}>
+          <Button
+            type="button"
+            className="min-h-11 w-fit rounded-xl"
+            variant="outline"
+            onClick={refresh}
+          >
             {ru ? "Повторить" : "Retry"}
           </Button>
         </div>

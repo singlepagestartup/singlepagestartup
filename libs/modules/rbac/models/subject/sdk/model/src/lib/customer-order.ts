@@ -18,8 +18,6 @@ export interface ICustomerOrderDelivery {
 }
 
 export interface ICustomerOrderCheckout {
-  /** Older cached customer-order response. */
-  tokenExpenses?: ICustomerOrderMoney & { currencySlug?: string };
   workExpenses?: ICustomerOrderMoney & { currencySlug?: string };
   email?: string;
   paymentProvider?: string;

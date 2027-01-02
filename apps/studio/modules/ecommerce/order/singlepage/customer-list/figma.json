@@ -1,0 +1,21 @@
+{
+  "componentName": "ecommerce.order",
+  "pageName": "ecommerce",
+  "variantName": "customer-list",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "ecommerce.order.customer-list",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "ecommerce/order/singlepage/customer-list",
+    "sps.figma.component": "ecommerce.order",
+    "sps.figma.variant": "customer-list",
+    "sps.source.module": "ecommerce",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "order",
+    "sps.source.variant": "customer-list",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/ecommerce/order/singlepage/customer-list/Component.tsx",
+    "sps.code.story": "apps/studio/modules/ecommerce/order/singlepage/customer-list/Component.stories.tsx"
+  }
+}

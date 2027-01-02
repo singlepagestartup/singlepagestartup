@@ -7,7 +7,7 @@ const workflow = demoWorkflows.workflows[0];
 
 const meta = {
   id: "modules-crm-models-widget-singlepage-workflow-editor",
-  title: "Modules/CRM/Widget/Singlepage/workflow-editor",
+  title: "Modules/CRM/Widget/Singlepage/Workflow/Editor",
   component: Widget,
   parameters: { layout: "padded" },
   args: {
@@ -23,7 +23,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { name: "default" };
+export const Default: Story = {};
 export const NewWorkflow: Story = {
   args: {
     initialWorkflow: {

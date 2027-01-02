@@ -4,6 +4,7 @@ import { twMerge } from "tailwind-merge";
 
 export function Component({
   id,
+  recordId,
   className,
   eyebrow,
   title,
@@ -72,6 +73,7 @@ export function Component({
       data-ds-block="website-builder.widget.content-feature-split"
       data-module="website-builder"
       data-model="widget"
+      data-id={recordId}
       data-variant="content-feature-split"
       className={twMerge(
         `w-full min-w-0 outline-none ${appearance === "muted" ? "border-y border-border bg-muted" : "bg-background"}`,

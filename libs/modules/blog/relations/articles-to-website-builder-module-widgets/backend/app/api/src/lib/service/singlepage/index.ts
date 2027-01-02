@@ -12,7 +12,8 @@ interface IPublicationSlider {
   fileIds: string[];
 }
 
-interface IPrivateTextWidget {
+interface IPublicationWidget {
+  hasMaterial?: boolean;
   articleId: string;
   orderIndex: number;
   title: Record<string, string>;
@@ -64,58 +65,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return result;
   }
 
-  // The article lock covers placement order, the widget graph and the saved body.
-  async replacePublicationSliders(
-    articleId: string,
-    blocks: IPublicationSlider[],
-  ) {
-    return this.repository.inTransaction(async () => {
-      const placements = await this.sliderPlacements(articleId);
-      const remaining = new Map(placements.map((link) => [link.id, link]));
-      const gallery = this.modules.websiteBuilder.widget.publicationSlider;
-      type Gallery = Awaited<ReturnType<typeof gallery.create>>;
-      const sliders: (Omit<Gallery, "slides"> & { placementId: string })[] = [];
-      const slides: Gallery["slides"] = [];
-      for (const [orderIndex, block] of blocks.entries()) {
-        if (!block.id) {
-          const { slides: added, ...slider } = await gallery.create(
-            block.fileIds,
-          );
-          const created = await this.create({
-            data: {
-              articleId,
-              websiteBuilderModuleWidgetId: slider.widgetId,
-              variant: "inline-slider",
-              orderIndex,
-            },
-          });
-          sliders.push({ ...slider, placementId: created.id });
-          slides.push(...added);
-          continue;
-        }
-        const placement = remaining.get(block.id);
-        if (!placement) {
-          throw new Error(
-            "Conflict error. Publication carousel is unavailable",
-          );
-        }
-        remaining.delete(placement.id);
-        slides.push(
-          ...(await gallery.replace(
-            placement.websiteBuilderModuleWidgetId,
-            block.fileIds,
-          )),
-        );
-        if (placement.orderIndex !== orderIndex) {
-          await this.update({ id: placement.id, data: { orderIndex } });
-        }
-      }
-      for (const placement of remaining.values()) {
-        await gallery.replace(placement.websiteBuilderModuleWidgetId, []);
-        await this.delete({ id: placement.id });
-      }
-      return { sliders, slides };
-    });
+  publicationPlacements(articleId: string) {
+    return this.repository.publicationPlacements(articleId);
   }
 
   privatePlacements(articleId: string) {
@@ -126,7 +77,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.placementsForWidget(widgetId);
   }
 
-  async privateWidgets(placements: Array<typeof Table.$inferSelect>) {
+  async publicationWidgets(placements: Array<typeof Table.$inferSelect>) {
     if (!placements.length) {
       return [];
     }
@@ -147,24 +98,31 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  createPrivateTextWidget({
+  createPublicationWidget({
+    visibility,
+    hasMaterial,
     articleId,
     orderIndex,
     title,
     subtitle,
     description,
-  }: IPrivateTextWidget) {
+  }: IPublicationWidget & { visibility: "public" | "private" }) {
     return this.repository.inTransaction(async () => {
       const widget =
         await this.modules.websiteBuilder.widget.createPublicationWidget({
+          visibility,
+          hasMaterial,
           title,
           ...(subtitle && { subtitle }),
           description,
         });
-      const placement = await this.repository.createPrivatePlacement({
-        articleId,
-        orderIndex,
-        websiteBuilderModuleWidgetId: widget.id,
+      const placement = await this.create({
+        data: {
+          variant: visibility === "public" ? "default" : "private",
+          articleId,
+          orderIndex,
+          websiteBuilderModuleWidgetId: widget.id,
+        },
       });
       return { placement, widget };
     });
@@ -180,7 +138,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
-  updatePrivateTextWidget({
+  updatePublicationWidget({
+    visibility,
+    hasMaterial,
     articleId,
     placementId,
     orderIndex,
@@ -189,13 +149,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     description,
     exclusive,
     owner,
-  }: IPrivateTextWidget & {
+  }: IPublicationWidget & {
+    visibility: "public" | "private";
     placementId: string;
     exclusive?: boolean;
     owner?: { route: string; id: string };
   }) {
     return this.repository.inTransaction(async () => {
-      const placement = await this.repository.updatePrivatePlacement({
+      const placement = await this.repository.updatePublicationPlacement({
         id: placementId,
         articleId,
         orderIndex,
@@ -220,6 +181,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           title,
           ...(subtitle && { subtitle }),
           description,
+          variant:
+            visibility === "public" && !hasMaterial
+              ? "content-rich"
+              : "content-protected-rich",
           adminTitle: title?.ru || title?.en || undefined,
         },
       });
@@ -230,9 +195,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  reorderPrivatePlacements(articleId: string, orderedPlacementIds: string[]) {
+  reorderPublicationPlacements(
+    articleId: string,
+    orderedPlacementIds: string[],
+    placements: Array<typeof Table.$inferSelect>,
+  ) {
     return this.repository.inTransaction(async () => {
-      const placements = await this.repository.privatePlacements(articleId);
       const byId = new Map(
         placements.map((placement) => [placement.id, placement]),
       );
@@ -248,7 +216,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         if (byId.get(id)?.orderIndex === orderIndex) {
           continue;
         }
-        const updated = await this.repository.updatePrivatePlacement({
+        const updated = await this.repository.updatePublicationPlacement({
           id,
           articleId,
           orderIndex,
@@ -260,7 +228,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  async removePrivatePlacements(
+  async removePublicationPlacements(
     articleId: string,
     placementIds: string[],
     ownership?: { route: string; ownerIds: ReadonlyMap<string, string> },
@@ -269,7 +237,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       return;
     }
     return this.repository.inTransaction(async () => {
-      const placements = await this.repository.lockPrivatePlacements(
+      const placements = await this.repository.lockPublicationPlacements(
         articleId,
         placementIds,
       );

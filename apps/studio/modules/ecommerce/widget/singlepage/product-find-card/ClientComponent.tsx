@@ -220,48 +220,58 @@ export function Component(props: IComponentProps) {
       ) : (
         props?.description
       )}
-      <CollectionToolbar
-        categories={categories}
-        category={category}
-        onCategoryChange={chooseCategory}
-        query={query}
-        onQueryChange={search}
-        searchLabel="Search services"
-      />
-      <p role="status" className="mb-6 text-sm text-muted-foreground">
-        {visibleProducts.length}{" "}
-        {visibleProducts.length === 1 ? "service" : "services"}
-      </p>
-      {visibleProducts.length ? (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {pageProducts.map((product) => (
+      {props.compact ? (
+        <div className="grid gap-5 md:grid-cols-2">
+          {products.map((product) => (
             <ProductCardRow key={product.id} product={product} />
           ))}
         </div>
       ) : (
-        <div className="rounded-3xl border border-border bg-card p-8 text-center">
-          <h2 className="text-2xl font-semibold">No services found</h2>
-          <p className="mt-3 text-base text-muted-foreground">
-            Try another search or category.
+        <>
+          <CollectionToolbar
+            categories={categories}
+            category={category}
+            onCategoryChange={chooseCategory}
+            query={query}
+            onQueryChange={search}
+            searchLabel="Search services"
+          />
+          <p role="status" className="mb-6 text-sm text-muted-foreground">
+            {visibleProducts.length}{" "}
+            {visibleProducts.length === 1 ? "service" : "services"}
           </p>
-          <Button
-            variant="secondary"
-            className="mt-6"
-            onClick={() => {
-              setQuery("");
-              setCategory("all");
-            }}
-          >
-            Clear filters
-          </Button>
-        </div>
+          {visibleProducts.length ? (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {pageProducts.map((product) => (
+                <ProductCardRow key={product.id} product={product} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-3xl border border-border bg-card p-8 text-center">
+              <h2 className="text-2xl font-semibold">No services found</h2>
+              <p className="mt-3 text-base text-muted-foreground">
+                Try another search or category.
+              </p>
+              <Button
+                variant="secondary"
+                className="mt-6"
+                onClick={() => {
+                  setQuery("");
+                  setCategory("all");
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          )}
+          <CollectionPagination
+            page={activePage}
+            pageSize={pageSize}
+            total={visibleProducts.length}
+            onPageChange={setPage}
+          />
+        </>
       )}
-      <CollectionPagination
-        page={activePage}
-        pageSize={pageSize}
-        total={visibleProducts.length}
-        onPageChange={setPage}
-      />
     </div>
   );
 }
@@ -309,4 +319,4 @@ const ProductCardRow = memo(function ProductCardRow({
 });
 
 const productOverviewStoryHref =
-  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--default";
+  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--service";

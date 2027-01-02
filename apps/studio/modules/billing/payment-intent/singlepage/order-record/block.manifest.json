@@ -1,0 +1,27 @@
+{
+  "id": "billing.payment-intent.order-record",
+  "title": "Намерение оплаты заказа",
+  "description": "Платёжные реквизиты в карточке заказа.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "payment-intent",
+    "variant": "order-record"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.payment-intent",
+    "pageName": "billing",
+    "variantName": "order-record",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

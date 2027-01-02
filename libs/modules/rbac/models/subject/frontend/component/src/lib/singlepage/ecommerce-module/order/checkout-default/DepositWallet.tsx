@@ -45,15 +45,15 @@ export function DepositWallet({
   const label = ru ? "Счёт для зачисления" : "Receiving account";
   const currency = currencyCode ? " " + currencyCode : "";
   return (
-    <div className="space-y-1.5 text-sm">
+    <div className="space-y-2 text-sm">
       {wallets.length > 0 && (
-        <label className="grid gap-1 font-medium">
+        <label className="grid gap-2 font-medium">
           {label}
           <Select
             ui="shadcn"
             aria-label={label}
             required
-            className="min-h-10 rounded-md bg-background"
+            className="min-h-12 rounded-xl bg-background"
             value={selected?.id ?? ""}
             onValueChange={onChange}
             placeholder={ru ? "Выберите счёт" : "Choose an account"}
@@ -86,7 +86,7 @@ export function DepositWallet({
       </p>
       {!loading && !wallets.length && (
         <a
-          className="underline"
+          className="inline-flex min-h-11 items-center rounded-xl underline focus-visible:outline-2 focus-visible:outline-offset-2"
           href={`/${language}/rbac/subjects/billing-module/wallets`}
         >
           {ru ? "Управление кошельками" : "Manage wallets"}

@@ -1,12 +1,12 @@
 {
   "id": "0460ec3a-5267-4783-8715-49761dfad30e",
   "createdAt": "2026-10-24T01:06:17.982Z",
-  "updatedAt": "2026-12-02T00:46:42.895Z",
+  "updatedAt": "2027-01-01T18:59:00.000Z",
   "variant": "product-list-default",
   "className": "",
   "anchor": null,
   "adminTitle": "Top up your RUB wallet",
-  "slug": "framework-journey-token-products",
+  "slug": "framework-journey-deposit-products",
   "title": {
     "en": "Top up your RUB wallet",
     "ru": "Пополнение рублёвого кошелька"

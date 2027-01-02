@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Widget } from "../../index";
 const meta = {
   id: "modules-file-storage-models-widget-singlepage-list",
-  title: "Modules/File-Storage/Widget/Singlepage/list",
+  title: "Modules/File-Storage/Widget/Singlepage/List",
   component: Widget,
   args: { variant: "list", count: 3, empty: false },
   argTypes: {
@@ -16,4 +16,3 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Empty: Story = { args: { empty: true } };
-export const Many: Story = { args: { count: 20 } };

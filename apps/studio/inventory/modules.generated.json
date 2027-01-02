@@ -4,8 +4,8 @@
   "totals": {
     "modules": 15,
     "entities": 67,
-    "variants": 1113,
-    "coveredVariants": 242,
+    "variants": 1169,
+    "coveredVariants": 243,
     "representedEntities": 67
   },
   "modules": [
@@ -386,6 +386,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/analytic/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/analytic/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -487,6 +493,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/billing/models/currency/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/currency/frontend/component/src/lib/singlepage/variants.ts",
@@ -508,7 +520,9 @@
           "storyFiles": [
             "apps/studio/modules/billing/currency/Skeleton.stories.tsx",
             "apps/studio/modules/billing/currency/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/billing/currency/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/billing/currency/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/billing/currency/singlepage/money-balance/Component.stories.tsx",
+            "apps/studio/modules/billing/currency/singlepage/money-label/Component.stories.tsx"
           ]
         },
         {
@@ -594,6 +608,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/billing/models/invoice/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/invoice/frontend/component/src/lib/singlepage/variants.ts",
@@ -603,7 +623,8 @@
           "storyFiles": [
             "apps/studio/modules/billing/invoice/Skeleton.stories.tsx",
             "apps/studio/modules/billing/invoice/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/billing/invoice/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/billing/invoice/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/billing/invoice/singlepage/order-record/Component.stories.tsx"
           ]
         },
         {
@@ -689,6 +710,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/billing/models/payment-intent/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/payment-intent/frontend/component/src/lib/singlepage/variants.ts",
@@ -698,7 +725,8 @@
           "storyFiles": [
             "apps/studio/modules/billing/payment-intent/Skeleton.stories.tsx",
             "apps/studio/modules/billing/payment-intent/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/billing/payment-intent/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/billing/payment-intent/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/billing/payment-intent/singlepage/order-record/Component.stories.tsx"
           ]
         },
         {
@@ -757,7 +785,10 @@
           "storyFiles": [
             "apps/studio/modules/billing/transaction/Skeleton.stories.tsx",
             "apps/studio/modules/billing/transaction/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/billing/transaction/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/billing/transaction/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/billing/transaction/singlepage/money-list/Component.stories.tsx",
+            "apps/studio/modules/billing/transaction/singlepage/money-receipt/Component.stories.tsx",
+            "apps/studio/modules/billing/transaction/singlepage/order-record/Component.stories.tsx"
           ]
         },
         {
@@ -816,7 +847,16 @@
           "storyFiles": [
             "apps/studio/modules/billing/wallet/Skeleton.stories.tsx",
             "apps/studio/modules/billing/wallet/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/billing/wallet/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/billing/wallet/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/deposit-option/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/employee-payout/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/money-assignments/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/money-balance/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/money-create-revenue/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/money-header/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/money-list/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/money-operation/Component.stories.tsx",
+            "apps/studio/modules/billing/wallet/singlepage/money-settings/Component.stories.tsx"
           ]
         },
         {
@@ -897,6 +937,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/billing/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/billing/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -1013,6 +1059,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
@@ -1030,7 +1082,6 @@
               "variantsFile": "libs/modules/blog/models/article/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": [
                 "blog.article.cover",
-                "blog.article.detail",
                 "blog.article.overview-default"
               ]
             },
@@ -1056,10 +1107,11 @@
             "apps/studio/modules/blog/article/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/blog/article/singlepage/card/Component.stories.tsx",
             "apps/studio/modules/blog/article/singlepage/cover/Component.stories.tsx",
-            "apps/studio/modules/blog/article/singlepage/detail/Component.stories.tsx",
             "apps/studio/modules/blog/article/singlepage/featured/Component.stories.tsx",
             "apps/studio/modules/blog/article/singlepage/overview-default/Component.stories.tsx",
             "apps/studio/modules/blog/article/singlepage/private-content-default/Component.stories.tsx",
+            "apps/studio/modules/blog/article/singlepage/publication-editor/Component.stories.tsx",
+            "apps/studio/modules/blog/article/singlepage/publication-list/Component.stories.tsx",
             "apps/studio/modules/blog/article/singlepage/related-default/Component.stories.tsx",
             "apps/studio/modules/blog/article/singlepage/row/Component.stories.tsx"
           ]
@@ -1147,6 +1199,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/blog/models/category/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/category/frontend/component/src/lib/singlepage/variants.ts",
@@ -1171,6 +1229,7 @@
             "apps/studio/modules/blog/category/Skeleton.stories.tsx",
             "apps/studio/modules/blog/category/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/blog/category/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/blog/category/singlepage/breadcrumb/Component.stories.tsx",
             "apps/studio/modules/blog/category/singlepage/button-default/Component.stories.tsx",
             "apps/studio/modules/blog/category/singlepage/card/Component.stories.tsx",
             "apps/studio/modules/blog/category/singlepage/overview-default/Component.stories.tsx"
@@ -1298,9 +1357,7 @@
               "variant": "article-overview-with-private-content-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "blog.widget.article-overview-with-private-content-default"
-              ]
+              "coveredBy": []
             },
             {
               "variant": "category-list-default",
@@ -1329,6 +1386,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -1346,7 +1409,6 @@
             "apps/studio/modules/blog/widget/singlepage/article-find-featured/Component.stories.tsx",
             "apps/studio/modules/blog/widget/singlepage/article-find-grid/Component.stories.tsx",
             "apps/studio/modules/blog/widget/singlepage/article-overview-default/Component.stories.tsx",
-            "apps/studio/modules/blog/widget/singlepage/article-overview-with-private-content-default/Component.stories.tsx",
             "apps/studio/modules/blog/widget/singlepage/category-find-card/Component.stories.tsx",
             "apps/studio/modules/blog/widget/singlepage/category-overview-default/Component.stories.tsx",
             "apps/studio/modules/blog/widget/singlepage/list/Component.stories.tsx",
@@ -1650,6 +1712,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/form/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/form/frontend/component/src/lib/singlepage/variants.ts",
@@ -1719,7 +1787,9 @@
           "storyFiles": [
             "apps/studio/modules/crm/funnel/Skeleton.stories.tsx",
             "apps/studio/modules/crm/funnel/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/crm/funnel/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/crm/funnel/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/crm/funnel/singlepage/store-list/Component.stories.tsx",
+            "apps/studio/modules/crm/funnel/singlepage/workflow-editor/Component.stories.tsx"
           ]
         },
         {
@@ -1800,6 +1870,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/input/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/input/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -1929,6 +2005,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/option/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/option/frontend/component/src/lib/singlepage/variants.ts",
@@ -2027,6 +2109,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/request/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/request/frontend/component/src/lib/singlepage/variants.ts",
@@ -2090,7 +2178,8 @@
           "storyFiles": [
             "apps/studio/modules/crm/stage/Skeleton.stories.tsx",
             "apps/studio/modules/crm/stage/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/crm/stage/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/crm/stage/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/crm/stage/singlepage/workflow-editor/Component.stories.tsx"
           ]
         },
         {
@@ -2178,6 +2267,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/step/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/step/frontend/component/src/lib/singlepage/variants.ts",
@@ -2241,7 +2336,12 @@
           "storyFiles": [
             "apps/studio/modules/crm/task/Skeleton.stories.tsx",
             "apps/studio/modules/crm/task/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/crm/task/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/crm/task/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/crm/task/singlepage/store-form/Component.stories.tsx",
+            "apps/studio/modules/crm/task/singlepage/store-list/Component.stories.tsx",
+            "apps/studio/modules/crm/task/singlepage/task-detail/Component.stories.tsx",
+            "apps/studio/modules/crm/task/singlepage/task-kanban/Component.stories.tsx",
+            "apps/studio/modules/crm/task/singlepage/task-table/Component.stories.tsx"
           ]
         },
         {
@@ -2322,6 +2422,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/crm/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/crm/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -2446,6 +2552,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
@@ -2457,7 +2569,12 @@
             "apps/studio/modules/ecommerce/attribute/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/ecommerce/attribute/singlepage/admin-v2-form/Component.stories.tsx",
             "apps/studio/modules/ecommerce/attribute/singlepage/admin-v2-select-input/Component.stories.tsx",
-            "apps/studio/modules/ecommerce/attribute/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/ecommerce/attribute/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/attribute/singlepage/store-form/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/attribute/singlepage/store-list/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/attribute/singlepage/store-overview/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/attribute/singlepage/store-select/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/attribute/singlepage/store-values/Component.stories.tsx"
           ]
         },
         {
@@ -2543,6 +2660,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/attribute-key/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/attribute-key/frontend/component/src/lib/singlepage/variants.ts",
@@ -2552,7 +2675,11 @@
           "storyFiles": [
             "apps/studio/modules/ecommerce/attribute-key/Skeleton.stories.tsx",
             "apps/studio/modules/ecommerce/attribute-key/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/ecommerce/attribute-key/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/ecommerce/attribute-key/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/attribute-key/singlepage/store-form/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/attribute-key/singlepage/store-list/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/attribute-key/singlepage/store-overview/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/attribute-key/singlepage/store-select/Component.stories.tsx"
           ]
         },
         {
@@ -2644,6 +2771,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/category/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/category/frontend/component/src/lib/singlepage/variants.ts",
@@ -2669,7 +2802,11 @@
             "apps/studio/modules/ecommerce/category/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/ecommerce/category/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/ecommerce/category/singlepage/card/Component.stories.tsx",
-            "apps/studio/modules/ecommerce/category/singlepage/overview-default/Component.stories.tsx"
+            "apps/studio/modules/ecommerce/category/singlepage/overview-default/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/category/singlepage/store-form/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/category/singlepage/store-list/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/category/singlepage/store-overview/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/category/singlepage/store-select/Component.stories.tsx"
           ]
         },
         {
@@ -2779,6 +2916,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/order/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "form-field-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/order/frontend/component/src/lib/singlepage/variants.ts",
@@ -2818,7 +2961,13 @@
             "apps/studio/modules/ecommerce/order/singlepage/checkout-payment-default/Component.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/checkout-payment-default/WalletSettlement.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/checkout-stepper-default/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/order/singlepage/customer-list/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/order/singlepage/customer-overview/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/order/singlepage/customer-purchases/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/order/singlepage/deposit-summary/Component.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/history-default/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/order/singlepage/store-list/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/order/singlepage/store-overview/Component.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/summary-default/Component.stories.tsx",
             "apps/studio/modules/ecommerce/order/singlepage/work-checkout/Component.stories.tsx"
           ]
@@ -2932,6 +3081,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "gallery",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/product/frontend/component/src/lib/singlepage/variants.ts",
@@ -2988,6 +3143,10 @@
             "apps/studio/modules/ecommerce/product/singlepage/overview-default/Component.stories.tsx",
             "apps/studio/modules/ecommerce/product/singlepage/overview-purchase/Component.stories.tsx",
             "apps/studio/modules/ecommerce/product/singlepage/pinned/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/product/singlepage/publication-select/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/product/singlepage/store-form/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/product/singlepage/store-list/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/product/singlepage/store-overview/Component.stories.tsx",
             "apps/studio/modules/ecommerce/product/singlepage/tier/Component.stories.tsx"
           ]
         },
@@ -3080,6 +3239,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/store/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "header-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/store/frontend/component/src/lib/singlepage/variants.ts",
@@ -3114,7 +3279,13 @@
             "apps/studio/modules/ecommerce/store/Skeleton.stories.tsx",
             "apps/studio/modules/ecommerce/store/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/ecommerce/store/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/ecommerce/store/singlepage/offer-editor/Component.stories.tsx"
+            "apps/studio/modules/ecommerce/store/singlepage/deposit-option/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/store/singlepage/offer-editor/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/store/singlepage/publication-filter/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/store/singlepage/store-form/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/store/singlepage/store-header/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/store/singlepage/store-list/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/store/singlepage/store-overview/Component.stories.tsx"
           ]
         },
         {
@@ -3214,6 +3385,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/ecommerce/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/ecommerce/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -3264,11 +3441,11 @@
             "apps/studio/modules/ecommerce/widget/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/ecommerce/widget/singlepage/category-find-card/Component.stories.tsx",
             "apps/studio/modules/ecommerce/widget/singlepage/category-overview-default/Component.stories.tsx",
+            "apps/studio/modules/ecommerce/widget/singlepage/deposit-find/Component.stories.tsx",
             "apps/studio/modules/ecommerce/widget/singlepage/list/Component.stories.tsx",
             "apps/studio/modules/ecommerce/widget/singlepage/product-find-card/Component.stories.tsx",
             "apps/studio/modules/ecommerce/widget/singlepage/product-find-tiers/Component.stories.tsx",
-            "apps/studio/modules/ecommerce/widget/singlepage/product-overview-default/Component.stories.tsx",
-            "apps/studio/modules/ecommerce/widget/singlepage/token-find/Component.stories.tsx"
+            "apps/studio/modules/ecommerce/widget/singlepage/product-overview-default/Component.stories.tsx"
           ]
         }
       ]
@@ -3373,7 +3550,19 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "publication-inline-image",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/file/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -3384,7 +3573,8 @@
             "apps/studio/modules/file-storage/file/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/file-storage/file/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/file-storage/file/singlepage/chat-attachment/Component.stories.tsx",
-            "apps/studio/modules/file-storage/file/singlepage/order-delivery/Component.stories.tsx"
+            "apps/studio/modules/file-storage/file/singlepage/order-delivery/Component.stories.tsx",
+            "apps/studio/modules/file-storage/file/singlepage/order-record/Component.stories.tsx"
           ]
         },
         {
@@ -3465,6 +3655,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/file-storage/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/file-storage/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -3577,6 +3773,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/host/models/layout/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/layout/frontend/component/src/lib/singlepage/variants.ts",
@@ -3591,6 +3793,7 @@
             "apps/studio/modules/host/layout/singlepage/admin-v2-select-input/Component.stories.tsx",
             "apps/studio/modules/host/layout/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/host/layout/singlepage/default/Component.stories.tsx",
+            "apps/studio/modules/host/layout/singlepage/profile/Component.stories.tsx",
             "apps/studio/modules/host/layout/singlepage/website/Component.stories.tsx"
           ]
         },
@@ -3847,7 +4050,6 @@
             "apps/studio/modules/host/page/singlepage/admin-v2-select-input/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/blog-module-article-find/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/blog-module-article-private-slug/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/blog-module-article-slug/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/blog-module-category-slug/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/composition/Component.stories.tsx",
@@ -3855,26 +4057,39 @@
             "apps/studio/modules/host/page/singlepage/ecommerce-module-category-slug/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/ecommerce-module-product-find/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/ecommerce-module-product-slug/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/ecommerce-module-token-find/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/framework-module-find/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/framework-module-slug/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/framework-service-detail/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/framework-service-list/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/framework/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/privacy/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-authentication-registration-split/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-authentication-reset-password/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-authentication-select-method-split/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-authentication-select-method/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-blog-module-publication-workspace/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-blog-module-publication-workspace/Editor.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Accounts.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/AttributeKeys.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Attributes.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Categories.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Customers.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Employees.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Funnels.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Offers.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Orders.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-crm-module-store-workspace/Tasks.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-customer-orders/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout-confirmation/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout-payment/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-ecommerce-module-order-checkout/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-money/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-money/WalletBalance.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-money/WalletExchange.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-money/WalletSettings.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-money/WalletTransactions.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-money/WalletTransfer.stories.tsx",
             "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-settings/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/root/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/seo-preview/Component.stories.tsx",
             "apps/studio/modules/host/page/singlepage/social-module-chat-id-thread-id/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/social-module-profile-slug-author/Component.stories.tsx",
-            "apps/studio/modules/host/page/singlepage/terms/Component.stories.tsx"
+            "apps/studio/modules/host/page/singlepage/social-module-chat-list/Component.stories.tsx",
+            "apps/studio/modules/host/page/singlepage/social-module-profile-slug-author/Component.stories.tsx"
           ]
         },
         {
@@ -3966,6 +4181,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/host/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/host/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -3980,7 +4201,8 @@
             "apps/studio/modules/host/widget/singlepage/admin-v2-select-input/Component.stories.tsx",
             "apps/studio/modules/host/widget/singlepage/admin-v2-table/Component.stories.tsx",
             "apps/studio/modules/host/widget/singlepage/default/Component.stories.tsx",
-            "apps/studio/modules/host/widget/singlepage/list/Component.stories.tsx"
+            "apps/studio/modules/host/widget/singlepage/list/Component.stories.tsx",
+            "apps/studio/modules/host/widget/singlepage/profile-navigation/Component.stories.tsx"
           ]
         }
       ]
@@ -4066,6 +4288,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/knowledge/models/chunk/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/knowledge/models/chunk/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4178,6 +4406,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/knowledge/models/source/frontend/component/src/lib/singlepage/variants.ts",
@@ -4273,6 +4507,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/notification/models/notification/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/notification/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4468,6 +4708,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/notification/models/topic/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/topic/frontend/component/src/lib/singlepage/variants.ts",
@@ -4558,6 +4804,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/notification/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/notification/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4659,6 +4911,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/action/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/action/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -4805,6 +5063,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/identity/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/identity/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -5014,6 +5278,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/role/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/role/frontend/component/src/lib/singlepage/variants.ts",
@@ -5204,7 +5474,9 @@
               "variant": "ecommerce-module-order-create-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
+              "coveredBy": [
+                "rbac.subject.ecommerce-module-order-create-default"
+              ]
             },
             {
               "variant": "ecommerce-module-order-delete-default",
@@ -5376,10 +5648,36 @@
               "variant": "me-ecommerce-module-product-checkout-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
+              "coveredBy": [
+                "rbac.subject.me-ecommerce-module-product-checkout-default"
+              ]
             },
             {
               "variant": "me-ecommerce-module-product-overview-default",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "me-ecommerce-module-store-crm-module-task-count",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "me-ecommerce-module-store-order-count",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "me-ecommerce-module-store-product-count",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "me-ecommerce-module-store-product-create",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -5470,7 +5768,9 @@
               "variant": "social-module-profile-chat-list-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
+              "coveredBy": [
+                "rbac.subject.social-module-profile-chat-list-default"
+              ]
             },
             {
               "variant": "social-module-profile-chat-message-list-default",
@@ -5482,7 +5782,9 @@
               "variant": "social-module-profile-chat-overview-default",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
+              "coveredBy": [
+                "rbac.subject.social-module-profile-chat-overview-default"
+              ]
             },
             {
               "variant": "social-module-profile-find",
@@ -5503,9 +5805,11 @@
             "apps/studio/modules/rbac/subject/singlepage/admin-v2-form/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/admin-v2-settings/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/ecommerce-module/order/create-default/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me-blog-module-article-create-default/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me-crm-module-form-default/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me-information/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/me-privacy/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me-social-module-profile-find-information/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/account/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/authentication/email-and-password/account-change/default/Component.stories.tsx",
@@ -5524,6 +5828,7 @@
             "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/order/detail/customer-default/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/order/list/customer-default/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/order/list/default/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/me/ecommerce-module/product/checkout-default/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/change-email/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/change-password/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/create/email-and-password/Component.stories.tsx",
@@ -5532,7 +5837,14 @@
             "apps/studio/modules/rbac/subject/singlepage/me/identity/create/telegram/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/delete/Component.stories.tsx",
             "apps/studio/modules/rbac/subject/singlepage/me/identity/find/information/Component.stories.tsx",
-            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/settings/default/Component.stories.tsx"
+            "apps/studio/modules/rbac/subject/singlepage/me/social-module/profile/id/settings/default/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/social-module-profile-chat-list-default/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/social-module-profile-chat-overview-default/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/store-customer-list/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/store-customer-overview/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/store-employee-form/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/store-employee-list/Component.stories.tsx",
+            "apps/studio/modules/rbac/subject/singlepage/store-employee-overview/Component.stories.tsx"
           ]
         },
         {
@@ -5613,6 +5925,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -5739,9 +6057,7 @@
               "variant": "subject-me-blog-module-publication-products",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.subject-me-blog-module-publication-products"
-              ]
+              "coveredBy": []
             },
             {
               "variant": "subject-me-blog-module-publication-workspace",
@@ -5779,7 +6095,9 @@
               "variant": "subject-me-crm-module-store-workspace",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": []
+              "coveredBy": [
+                "rbac.widget.subject-me-crm-module-store-workspace"
+              ]
             },
             {
               "variant": "subject-me-crm-module-task-create",
@@ -5814,6 +6132,14 @@
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
+            },
+            {
+              "variant": "subject-me-ecommerce-module-deposit-find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": [
+                "rbac.widget.subject-me-ecommerce-module-deposit-find"
+              ]
             },
             {
               "variant": "subject-me-ecommerce-module-offer-create",
@@ -5944,14 +6270,6 @@
               "coveredBy": []
             },
             {
-              "variant": "subject-me-ecommerce-module-token-find",
-              "scope": "singlepage",
-              "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "rbac.widget.subject-me-ecommerce-module-token-find"
-              ]
-            },
-            {
               "variant": "subject-me-profile-settings",
               "scope": "singlepage",
               "variantsFile": "libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -6006,20 +6324,18 @@
             "apps/studio/modules/rbac/widget/Skeleton.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/admin-v2-card/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/admin-v2-table/Component.stories.tsx",
-            "apps/studio/modules/rbac/widget/singlepage/framework-service-detail/Component.stories.tsx",
-            "apps/studio/modules/rbac/widget/singlepage/framework-service-list/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/list/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-authentication-registration-split/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-authentication-select-method-split/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-article-create/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-publication-editor/Component.stories.tsx",
-            "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-publication-products/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-blog-module-publication-workspace/Component.stories.tsx",
+            "apps/studio/modules/rbac/widget/singlepage/subject-me-crm-module-store-workspace/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-customer-order/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-customer-orders/Component.stories.tsx",
+            "apps/studio/modules/rbac/widget/singlepage/subject-me-ecommerce-module-deposit-find/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-ecommerce-module-product-list-default/Component.stories.tsx",
-            "apps/studio/modules/rbac/widget/singlepage/subject-me-ecommerce-module-token-find/Component.stories.tsx",
-            "apps/studio/modules/rbac/widget/singlepage/subject-me-profile-settings/Accounts.stories.tsx",
+            "apps/studio/modules/rbac/widget/singlepage/subject-me-profile-navigation/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-profile-settings/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-store-customer-work/Component.stories.tsx",
             "apps/studio/modules/rbac/widget/singlepage/subject-me-store-provider-settings/Component.stories.tsx",
@@ -6122,6 +6438,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/action/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/action/frontend/component/src/lib/singlepage/variants.ts",
@@ -6212,6 +6534,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/attribute/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -6407,6 +6735,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/chat/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/chat/frontend/component/src/lib/singlepage/variants.ts",
@@ -6416,7 +6750,9 @@
           "storyFiles": [
             "apps/studio/modules/social/chat/Skeleton.stories.tsx",
             "apps/studio/modules/social/chat/singlepage/admin-v2-card/Component.stories.tsx",
-            "apps/studio/modules/social/chat/singlepage/admin-v2-table/Component.stories.tsx"
+            "apps/studio/modules/social/chat/singlepage/admin-v2-table/Component.stories.tsx",
+            "apps/studio/modules/social/chat/singlepage/chat-list-default/Component.stories.tsx",
+            "apps/studio/modules/social/chat/singlepage/chat-overview-default/Component.stories.tsx"
           ]
         },
         {
@@ -6497,6 +6833,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/message/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/message/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -6660,6 +7002,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/profile/frontend/component/src/lib/singlepage/variants.ts",
@@ -6805,6 +7153,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/skill/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/skill/frontend/component/src/lib/singlepage/variants.ts",
@@ -6903,6 +7257,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/thread/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -7039,6 +7399,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/social/models/widget/frontend/component/src/lib/singlepage/variants.ts",
@@ -7148,6 +7514,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/startup/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/startup/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -7280,6 +7652,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/button/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -7468,6 +7846,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/buttons-array/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/buttons-array/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -7672,6 +8056,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/feature/frontend/component/src/lib/singlepage/variants.ts",
@@ -7830,6 +8220,12 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/logotype/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/logotype/frontend/component/src/lib/singlepage/variants.ts",
@@ -7934,7 +8330,19 @@
               "coveredBy": []
             },
             {
+              "variant": "find-by-id",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/slide/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
               "variant": "hidden",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/slide/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "photo",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slide/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -8027,6 +8435,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/slider/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/slider/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -8279,17 +8693,13 @@
               "variant": "content-service-detail",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-service-detail"
-              ]
+              "coveredBy": []
             },
             {
               "variant": "content-service-list",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
-              "coveredBy": [
-                "website-builder.widget.content-service-list"
-              ]
+              "coveredBy": []
             },
             {
               "variant": "content-showcase",
@@ -8331,6 +8741,12 @@
             },
             {
               "variant": "find",
+              "scope": "singlepage",
+              "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
+              "coveredBy": []
+            },
+            {
+              "variant": "find-by-id",
               "scope": "singlepage",
               "variantsFile": "libs/modules/website-builder/models/widget/frontend/component/src/lib/singlepage/variants.ts",
               "coveredBy": []
@@ -8387,8 +8803,6 @@
             "apps/studio/modules/website-builder/widget/singlepage/content-offer/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content-page-header/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content-rich/Component.stories.tsx",
-            "apps/studio/modules/website-builder/widget/singlepage/content-service-detail/Component.stories.tsx",
-            "apps/studio/modules/website-builder/widget/singlepage/content-service-list/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content-showcase/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content-steps/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/content-testimonials/Component.stories.tsx",
@@ -8401,7 +8815,8 @@
             "apps/studio/modules/website-builder/widget/singlepage/footer-compact/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/footer-default/Component.stories.tsx",
             "apps/studio/modules/website-builder/widget/singlepage/list/Component.stories.tsx",
-            "apps/studio/modules/website-builder/widget/singlepage/navbar-default/Component.stories.tsx"
+            "apps/studio/modules/website-builder/widget/singlepage/navbar-default/Component.stories.tsx",
+            "apps/studio/modules/website-builder/widget/singlepage/store-editor/Component.stories.tsx"
           ]
         }
       ]

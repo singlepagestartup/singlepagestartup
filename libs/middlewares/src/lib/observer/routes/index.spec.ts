@@ -30,15 +30,15 @@ describe("observer skipped routes", () => {
 
   it("keeps private publication mutations outside observer pipelines", () => {
     const profile = "/api/rbac/subjects/aaaa/social-module/profiles/bbbb";
-    expect(matcher.matches(`${profile}/publication-products`, "POST")).toBe(
-      true,
-    );
-    expect(matcher.matches(`${profile}/publications/cccc`, "DELETE")).toBe(
-      true,
-    );
-    expect(matcher.matches(`${profile}/publications/cccc/other`, "POST")).toBe(
-      false,
-    );
+    expect(
+      matcher.matches(`${profile}/blog-module/article-access-products`, "POST"),
+    ).toBe(true);
+    expect(
+      matcher.matches(`${profile}/blog-module/articles/cccc`, "DELETE"),
+    ).toBe(true);
+    expect(
+      matcher.matches(`${profile}/blog-module/articles/cccc/other`, "POST"),
+    ).toBe(false);
   });
 
   /**

@@ -8,7 +8,7 @@
     "singlepagestartup.studio.blockId": "ecommerce.product.overview-default",
     "singlepagestartup.studio.layer": "singlepage",
     "singlepagestartup.studio.syncKey": "ecommerce/product/singlepage/overview-default",
-    "singlepagestartup.studio.imports": "ecommerce.product.overview-purchase ecommerce.product.gallery ecommerce.product.card-related ecommerce.product.overview-cta website-builder.widget.content-feature-find-grid website-builder.widget.content-testimonials website-builder.widget.content-faq",
+    "singlepagestartup.studio.imports": "ecommerce.product.overview-purchase ecommerce.product.gallery website-builder.widget.content-feature-split website-builder.widget.content-rich",
     "sps.figma.component": "ecommerce.product",
     "sps.figma.variant": "overview-default",
     "sps.source.module": "ecommerce",

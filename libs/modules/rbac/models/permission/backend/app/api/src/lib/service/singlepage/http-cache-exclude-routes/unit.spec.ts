@@ -126,8 +126,8 @@ it.each(["GET", "HEAD"] as const)(
   (method) => {
     const profile = "2f0d0a4b-25af-43d6-a6f2-5a425784895c";
     for (const path of [
-      `${subject}/blog-module/publications`,
-      `${subject}/social-module/profiles/${profile}/publication-products`,
+      `${subject}/blog-module/articles/workspace`,
+      `${subject}/social-module/profiles/${profile}/blog-module/article-access-products`,
     ]) {
       expect(matcher.matches(path, method)).toBe(true);
     }

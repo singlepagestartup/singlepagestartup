@@ -18,7 +18,7 @@ function Component() {
 }
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-identity-delete",
-  title: "Modules/RBAC/Subject/Singlepage/me/identity/delete",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Identity/Delete",
   component: Component,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Component>;

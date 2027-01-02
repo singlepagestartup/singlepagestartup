@@ -21,7 +21,7 @@ function DepositAmountInput(props: IQuantityInputProps) {
     units >= props.min &&
     units <= props.max;
   return (
-    <div className="grid min-w-0 gap-1 text-xs font-medium">
+    <div className="grid min-w-0 gap-2 text-sm font-medium">
       <label htmlFor={props.id}>{props.label}</label>
       <Input
         id={props.id}
@@ -32,6 +32,7 @@ function DepositAmountInput(props: IQuantityInputProps) {
         placeholder="0.00"
         value={value}
         aria-invalid={!valid || undefined}
+        aria-describedby={!valid ? props.errorId : undefined}
         disabled={props.disabled}
         onChange={(event) => {
           const text = event.target.value;

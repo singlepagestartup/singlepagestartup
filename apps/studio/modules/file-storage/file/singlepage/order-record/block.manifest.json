@@ -1,0 +1,27 @@
+{
+  "id": "file-storage.file.order-record",
+  "title": "Чек заказа",
+  "description": "Платёжные реквизиты в карточке заказа.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "file-storage",
+    "entityType": "model",
+    "entity": "file",
+    "variant": "order-record"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "file-storage.file",
+    "pageName": "file-storage",
+    "variantName": "order-record",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

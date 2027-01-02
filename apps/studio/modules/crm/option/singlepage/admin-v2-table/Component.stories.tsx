@@ -3,7 +3,7 @@ import { Component as Option } from "../../index";
 
 const meta = {
   id: "modules-crm-models-option-singlepage-admin-v2-table",
-  title: "Modules/CRM/Option/Singlepage/admin-v2-table",
+  title: "Modules/CRM/Option/Singlepage/Admin/V2/Table",
   component: Option,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

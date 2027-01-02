@@ -1,0 +1,21 @@
+{
+  "componentName": "rbac.subject",
+  "pageName": "rbac",
+  "variantName": "store-customer-overview",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "rbac.subject.store-customer-overview",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "rbac/subject/singlepage/store-customer-overview",
+    "sps.figma.component": "rbac.subject",
+    "sps.figma.variant": "store-customer-overview",
+    "sps.source.module": "rbac",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "subject",
+    "sps.source.variant": "store-customer-overview",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/rbac/subject/singlepage/store-customer-overview/Component.tsx",
+    "sps.code.story": "apps/studio/modules/rbac/subject/singlepage/store-customer-overview/Component.stories.tsx"
+  }
+}

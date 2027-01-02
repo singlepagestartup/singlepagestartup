@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type Ref } from "react";
 import { Button, Icon, kit } from "./primitives";
 import { sectionChoiceClass, sectionIndicatorClass } from "./Tabs";
 
@@ -23,7 +23,7 @@ export function CategoryChoice({
       type="button"
       aria-pressed={active}
       onClick={() => onSelect?.(slug)}
-      className={`${sectionChoiceClass} ${active ? "bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)]" : "text-[var(--workspace-brand-muted)] hover:text-[var(--workspace-brand-foreground)]"}`}
+      className={`${sectionChoiceClass} flex-auto @max-[16rem]/toolbar:px-2 ${active ? "bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)]" : "text-[var(--workspace-brand-muted)] hover:bg-[var(--workspace-brand-foreground)]/8 hover:text-[var(--workspace-brand-foreground)] active:bg-[var(--workspace-brand-foreground)]/15"}`}
     >
       <span>{label}</span>
       {count !== undefined && (
@@ -40,6 +40,7 @@ interface ICollectionToolbarProps {
   query: string;
   onQueryChange: (value: string) => void;
   searchLabel: string;
+  searchRef?: Ref<HTMLInputElement>;
 }
 export function CollectionToolbar({
   categories,
@@ -48,14 +49,15 @@ export function CollectionToolbar({
   query,
   onQueryChange,
   searchLabel,
+  searchRef,
 }: ICollectionToolbarProps) {
   const id = useId();
   return (
-    <div className="mb-6 grid gap-3 rounded-3xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-3">
+    <div className="@container/toolbar flex min-w-0 flex-wrap items-center justify-between gap-3">
       <div
         role="group"
         aria-label="Фильтр по категории"
-        className="flex flex-wrap gap-1 rounded-xl bg-[var(--workspace-brand-background)] p-1"
+        className="flex w-full min-w-0 flex-wrap gap-1 rounded-xl bg-[var(--workspace-brand-background)] p-1 @[34rem]/toolbar:w-auto"
       >
         {categories.map((item) => (
           <CategoryChoice
@@ -66,13 +68,17 @@ export function CollectionToolbar({
           />
         ))}
       </div>
-      <label htmlFor={id} className="relative">
+      <label
+        htmlFor={id}
+        className="relative w-full min-w-0 @[34rem]/toolbar:w-2/5"
+      >
         <span className="sr-only">{searchLabel}</span>
         <Icon
           name="magnifying-glass"
           className={`pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 ${kit.muted}`}
         />
         <input
+          ref={searchRef}
           id={id}
           type="search"
           value={query}

@@ -3,6 +3,9 @@ export const variant =
 
 export interface ISubjectResetPasswordFormDefaultProps {
   variant?: "me-authentication-email-and-password-reset-password-form-default";
+  language?: "en" | "ru";
+  missingLink?: boolean;
+  requestHref?: string;
   title: string;
   description: string;
   passwordLabel: string;

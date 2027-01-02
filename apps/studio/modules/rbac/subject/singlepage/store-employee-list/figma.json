@@ -1,0 +1,21 @@
+{
+  "componentName": "rbac.subject",
+  "pageName": "rbac",
+  "variantName": "store-employee-list",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "rbac.subject.store-employee-list",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "rbac/subject/singlepage/store-employee-list",
+    "sps.figma.component": "rbac.subject",
+    "sps.figma.variant": "store-employee-list",
+    "sps.source.module": "rbac",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "subject",
+    "sps.source.variant": "store-employee-list",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/rbac/subject/singlepage/store-employee-list/Component.tsx",
+    "sps.code.story": "apps/studio/modules/rbac/subject/singlepage/store-employee-list/Component.stories.tsx"
+  }
+}

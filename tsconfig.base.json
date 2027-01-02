@@ -56,9 +56,13 @@
       "@sps/revalidation": ["./libs/middlewares/src/lib/revalidation/index.ts"],
       "@sps/http-cache": ["./libs/middlewares/src/lib/http-cache/index.ts"],
       "@sps/notification/*": ["./libs/modules/notification/*"],
-      "@sps/providers-db/diagnostics": ["./libs/providers/db/src/lib/diagnostics/index.ts"],
+      "@sps/providers-db/diagnostics": [
+        "./libs/providers/db/src/lib/diagnostics/index.ts"
+      ],
       "@sps/providers-db": ["./libs/providers/db/src/index.ts"],
-      "@sps/providers-db/schema": ["./libs/providers/db/src/lib/drizzle/schema.ts"],
+      "@sps/providers-db/schema": [
+        "./libs/providers/db/src/lib/drizzle/schema.ts"
+      ],
       "@sps/providers-db/consistency": [
         "./libs/providers/db/src/lib/consistency/index.ts"
       ],
@@ -159,8 +163,14 @@
       "@sps/ui-adapter/tiptap/content": [
         "./libs/shared/ui/adapter/src/lib/tiptap/content.tsx"
       ],
+      "@sps/ui-adapter/chat-workspace": [
+        "./libs/shared/ui/adapter/src/lib/chat-workspace/index.tsx"
+      ],
       "@sps/ui-adapter/toast": [
         "./libs/shared/ui/adapter/src/lib/toast/index.tsx"
+      ],
+      "@sps/ui-adapter/model-picker": [
+        "./libs/shared/ui/adapter/src/lib/model-picker/index.tsx"
       ],
       "@sps/ui-adapter/openai-work-model-picker": [
         "./libs/shared/ui/adapter/src/lib/model-picker/OpenAIWorkModelPicker.tsx"

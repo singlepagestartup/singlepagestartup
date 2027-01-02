@@ -147,6 +147,47 @@ function scenario(
 }
 
 scenario(
+  "hires once before funding exists and uses that same account for the first payment",
+  async ({ subject, storeId, first, create, profile }) => {
+    const agent = await create();
+    expect((await create()).id).toBe(agent.id);
+    const owners = subject.module.subjectsToBillingModuleWallets;
+    const accounts = await owners.accessible(agent.id);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]).toMatchObject({ variant: "default", workPayout: true });
+    const walletId = accounts[0].billingModuleWalletId;
+    const pending = (await profile(agent.id)).workPayout;
+    expect(pending?.selectedWalletId).toBe(walletId);
+    expect(pending?.bankStoreId).toBeUndefined();
+    const { billing, ecommerce } = subject.modules;
+    const balances = billing.walletsToCurrencies;
+    const currencies = await balances.currencyIdsByWallet([walletId]);
+    const codes = (await billing.currency.find())
+      .filter((row) => currencies.get(walletId)?.includes(row.id))
+      .map((row) => row.slug);
+    expect(codes).toEqual(expect.arrayContaining(["rub", "usd"]));
+    const { bank, usd } = await workAccounts(subject, storeId, first.id);
+    const assignments = ecommerce.storesToBillingModuleWallets;
+    expect((await profile(agent.id)).workPayout?.selectedWalletId).toBe(
+      walletId,
+    );
+    expect(await assignments.current({ walletId })).toEqual([]);
+    const payment = await subject.workPayment.storePayment({
+      storeId,
+      orderIds: [],
+      recipientId: agent.id,
+      currencyId: usd.id,
+    });
+    expect(payment.workFunding.recipientWalletId).toBe(walletId);
+    expect(await assignments.current({ walletId })).toMatchObject([
+      { storeId: bank.id, role: "servicing" },
+    ]);
+    expect(await owners.accessible(agent.id)).toHaveLength(1);
+    expect(await balances.total(walletId, usd.id)).toBe("0");
+  },
+);
+
+scenario(
   "keeps the employee's payout when ownership is revoked while waiting for the wallet",
   async ({
     subject,

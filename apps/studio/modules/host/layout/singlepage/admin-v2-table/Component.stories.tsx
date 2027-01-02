@@ -3,7 +3,7 @@ import { Component as Layout } from "../../index";
 
 const meta = {
   id: "modules-host-models-layout-singlepage-admin-v2-table",
-  title: "Modules/Host/Layout/Singlepage/admin-v2-table",
+  title: "Modules/Host/Layout/Singlepage/Admin/V2/Table",
   component: Layout,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

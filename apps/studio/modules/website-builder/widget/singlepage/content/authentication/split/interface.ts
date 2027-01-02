@@ -13,6 +13,7 @@ export interface IAuthenticationContent {
 export interface IAuthenticationContentProps {
   variant?: "content-authentication-split";
   content?: IAuthenticationContent;
+  language?: "ru" | "en";
   children?: ReactNode;
   media?: "cover" | "stack";
   asideIcon?: keyof typeof IconGlyphs;

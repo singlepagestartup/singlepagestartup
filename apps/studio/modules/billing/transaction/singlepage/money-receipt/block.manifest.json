@@ -1,0 +1,27 @@
+{
+  "id": "billing.transaction.money-receipt",
+  "title": "Квитанция",
+  "description": "Реквизиты проведённой операции.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "transaction",
+    "variant": "money-receipt"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.transaction",
+    "pageName": "billing",
+    "variantName": "money-receipt",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

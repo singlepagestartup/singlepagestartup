@@ -5,7 +5,7 @@ import { defaultFooterCompactProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-footer-compact",
-  title: "Modules/Website-Builder/Widget/Singlepage/footer-compact",
+  title: "Modules/Website-Builder/Widget/Singlepage/Footer/Compact",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

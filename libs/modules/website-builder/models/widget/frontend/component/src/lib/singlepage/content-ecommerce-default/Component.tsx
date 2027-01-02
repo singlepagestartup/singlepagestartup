@@ -8,6 +8,34 @@ export function Component(props: IComponentPropsExtended) {
   const language = props.language || internationalization.defaultLanguage.code;
   const title = props.data.title?.[language];
   const subtitle = props.data.subtitle?.[language];
+  const workPage = props.slots?.workPage;
+  const heading = workPage && (workPage.title ?? title);
+  const showStoredTitle =
+    !workPage || (workPage.detailsLabel && title !== heading);
+  const intro =
+    (showStoredTitle && title) ||
+    subtitle ||
+    props.data.description?.[language] ? (
+      <header className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1 lg:z-10">
+        {showStoredTitle && title ? (
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            {title}
+          </h2>
+        ) : null}
+        {subtitle ? (
+          <TipTapContent
+            className="text-sm leading-6 text-muted-foreground"
+            typography="inherit"
+            value={subtitle}
+          />
+        ) : null}
+        {props.data.description?.[language] ? (
+          <div className="text-base leading-7 text-muted-foreground">
+            <TipTap value={props.data.description[language] || ""} />
+          </div>
+        ) : null}
+      </header>
+    ) : null;
   return (
     <section
       id={props.data.anchor || undefined}
@@ -23,30 +51,25 @@ export function Component(props: IComponentPropsExtended) {
         props.className,
       )}
     >
-      {title || subtitle || props.data.description?.[language] ? (
-        <header className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1 lg:z-10">
-          {title ? (
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              {title}
-            </h2>
-          ) : null}
-          {subtitle ? (
-            <TipTapContent
-              className="text-sm leading-6 text-muted-foreground"
-              typography="inherit"
-              value={subtitle}
-            />
-          ) : null}
-          {props.data.description?.[language] ? (
-            <div className="text-base leading-7 text-muted-foreground">
-              <TipTap value={props.data.description[language] || ""} />
-            </div>
-          ) : null}
+      {heading && (
+        <header className="flex min-h-11 min-w-0 items-center">
+          <h1 className="min-w-0 text-3xl font-semibold leading-9 tracking-tight text-foreground [overflow-wrap:anywhere]">
+            {heading}
+          </h1>
         </header>
-      ) : null}
+      )}
+      {!workPage?.detailsLabel && intro}
       <div className="w-full min-w-0 lg:has-[>[data-slot=content-with-sidebar]]:contents">
         {props.children}
       </div>
+      {workPage?.detailsLabel && intro && (
+        <details className="max-w-3xl text-sm">
+          <summary className="min-h-11 w-fit cursor-pointer rounded-xl py-3 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
+            {workPage.detailsLabel}
+          </summary>
+          {intro}
+        </details>
+      )}
     </section>
   );
 }

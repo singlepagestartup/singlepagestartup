@@ -1,6 +1,14 @@
+import type { ArticleCardProps } from "../card/interface";
 export const variant = "cover";
 
-export type ArticleCoverProps = { coverImage: string; title: string };
+export type ArticleCoverProps = {
+  coverImage: string;
+  title: string;
+  layout?: ArticleCardProps["layout"];
+  id?: string;
+  fileId?: string;
+  placementId?: string;
+};
 
 type IVariantInputs = NonNullable<
   Partial<ArticleCoverProps> & { variant?: "cover" }

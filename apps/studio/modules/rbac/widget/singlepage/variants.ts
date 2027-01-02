@@ -1,14 +1,13 @@
+import { Component as SubjectMeProfileNavigation } from "./subject-me-profile-navigation";
+import { Component as SubjectMeCrmModuleStoreWorkspace } from "./subject-me-crm-module-store-workspace";
 import { Component as SubjectMeWalletAccounts } from "./subject-me-wallet-accounts";
-import { Component as FrameworkServiceList } from "./framework-service-list";
-import { Component as FrameworkServiceDetail } from "./framework-service-detail";
 import { Component as SubjectMeCustomerOrder } from "./subject-me-customer-order";
 import { Component as SubjectMeCustomerOrders } from "./subject-me-customer-orders";
 import { Component as SubjectMeBlogModuleArticleCreate } from "./subject-me-blog-module-article-create";
 import { Component as SubjectMeBlogModulePublicationWorkspace } from "./subject-me-blog-module-publication-workspace";
 import { Component as SubjectMeBlogModulePublicationEditor } from "./subject-me-blog-module-publication-editor";
-import { Component as SubjectMeBlogModulePublicationProducts } from "./subject-me-blog-module-publication-products";
 import { Component as SubjectMeEcommerceModuleProductListDefault } from "./subject-me-ecommerce-module-product-list-default";
-import { Component as SubjectMeEcommerceModuleTokenFind } from "./subject-me-ecommerce-module-token-find";
+import { Component as SubjectMeEcommerceModuleDepositFind } from "./subject-me-ecommerce-module-deposit-find";
 import { Component as AdminV2Card } from "./admin-v2-card/index";
 import { Component as AdminV2Table } from "./admin-v2-table/index";
 import { Component as List } from "./list/index";
@@ -21,9 +20,9 @@ import { Component as SubjectMeStoreCustomerWork } from "./subject-me-store-cust
 import { Component as SubjectMeStoreProviderSettings } from "./subject-me-store-provider-settings";
 
 export const variants = {
+  "subject-me-profile-navigation": SubjectMeProfileNavigation,
+  "subject-me-crm-module-store-workspace": SubjectMeCrmModuleStoreWorkspace,
   "subject-me-wallet-accounts": SubjectMeWalletAccounts,
-  "framework-service-list": FrameworkServiceList,
-  "framework-service-detail": FrameworkServiceDetail,
   "subject-me-customer-order": SubjectMeCustomerOrder,
   "subject-me-customer-orders": SubjectMeCustomerOrders,
   "subject-me-store-provider-settings": SubjectMeStoreProviderSettings,
@@ -33,11 +32,10 @@ export const variants = {
     SubjectMeBlogModulePublicationWorkspace,
   "subject-me-blog-module-publication-editor":
     SubjectMeBlogModulePublicationEditor,
-  "subject-me-blog-module-publication-products":
-    SubjectMeBlogModulePublicationProducts,
   "subject-me-ecommerce-module-product-list-default":
     SubjectMeEcommerceModuleProductListDefault,
-  "subject-me-ecommerce-module-token-find": SubjectMeEcommerceModuleTokenFind,
+  "subject-me-ecommerce-module-deposit-find":
+    SubjectMeEcommerceModuleDepositFind,
   "admin-v2-card": AdminV2Card,
   "admin-v2-table": AdminV2Table,
   list: List,

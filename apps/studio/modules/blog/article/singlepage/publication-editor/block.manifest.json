@@ -1,0 +1,27 @@
+{
+  "id": "blog.article.publication-editor",
+  "title": "Редактор статьи",
+  "description": "Текст, блоки, доступ, обложка и SEO.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "blog",
+    "entityType": "model",
+    "entity": "article",
+    "variant": "publication-editor"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "blog.article",
+    "pageName": "blog",
+    "variantName": "publication-editor",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

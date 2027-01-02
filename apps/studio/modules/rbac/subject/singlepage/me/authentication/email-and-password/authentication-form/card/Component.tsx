@@ -1,3 +1,4 @@
+import englishCopy from "./content.en.json";
 import type { IComponentProps } from "./interface";
 import { Component as ClientComponent } from "./ClientComponent";
 
@@ -7,7 +8,9 @@ export function Component(props: IComponentProps = {}) {
   return (
     <ClientComponent
       variant={props.variant}
-      copy={props.copy}
+      language={props.language}
+      alternatives={props.alternatives}
+      copy={props.copy ?? (props.language === "en" ? englishCopy : undefined)}
       onSuccess={props.onSuccess}
     />
   );

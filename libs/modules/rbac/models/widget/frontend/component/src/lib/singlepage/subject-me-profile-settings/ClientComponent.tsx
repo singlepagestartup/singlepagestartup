@@ -1,5 +1,16 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { useId, useState } from "react";
+import {
+  KeyRound,
+  LibraryBig,
+  MessagesSquare,
+  Package,
+  ShieldCheck,
+  ShoppingBag,
+  UserRound,
+  Wallet,
+} from "lucide-react";
 import { ProfileSettingsPanel } from "@sps/social/models/profile/frontend/component";
 import { Select, Icon } from "@sps/ui-adapter";
 import Link from "next/link";
@@ -38,14 +49,26 @@ export function Component(props: IComponentPropsExtended) {
     </div>
   );
 }
+const sectionIcons = {
+  Profile: UserRound,
+  "Sign-in methods": KeyRound,
+  Transfers: Wallet,
+  Orders: Package,
+  Chats: MessagesSquare,
+  Publications: LibraryBig,
+  Purchases: ShoppingBag,
+  "Data and privacy": ShieldCheck,
+};
+const navItem =
+  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2";
 function Settings(props: ISettingsProps) {
   const ru = props.language === "ru";
   const pathname = usePathname();
   const router = useRouter();
   const id = useId();
-  const [section, setSection] = useState("Profile");
+  const [section, setSection] = useState<keyof typeof sectionIcons>("Profile");
   const logout = subjectApi.authenticationLogout({});
-  const sectionLabels: Record<string, string> = {
+  const sectionLabels: Record<keyof typeof sectionIcons, string> = {
     Profile: ru ? "Профиль" : "Profile",
     "Sign-in methods": ru ? "Способы входа" : "Sign-in methods",
     Transfers: ru ? "Счета и обмен" : "Accounts and exchange",
@@ -64,29 +87,13 @@ function Settings(props: ISettingsProps) {
     Publications: publicationHref({ language: props.language }),
     Chats: getLocalizedHref(pathname, "/social/chats"),
   };
-  const sections = [
-    "Profile",
-    "Sign-in methods",
-    "Transfers",
-    "Orders",
-    "Chats",
-    "Publications",
-    "Purchases",
-    "Data and privacy",
-  ];
+  const sections = Object.keys(sectionIcons) as (keyof typeof sectionIcons)[];
   return (
-    <section className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-      <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            {ru ? "Настройки аккаунта" : "Account settings"}
-          </h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-            {ru
-              ? "Измените профиль, способы входа и проверьте данные аккаунта."
-              : "Edit your profile, sign-in methods and account details."}
-          </p>
-        </div>
+    <section className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-4">
+        <h1 className="min-w-0 text-3xl font-semibold leading-9 tracking-tight text-foreground [overflow-wrap:anywhere]">
+          {ru ? "Настройки аккаунта" : "Account settings"}
+        </h1>
         <button
           type="button"
           disabled={logout.isPending}
@@ -98,13 +105,14 @@ function Settings(props: ISettingsProps) {
               ),
             })
           }
-          className="flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-5 text-sm font-semibold"
+          aria-busy={logout.isPending}
+          className={settingsFormStyles.secondary}
         >
           <Icon name="sign-out" className="size-4" />
           {ru ? "Выйти" : "Sign out"}
         </button>
       </header>
-      <div className="grid items-start gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
+      <div className="grid min-w-0 items-start gap-6 md:grid-cols-[minmax(14rem,24%)_minmax(0,1fr)]">
         <div className="min-w-0 md:hidden">
           <label
             className="mb-2 block text-sm font-medium"
@@ -114,13 +122,17 @@ function Settings(props: ISettingsProps) {
           </label>
           <Select
             ui="shadcn"
+            className="min-h-12 w-full rounded-xl border border-input bg-card px-4 py-2 text-left text-base whitespace-normal focus-visible:outline-2 focus-visible:outline-offset-2"
             id={`${id}-select`}
             aria-label={ru ? "Раздел настроек" : "Settings section"}
             value={section}
             onValueChange={(value) => {
               const href = destinations[value];
               if (href) router.push(href);
-              else setSection(value);
+              else {
+                const next = sections.find((key) => key === value);
+                if (next) setSection(next);
+              }
             }}
             options={sections.map((item) => ({
               value: item,
@@ -130,16 +142,25 @@ function Settings(props: ISettingsProps) {
         </div>
         <nav
           aria-label={ru ? "Настройки" : "Settings"}
-          className="sticky top-24 hidden space-y-1 md:block"
+          className="sticky top-24 hidden min-w-0 space-y-1 rounded-2xl border border-border bg-card p-3 md:block"
         >
-          {sections.map((item) =>
-            destinations[item] ? (
+          {sections.map((item) => {
+            const Glyph = sectionIcons[item];
+            const label = (
+              <>
+                <Glyph className="size-5 shrink-0" aria-hidden="true" />
+                {sectionLabels[item]}
+              </>
+            );
+            return destinations[item] ? (
               <Link
                 key={item}
                 href={destinations[item]!}
-                className="flex min-h-12 items-center rounded-xl px-7 py-3 text-sm font-medium text-muted-foreground hover:bg-card"
+                className={
+                  navItem + " text-muted-foreground hover:text-foreground"
+                }
               >
-                {sectionLabels[item]}
+                {label}
               </Link>
             ) : (
               <button
@@ -147,15 +168,17 @@ function Settings(props: ISettingsProps) {
                 type="button"
                 aria-current={section === item ? "page" : undefined}
                 onClick={() => setSection(item)}
-                className={`flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${section === item ? "bg-card" : "text-muted-foreground hover:bg-card"}`}
+                className={
+                  navItem +
+                  (section === item
+                    ? " bg-muted font-semibold"
+                    : " text-muted-foreground hover:text-foreground")
+                }
               >
-                <span
-                  className={`h-5 w-1 rounded-full ${section === item ? "bg-primary text-primary-foreground" : "bg-transparent"}`}
-                />
-                {sectionLabels[item]}
+                {label}
               </button>
-            ),
-          )}
+            );
+          })}
         </nav>
         <section
           aria-label={
@@ -164,11 +187,11 @@ function Settings(props: ISettingsProps) {
           className={
             section === "Purchases" || section === "Profile"
               ? "min-w-0"
-              : "min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6"
+              : "min-w-0 rounded-2xl border border-border bg-card p-5"
           }
         >
           {section === "Profile" && (
-            <ProfileSettingsPanel>
+            <ProfileSettingsPanel className="sm:p-5">
               <Subject
                 language={props.language}
                 isServer={false}
@@ -204,8 +227,9 @@ function Settings(props: ISettingsProps) {
                 {ru ? "Материалы и удаление" : "Materials and removal"}
               </h2>
               <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                Для выполнения ваших запросов сервис передаёт нужные материалы
-                внешним ИИ-провайдерам. Прочитайте,{" "}
+                {ru
+                  ? "Для выполнения ваших запросов сервис передаёт нужные материалы внешним ИИ-провайдерам. Прочитайте, "
+                  : "The service shares the materials needed to process your requests with external AI providers. Read "}
                 <Link
                   className="underline"
                   href={getLocalizedHref(pathname, "/privacy")}

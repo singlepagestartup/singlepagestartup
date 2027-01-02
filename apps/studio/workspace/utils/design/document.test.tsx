@@ -122,6 +122,25 @@ describe("fixed Design document and adjacent rules", () => {
       />,
     );
     const dom = new JSDOM(html).window.document;
+    for (const [id, control] of [
+      ["page-header", "button[aria-expanded]"],
+      ["record-cards", 'input[type="search"]'],
+      ["balance-card", 'fieldset input[type="radio"]'],
+      ["amount-table", "table caption"],
+      ["input-otp", 'input[autocomplete="one-time-code"]'],
+      ["input-group", 'input[inputmode="decimal"]'],
+      ["button-group", "output"],
+      ["toggle-group", 'button[aria-pressed="true"]'],
+      ["toggle", 'button[aria-pressed="false"]'],
+      ["kbd", "kbd"],
+    ]) {
+      const specimen = dom.querySelector(
+        `#interface-kit [data-specimen="${id}"]`,
+      );
+      expect(specimen?.querySelector(control)).toBeTruthy();
+      expect(specimen?.querySelector("details")).toBeNull();
+      expect(specimen?.querySelector("h3 + p")?.textContent).toBeTruthy();
+    }
     const rules = [...dom.querySelectorAll("[data-design-rules]")];
     expect(rules.map((el) => el.getAttribute("data-design-rules"))).toEqual([
       "overview",

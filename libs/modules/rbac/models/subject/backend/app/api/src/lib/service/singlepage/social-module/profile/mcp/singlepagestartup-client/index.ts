@@ -8,6 +8,7 @@ export const SINGLEPAGESTARTUP_MCP_RBAC_SUBJECT_TOKEN_EXCHANGE_PATH =
   "/internal/rbac-subject-token-exchange";
 
 export interface IMcpToolDefinition {
+  annotations?: { readOnlyHint?: boolean };
   name: string;
   title?: string;
   description?: string;
@@ -26,7 +27,14 @@ export class McpToolResultTooLarge extends Error {
   }
 }
 
+export interface IMcpMessageSource {
+  threadId: string;
+  messageId: string;
+  imageIds: string[];
+}
+
 export interface IMcpToolCallProps {
+  messageSource?: IMcpMessageSource;
   name: string;
   arguments?: Record<string, unknown>;
 }
@@ -46,7 +54,11 @@ interface IMcpWireClient {
     },
   ): Promise<IMcpListToolsResult>;
   callTool(
-    params: { name: string; arguments?: Record<string, unknown> },
+    params: {
+      name: string;
+      arguments?: Record<string, unknown>;
+      _meta?: Record<string, unknown>;
+    },
     resultSchema?: unknown,
     options?: {
       signal?: AbortSignal;
@@ -246,6 +258,9 @@ class SinglePageStartupMcpSession implements ISinglePageStartupMcpSession {
           {
             name: tool.name,
             arguments: props.arguments ?? {},
+            ...(props.messageSource && {
+              _meta: { "singlepagestartup.com/message": props.messageSource },
+            }),
           },
           undefined,
           {

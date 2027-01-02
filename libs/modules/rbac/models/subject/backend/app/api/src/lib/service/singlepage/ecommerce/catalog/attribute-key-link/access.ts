@@ -1,0 +1,14 @@
+import type {
+  Service as Catalog,
+  ICatalogResource,
+  IMutation,
+  IRecord,
+} from "..";
+
+export class Service implements ICatalogResource {
+  readonly entity = "attribute-keys-to-attributes";
+  constructor(protected readonly catalog: Catalog) {}
+  async authorize(props: IMutation, previous?: IRecord) {
+    await this.catalog.checkAttributeBinding(props, previous);
+  }
+}

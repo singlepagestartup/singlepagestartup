@@ -11,7 +11,6 @@ export function Component(props: IComponentProps) {
       discussion={props.discussion}
       order={props.order}
       delivery={props.delivery}
-      onBackToOffer={props.onBackToOffer}
     />
   );
 }

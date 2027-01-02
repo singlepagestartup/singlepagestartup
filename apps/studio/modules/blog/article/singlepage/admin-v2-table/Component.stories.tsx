@@ -3,7 +3,7 @@ import { Component as Article } from "../../index";
 
 const meta = {
   id: "modules-blog-models-article-singlepage-admin-v2-table",
-  title: "Modules/Blog/Article/Singlepage/admin-v2-table",
+  title: "Modules/Blog/Article/Singlepage/Admin/V2/Table",
   component: Article,
   argTypes: {
     empty: { control: "boolean" },

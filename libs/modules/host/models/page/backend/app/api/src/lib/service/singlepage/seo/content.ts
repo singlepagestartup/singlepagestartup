@@ -331,13 +331,19 @@ export function createMetadataContext(
         ["title", "subtitle"].includes(reference.path[0])
       ) {
         const field = reference.path[0] === "title" ? "title" : "description";
-        const override = metadataPathValue(
-          records[0],
-          ["metadata", "seo", field],
-          language,
-        );
-        if (typeof override === "string" && override.trim())
-          return plainText(override);
+        const article = records[0];
+        const text = (path: string[], locale: string) => {
+          const value = metadataPathValue(article, path, locale);
+          return typeof value === "string" ? plainText(value) : undefined;
+        };
+        const seoPath = ["metadata", "seo", field];
+        const local = text(seoPath, language) || text(reference.path, language);
+        // The article reader uses English when there is no translated heading.
+        // Never mix an English teaser into a translated article with an empty subtitle.
+        if (local || language === "en" || text(["title"], language))
+          return local;
+        if (!text(["title"], "en")) return undefined;
+        return text(seoPath, "en") || text(reference.path, "en");
       }
       const value = metadataPathValue(records[0], reference.path, language);
       return typeof value === "string" ? plainText(value) : value;

@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.attribute-key.store-overview",
+  "title": "Ключ атрибута · просмотр",
+  "description": "Свойства записи и связанные элементы каталога.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "attribute-key",
+    "variant": "store-overview"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.attribute-key",
+    "pageName": "ecommerce",
+    "variantName": "store-overview",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

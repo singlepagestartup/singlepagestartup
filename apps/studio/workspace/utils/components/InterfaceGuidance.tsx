@@ -31,11 +31,13 @@ export function IconRules() {
 
 export interface ISurfacePatternGuidanceProps {
   title: string;
+  heading?: string;
   context?: string;
 }
 
 export function SurfacePatternGuidance({
   title,
+  heading,
   context,
 }: ISurfacePatternGuidanceProps) {
   const guidance = useContext(InterfaceGuidanceContext);
@@ -46,7 +48,9 @@ export function SurfacePatternGuidance({
       className="mt-4 border-l-2 border-[var(--workspace-brand-accent)] pl-4 text-sm leading-6"
       data-pattern-guidance={title}
     >
-      <p className="font-semibold">{localizedHeading(pattern.title)}</p>
+      <p className="font-semibold">
+        {heading ?? localizedHeading(pattern.title)}
+      </p>
       {context ? (
         <p className="mt-1 text-[var(--workspace-brand-muted)]">{context}</p>
       ) : null}

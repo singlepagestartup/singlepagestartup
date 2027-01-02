@@ -1,6 +1,10 @@
 export const variant = "rbac-module-subject-me-authentication-reset-password";
 
 export interface IComponentVariantProps {
+  language?: "en" | "ru";
+  mode?: "request" | "reset";
+  missingLink?: boolean;
+  sent?: boolean;
   variant?: "rbac-module-subject-me-authentication-reset-password";
 }
 

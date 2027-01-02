@@ -1,7 +1,7 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { defaultSubjectMeProfileInformationProps } from "./fixtures";
-import { toast } from "sonner";
 import type {
   IComponentProps,
   SubjectMeProfileInformationProps,
@@ -112,6 +112,7 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
     ...defaultSubjectMeProfileInformationProps,
     ...props,
   };
+  const en = props.language === "en";
   const profile = props.profile;
   const [draft, setDraft] = useState({
     title: profile.title,
@@ -154,7 +155,9 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
       slugInput.current?.reportValidity();
       setInvalid(true);
       setMessage(
-        "Используйте строчные латинские буквы, цифры и одиночные дефисы.",
+        en
+          ? "Use lowercase Latin letters, digits and single hyphens."
+          : "Используйте строчные латинские буквы, цифры и одиночные дефисы.",
       );
       return false;
     }
@@ -172,7 +175,7 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
   }
   return (
     <article
-      className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6"
+      className="min-w-0 rounded-2xl border border-border bg-card p-5"
       data-ds-block="rbac.subject.me-social-module-profile-id-settings"
       data-profile-id={profile.id}
       data-ds-layer="singlepage"
@@ -182,12 +185,14 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
       data-subject-id={props.subjectId ?? session.account.subject?.id}
       data-variant={props?.variant ?? "me-social-module-profile-id-settings"}
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold">{title}</h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
-            {description}
-          </p>
+          {description && (
+            <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
+              {description}
+            </p>
+          )}
         </div>
         <Button
           ref={viewButton}
@@ -195,19 +200,27 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
           type="button"
           onClick={() => setViewOpen(true)}
         >
-          Открыть профиль
+          {en ? "Open profile" : "Открыть профиль"}
         </Button>
       </div>
       <form
         className="mt-6"
         onInvalidCapture={() => {
           setInvalid(true);
-          setMessage("Проверьте имя и адрес профиля перед сохранением.");
+          setMessage(
+            en
+              ? "Check your name and profile address before saving."
+              : "Проверьте имя и адрес профиля перед сохранением.",
+          );
         }}
         onSubmit={(event) => {
           event.preventDefault();
           if (!checkSlug()) {
-            setMessage("Этот адрес уже занят другим профилем в примере.");
+            setMessage(
+              en
+                ? "This profile address is taken."
+                : "Этот адрес уже занят другим профилем в примере.",
+            );
             slugInput.current?.focus();
             return;
           }
@@ -223,20 +236,21 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
           } catch {
             setInvalid(true);
             setMessage(
-              "Не удалось сохранить профиль. Попробуйте изображение меньшего размера.",
+              en
+                ? "Try a smaller image."
+                : "Не удалось сохранить профиль. Попробуйте изображение меньшего размера.",
             );
             return;
           }
           setSavedProfile(draft);
           setInvalid(false);
-          setMessage("");
-          toast.success("Профиль сохранён", {
-            description: "Изменения профиля сохранены в примере.",
-          });
+          setMessage(en ? "Profile saved." : "Профиль сохранён.");
         }}
       >
         <fieldset className="min-w-0 border-0 p-0">
-          <legend className="text-sm font-medium">Аватар</legend>
+          <legend className="text-sm font-medium">
+            {en ? "Avatar" : "Аватар"}
+          </legend>
           <div className="mt-3 flex flex-wrap items-center gap-4">
             <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl bg-muted">
               {avatar ? (
@@ -257,10 +271,10 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
                   type="button"
                   onClick={() => fileInput.current?.click()}
                 >
-                  Выбрать изображение
+                  {en ? "Choose image" : "Выбрать изображение"}
                 </Button>
                 <Button
-                  variant="plain"
+                  variant="danger"
                   type="button"
                   disabled={!avatar}
                   onClick={() => {
@@ -268,15 +282,18 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
                     setAvatar("");
                     setInvalid(false);
                     if (fileInput.current) fileInput.current.value = "";
-                    setMessage("Аватар удалён в этом примере.");
+                    setMessage(
+                      en ? "Avatar removed." : "Аватар удалён в этом примере.",
+                    );
                   }}
                 >
-                  Удалить
+                  {en ? "Remove" : "Удалить"}
                 </Button>
               </div>
               <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                PNG, JPEG, WebP или GIF до 2 МБ. Сохраните профиль, чтобы
-                применить изменения.
+                {en
+                  ? "PNG, JPEG, WebP or GIF up to 2 MB."
+                  : "PNG, JPEG, WebP или GIF до 2 МБ."}
               </p>
             </div>
             <input
@@ -284,7 +301,11 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif"
               className="sr-only"
-              aria-label="Выберите изображение для аватара"
+              aria-label={
+                en
+                  ? "Select an avatar image"
+                  : "Выберите изображение для аватара"
+              }
               tabIndex={-1}
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -301,7 +322,11 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
                   file.size > 2 * 1024 * 1024
                 ) {
                   setInvalid(true);
-                  setMessage("Выберите PNG, JPEG, WebP или GIF до 2 МБ.");
+                  setMessage(
+                    en
+                      ? "Choose a PNG, JPEG, WebP or GIF up to 2 MB."
+                      : "Выберите PNG, JPEG, WebP или GIF до 2 МБ.",
+                  );
                   return;
                 }
                 const upload = new FileReader();
@@ -311,13 +336,17 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
                   setAvatar(upload.result);
                   setInvalid(false);
                   setMessage(
-                    "Изображение выбрано. Сохраните профиль, чтобы применить его.",
+                    en
+                      ? "Save your profile to use the new image."
+                      : "Изображение выбрано. Сохраните профиль, чтобы применить его.",
                   );
                 };
                 upload.onerror = () => {
                   setInvalid(true);
                   setMessage(
-                    "Не удалось прочитать изображение. Попробуйте другой файл.",
+                    en
+                      ? "Could not read the image. Try another file."
+                      : "Не удалось прочитать изображение. Попробуйте другой файл.",
                   );
                 };
                 upload.readAsDataURL(file);
@@ -325,11 +354,12 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
             />
           </div>
         </fieldset>
-        <div className="mt-6 grid min-w-0 gap-5 lg:grid-cols-2">
+        <div className="mt-6 grid min-w-0 gap-4 lg:grid-cols-2">
           <label className="block min-w-0">
-            <span className="text-sm font-medium">Имя</span>
+            <span className="text-sm font-medium">{en ? "Name" : "Имя"}</span>
             <input
               name="title"
+              pattern={String.raw`.*\S.*`}
               required
               className={fieldClass}
               value={draft.title}
@@ -337,7 +367,9 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
             />
           </label>
           <label className="block min-w-0">
-            <span className="text-sm font-medium">Подзаголовок</span>
+            <span className="text-sm font-medium">
+              {en ? "Subtitle" : "Подзаголовок"}
+            </span>
             <input
               name="subtitle"
               className={fieldClass}
@@ -346,7 +378,9 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
             />
           </label>
           <label className="block min-w-0 lg:col-span-2">
-            <span className="text-sm font-medium">Описание</span>
+            <span className="text-sm font-medium">
+              {en ? "Description" : "Описание"}
+            </span>
             <textarea
               name="description"
               className={`${fieldClass} min-h-32`}
@@ -358,7 +392,7 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
           </label>
           <div className="min-w-0 lg:col-span-2">
             <label htmlFor={`${id}-slug`} className="text-sm font-medium">
-              Адрес профиля
+              {en ? "Profile address" : "Адрес профиля"}
             </label>
             <div className="mt-2 flex min-w-0 flex-wrap items-start gap-3">
               <input
@@ -374,15 +408,16 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
                 onChange={(event) => updateDraft("slug", event.target.value)}
               />
               <Button variant="secondary" type="button" onClick={checkSlug}>
-                Проверить адрес
+                {en ? "Check address" : "Проверить адрес"}
               </Button>
             </div>
             <p
               id={`${id}-slug-help`}
               className="mt-2 text-xs leading-5 text-muted-foreground"
             >
-              Строчные латинские буквы, цифры и одиночные дефисы. Проверяем
-              адрес только среди профилей этого примера.
+              {en
+                ? "Use lowercase Latin letters, digits and single hyphens."
+                : "Строчные латинские буквы, цифры и одиночные дефисы."}
             </p>
             <p
               role="status"
@@ -390,8 +425,12 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
             >
               {slugCheck
                 ? slugCheck.available
-                  ? "Адрес свободен в примере. Доступность на сервере не проверялась."
-                  : "Адрес уже занят другим профилем в примере."
+                  ? en
+                    ? "This address is available in this preview."
+                    : "Адрес свободен в примере. Доступность на сервере не проверялась."
+                  : en
+                    ? "This address is taken."
+                    : "Адрес уже занят другим профилем в примере."
                 : ""}
             </p>
           </div>
@@ -416,7 +455,11 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
             role="alert"
             className="mt-4 rounded-xl border border-destructive bg-destructive-surface p-4 text-sm text-destructive"
           >
-            <p className="font-semibold">Не удалось сохранить профиль</p>
+            <p className="font-semibold">
+              {en
+                ? "Could not save your profile"
+                : "Не удалось сохранить профиль"}
+            </p>
             <p className="mt-1 break-words leading-6">{message}</p>
           </div>
         ) : message ? (
@@ -436,7 +479,7 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
           <section
             role="dialog"
             aria-modal="true"
-            aria-label="Предпросмотр профиля"
+            aria-label={en ? "Profile preview" : "Предпросмотр профиля"}
             className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-card p-6"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
@@ -457,7 +500,7 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
               onClick={closePreview}
             >
               <X className="h-5 w-5" />
-              Закрыть предпросмотр
+              {en ? "Close preview" : "Закрыть предпросмотр"}
             </Button>
             {avatar ? (
               <img
@@ -466,7 +509,9 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
                 className="mb-5 h-24 w-24 rounded-2xl object-cover"
               />
             ) : null}
-            <h3 className="text-3xl font-semibold">{savedProfile.title}</h3>
+            <h3 className="text-3xl font-semibold [overflow-wrap:anywhere]">
+              {savedProfile.title}
+            </h3>
             <p className="mt-2 text-base text-muted-foreground">
               {savedProfile.subtitle}
             </p>
@@ -477,7 +522,7 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
               {savedProfile.slug}
             </p>
             <p className="mt-6 text-xs text-muted-foreground">
-              Предпросмотр профиля в примере
+              {en ? "Profile preview" : "Предпросмотр профиля в примере"}
             </p>
           </section>
         </div>
@@ -497,28 +542,15 @@ function Button({
   variant?: "primary" | "secondary" | "plain" | "danger";
   ref?: React.Ref<HTMLButtonElement>;
 }) {
-  const appearances = {
-    primary: "bg-primary text-primary-foreground enabled:hover:brightness-95",
-    secondary:
-      "border border-border bg-card text-foreground enabled:hover:bg-muted",
-    plain: "text-muted-foreground enabled:hover:text-foreground",
-    danger:
-      "border border-destructive-border bg-destructive-surface text-destructive enabled:hover:brightness-95",
-  };
   return (
     <button
       {...props}
       type={type}
-      className={mergeButtonClass(
-        "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
-        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
-        appearances[variant],
-        className,
-      )}
+      className={mergeButtonClass(settingsFormStyles[variant], className)}
     />
   );
 }
 
 const fieldClass =
-  "mt-2 min-h-12 w-full rounded-xl border border-border bg-card px-4 py-2.5 text-base text-foreground outline-none transition focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground aria-[invalid=true]:border-destructive";
+  "mt-2 min-h-12 w-full rounded-xl border border-border bg-card px-4 py-2.5 text-base text-foreground outline-none transition focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive";
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

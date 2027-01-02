@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { Choice } from "../../../../shared/select";
+
 import { Kanban, List, Search } from "lucide-react";
 import { fieldClass } from "../../../shared/workflow-ui";
 import {
@@ -32,7 +33,6 @@ export function TaskFilters({
   current,
   onChange,
 }: TaskFiltersProps) {
-  const labelPrefix = useId();
   const shopWorkflows = workflows.filter(
     (workflow) => workflow.shopId === current.shopId,
   );
@@ -79,59 +79,30 @@ export function TaskFilters({
           </button>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-        <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
-          <span id={`${labelPrefix}-workflow`}>Воронка</span>
-          <select
-            aria-labelledby={`${labelPrefix}-workflow`}
-            className={fieldClass}
-            value={current.id}
-            onChange={(event) =>
-              onChange({ workflow: event.currentTarget.value })
-            }
-          >
-            {shopWorkflows.map((workflow) => (
-              <option key={workflow.id} value={workflow.id}>
-                {workflow.title}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
-          <span id={`${labelPrefix}-assignee`}>Исполнитель</span>
-          <select
-            aria-labelledby={`${labelPrefix}-assignee`}
-            className={fieldClass}
-            value={filters.assignee}
-            onChange={(event) =>
-              onChange({ assignee: event.currentTarget.value })
-            }
-          >
-            <option value="">Все исполнители</option>
-            {fixture.people.map((person) => (
-              <option key={person.id} value={person.id}>
-                {person.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
-          <span id={`${labelPrefix}-state`}>Состояние</span>
-          <select
-            aria-labelledby={`${labelPrefix}-state`}
-            className={fieldClass}
-            value={filters.state}
-            onChange={(event) => onChange({ state: event.currentTarget.value })}
-          >
-            <option value="">Все состояния</option>
-            {Object.entries(taskStateLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+        <Choice
+          search
+          label="Воронка"
+          value={current.id}
+          options={shopWorkflows.map((w) => [w.id, w.title])}
+          onChange={(workflow) => onChange({ workflow })}
+        />
+        <Choice
+          search
+          label="Исполнитель"
+          value={filters.assignee}
+          options={[
+            ["", "Все исполнители"],
+            ...fixture.people.map((p) => [p.id, p.name] as const),
+          ]}
+          onChange={(assignee) => onChange({ assignee })}
+        />
+        <Choice
+          label="Состояние"
+          value={filters.state}
+          options={[["", "Все состояния"], ...Object.entries(taskStateLabels)]}
+          onChange={(state) => onChange({ state })}
+        />
       </div>
     </div>
   );

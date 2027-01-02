@@ -109,7 +109,7 @@ export function WalletDetail({
     bank: wallet.bank,
     offers: overview?.offers,
   };
-  const panel = "min-w-0 rounded-2xl border bg-card p-5 sm:p-6";
+  const panel = "min-w-0 rounded-2xl border border-border bg-card p-5";
   function receipt(storeId: string, walletId: string, transactionId: string) {
     router.push(walletHref({ language, storeId, walletId, transactionId }));
   }
@@ -285,7 +285,7 @@ export function WalletDetail({
       data-model="wallet"
       data-id={wallet.id}
       data-variant={variant}
-      className="grid min-w-0 gap-5"
+      className="grid min-w-0 gap-6"
     >
       {denial && (
         <p role="alert" className="text-sm text-destructive">

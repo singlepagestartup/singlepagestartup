@@ -26,10 +26,14 @@ export function filePreviewKind(file: ILocalFile): FilePreviewKind {
   return "unsupported";
 }
 
+const fileSizeFormatter = new Intl.NumberFormat("ru-RU", {
+  maximumFractionDigits: 1,
+});
+
 export function formatFileSize(size: number) {
-  return size < 1024
-    ? `${size} B`
-    : `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(size / 1024)} KB`;
+  if (size < 1024) return `${size} Б`;
+  if (size < 1024 * 1024) return `${fileSizeFormatter.format(size / 1024)} КБ`;
+  return `${fileSizeFormatter.format(size / (1024 * 1024))} МБ`;
 }
 
 export function reorderFile(

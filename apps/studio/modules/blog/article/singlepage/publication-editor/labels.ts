@@ -1,0 +1,101 @@
+import { accessLabels } from "../../../../ecommerce/product/shared/access";
+const labels = {
+  previewAudience: ["Аудитория предпросмотра", "Preview audience"],
+  withAccess: ["С доступом", "With access"],
+  guest: ["Гость", "Guest"],
+  articleControls: ["Управление статьёй", "Article controls"],
+  settings: ["Настройки статьи", "Article settings"],
+  slug: ["Адрес статьи", "Article URL"],
+  slugPlaceholder: ["Создать автоматически", "Generate automatically"],
+  cover: ["Обложка", "Cover"],
+  publicationStatus: ["Статус статьи", "Publication status"],
+  draft: ["Черновик", "Draft"],
+  published: ["Опубликована", "Published"],
+  saveDraft: ["Сохранить черновик", "Save draft"],
+  access: ["Доступ к статье", "Article access"],
+  lockBlock: ["Закрыть блок", "Restrict block"],
+  openBlock: ["Открыть блок для всех", "Make block public"],
+  public: ["Открытая статья", "Public article"],
+  private: ["Закрытые блоки", "Private blocks"],
+  paid: ["Платные блоки", "Paid blocks"],
+  publicHelp: ["Все блоки видны читателям.", "Readers can see every block."],
+  privateHelp: [
+    "Блоки с замком видите только вы.",
+    "Only you can see blocks marked with a lock.",
+  ],
+  paidHelp: [
+    "Покупка любого выбранного товара открывает все блоки с замком.",
+    "Any selected product unlocks all blocks marked with a lock.",
+  ],
+  publicBody: ["Текст статьи", "Article body"],
+  removeBlock: ["Удалить раздел", "Remove section"],
+  removeBlockQuestion: ["Удалить раздел {number}?", "Remove section {number}?"],
+  removeBlockWarning: [
+    "Раздел будет удалён из всех языковых версий статьи.",
+    "This will remove the section from every language version of the article.",
+  ],
+  restoreBlock: ["Вернуть раздел", "Restore section"],
+  removedBlock: [
+    "Раздел {number} будет удалён при сохранении.",
+    "Section {number} will be removed when you save.",
+  ],
+  cancel: ["Отмена", "Cancel"],
+  pendingProtected: [
+    "Снимите замки с блоков, чтобы открыть статью.",
+    "Unlock all blocks to make the article public.",
+  ],
+  addBlock: ["Добавить раздел", "Add section"],
+  headingLanguage: ["Язык заголовка и описания", "Title and summary language"],
+  blockLanguage: ["Язык блока {number}", "Block language {number}"],
+  seoLanguage: ["Язык SEO", "SEO language"],
+  previewLanguage: ["Язык предпросмотра", "Preview language"],
+  english: ["Английский", "English"],
+  russian: ["Русский", "Russian"],
+  save: ["Сохранить изменения", "Save changes"],
+  publish: ["Опубликовать статью", "Publish article"],
+  saved: ["Изменения сохранены.", "Changes saved."],
+  previewArticle: ["Предпросмотр", "Preview"],
+  returnToEditor: ["Редактировать статью", "Edit article"],
+  privateBlock: ["Только для автора", "Author only"],
+  paidBlock: ["По покупке", "Requires purchase"],
+  blockText: ["Текст", "Text"],
+  blockPhoto: ["Фото", "Photo"],
+  blockVideo: ["Видео", "Video"],
+  blockGallery: ["Карусель фото", "Photo carousel"],
+  blockFile: ["Файл для скачивания", "Downloadable file"],
+  blockDivider: ["Разделитель", "Divider"],
+  moveBlockUp: ["Поднять раздел", "Move section up"],
+  moveBlockDown: ["Опустить раздел", "Move section down"],
+  blockType: ["Тип блока", "Block type"],
+  translationMissing: ["Добавьте перевод", "Add translation"],
+  photoDescription: ["Описание фото", "Photo description"],
+  selectFile: ["Выбрать файл для блока", "Select block file"],
+  choosePhoto: [
+    "Выберите фото в формате JPG, PNG, WebP или AVIF.",
+    "Choose a JPG, PNG, WebP or AVIF photo.",
+  ],
+  chooseVideo: [
+    "Выберите видео в формате MP4 или WebM.",
+    "Choose an MP4 or WebM video.",
+  ],
+  unavailableProducts: accessLabels.unavailableProducts,
+  productRequired: [
+    "Выберите хотя бы один товар для платных блоков.",
+    "Choose at least one product for the paid blocks.",
+  ],
+  paidContentRequired: [
+    "Закройте хотя бы один блок замком справа.",
+    "Use the lock on the right to restrict at least one block.",
+  ],
+  addBlockAfter: [
+    "Добавить раздел после раздела {number}",
+    "Add section after section {number}",
+  ],
+} as const;
+
+export function publicationText(language: string) {
+  const index = language === "ru" ? 0 : 1;
+  return Object.fromEntries(
+    Object.entries(labels).map(([key, text]) => [key, text[index]]),
+  ) as { [Key in keyof typeof labels]: string };
+}

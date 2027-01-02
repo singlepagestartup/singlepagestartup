@@ -8,8 +8,10 @@ export function Component(props: IComponentProps = {}) {
     <ClientComponent
       variant={props.variant}
       signedIn={props.signedIn}
-      authorPublished={props.authorPublished}
+      profileHref={props.profileHref}
       user={props.user}
+      workspaceLinks={props.workspaceLinks}
+      language={props.language}
       onNavigate={props.onNavigate}
     />
   );

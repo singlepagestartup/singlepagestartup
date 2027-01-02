@@ -17,13 +17,17 @@ export function Component({
       data-model="widget"
       data-id={data.id}
       data-variant={variant}
-      className={cn("w-full min-w-0", data.className, className)}
+      className={cn(
+        "w-full min-w-0 bg-muted text-foreground [overflow-wrap:anywhere]",
+        data.className,
+        className,
+      )}
     >
-      <div className="mx-auto grid w-full min-w-0 max-w-7xl gap-5 px-4 py-6 sm:px-6 sm:py-8">
-        <header className="min-w-0 rounded-2xl border bg-background">
-          <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+      <div className="mx-auto grid w-full min-w-0 max-w-7xl gap-6 px-4 py-8 sm:px-6 lg:px-8">
+        <header className="min-w-0">
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-4">
             {account?.heading ?? (
-              <h1 className="text-2xl font-semibold">
+              <h1 className="text-3xl leading-9 font-semibold tracking-tight">
                 {data.title?.[language] ||
                   data.title?.en ||
                   (ru ? "Счета" : "Accounts")}
@@ -31,7 +35,9 @@ export function Component({
             )}
           </div>
           {account?.navigation && (
-            <div className="border-t px-4 sm:px-6">{account.navigation}</div>
+            <div className="mt-4 border-b border-border">
+              {account.navigation}
+            </div>
           )}
         </header>
         {children}

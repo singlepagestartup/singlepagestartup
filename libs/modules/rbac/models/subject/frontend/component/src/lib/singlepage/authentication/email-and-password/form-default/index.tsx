@@ -15,6 +15,7 @@ export function Component(props: IComponentProps) {
             isServer={props.isServer}
             variant={props.variant}
             mode={props.mode}
+            alternativeMethods={props.alternativeMethods}
             successHref={props.successHref}
             onModeChange={props.onModeChange}
             className={props.className}

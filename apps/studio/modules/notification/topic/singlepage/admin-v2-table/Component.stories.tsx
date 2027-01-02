@@ -3,7 +3,7 @@ import { Component as Topic } from "../../index";
 
 const meta = {
   id: "modules-notification-models-topic-singlepage-admin-v2-table",
-  title: "Modules/Notification/Topic/Singlepage/admin-v2-table",
+  title: "Modules/Notification/Topic/Singlepage/Admin/V2/Table",
   component: Topic,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

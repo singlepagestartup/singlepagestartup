@@ -1,354 +1,385 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Button, Checkbox, Icon, kit, Specimen } from "./primitives";
-import { FileRow, type ILocalFile } from "./Files";
+import { Button, Checkbox, Icon, Keycap, kit, Specimen } from "./primitives";
+import { DraftAttachments, FileDropZone, type ILocalFile } from "./Files";
+import { reorderFile } from "./Files/utils";
+import { ChatMessage, messageTime } from "./ChatMessage";
+import { automatic, ChatModel, modelSummary } from "./ChatModel";
 
-type ReplyState = "idle" | "streaming" | "stopped" | "error" | "complete";
+type ReplyState = "streaming" | "stopped" | "error" | "complete";
+
+interface ITurn {
+  question: string;
+  sentAt: string;
+  repliedAt: string;
+  model: string;
+  files: ILocalFile[];
+  answer: string;
+  state: ReplyState;
+}
+
+const example: ITurn = {
+  question: "У меня есть заметки проекта и вопросы клиентов. С чего начать?",
+  sentAt: "10:24",
+  repliedAt: "10:25",
+  model: "",
+  files: [],
+  state: "complete",
+  answer:
+    "Начните с вопросов, которые повторяются чаще всего. Найдите ответы в заметках, а всё, что осталось без ответа, соберите в список для следующей встречи.",
+};
 
 export default function Conversation() {
-  const [helpful, setHelpful] = useState(false);
+  const [turns, setTurns] = useState<ITurn[]>([example]);
+  const [model, setModel] = useState(automatic);
   const [draft, setDraft] = useState("");
-  const [question, setQuestion] = useState("");
   const [attachments, setAttachments] = useState<ILocalFile[]>([]);
-  const [sentAttachments, setSentAttachments] = useState<ILocalFile[]>([]);
   const [attachmentErrors, setAttachmentErrors] = useState<string[]>([]);
-  const [reply, setReply] = useState("");
-  const [visibleCharacters, setVisibleCharacters] = useState(0);
-  const [replyState, setReplyState] = useState<ReplyState>("idle");
   const [simulateFailure, setSimulateFailure] = useState(false);
-  const fieldId = useId();
-  const helpId = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const attachmentsHelpId = useId();
-  const removeAttachment = useCallback((id: string) => {
-    setAttachments((current) => current.filter((file) => file.id !== id));
+  const history = useRef<HTMLDivElement>(null);
+  const followReply = useRef(true);
+  const helpId = useId();
+  const last = turns[turns.length - 1];
+  const streaming = last.state === "streaming";
+  const updateLast = useCallback((update: Partial<ITurn>) => {
+    setTurns((current) => [
+      ...current.slice(0, -1),
+      { ...current[current.length - 1], ...update },
+    ]);
   }, []);
 
   useEffect(() => {
-    if (replyState !== "streaming") return;
+    if (!streaming) return;
+    const reply = last.files.length
+      ? "Вложения остались на вашем устройстве. Откройте файл в сообщении, чтобы проверить его содержимое."
+      : "Запишите главную цель проекта в одном предложении. Затем выберите один вопрос, который стоит задать клиенту на ближайшей встрече.";
     const timer = window.setTimeout(() => {
-      if (visibleCharacters >= reply.length) setReplyState("complete");
-      else setVisibleCharacters((value) => Math.min(reply.length, value + 8));
-    }, 70);
+      const answer = reply.slice(0, last.answer.length + 6);
+      updateLast({
+        answer,
+        state: answer === reply ? "complete" : "streaming",
+      });
+    }, 75);
     return () => window.clearTimeout(timer);
-  }, [replyState, visibleCharacters, reply]);
+  }, [streaming, last, updateLast]);
 
-  const send = () => {
-    if ((!draft.trim() && !attachments.length) || replyState === "streaming")
-      return;
-    setQuestion(draft.trim());
-    setSentAttachments(attachments);
-    setAttachments([]);
-    setAttachmentErrors([]);
-    setDraft("");
-    setReply(
-      "Это пример ответа. Сгруппируйте имеющиеся материалы: заметки проекта, вопросы клиентов и предложения. Затем выберите один открытый вопрос для совместной проверки.",
-    );
-    setVisibleCharacters(0);
-    setReplyState(simulateFailure ? "error" : "streaming");
+  const followLatest = useCallback(() => {
+    const list = history.current;
+    if (list && followReply.current) list.scrollTop = list.scrollHeight;
+  }, []);
+  useEffect(followLatest, [followLatest, last]);
+  useEffect(() => {
+    if (!history.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(followLatest);
+    observer.observe(history.current);
+    return () => observer.disconnect();
+  }, [followLatest]);
+
+  const retry = () => {
+    followReply.current = true;
+    updateLast({ answer: "", state: "streaming", repliedAt: messageTime() });
     input.current?.focus();
   };
 
-  const retry = () => {
+  const send = () => {
+    if ((!draft.trim() && !attachments.length) || streaming) return;
+    followReply.current = true;
+    setTurns((current) => [
+      ...current,
+      {
+        question: draft.trim(),
+        sentAt: messageTime(),
+        repliedAt: messageTime(),
+        model: modelSummary(model),
+        files: attachments,
+        answer: "",
+        state: simulateFailure ? "error" : "streaming",
+      },
+    ]);
+    setAttachments([]);
+    setAttachmentErrors([]);
+    setDraft("");
     setSimulateFailure(false);
-    setVisibleCharacters(0);
-    setReplyState("streaming");
+    input.current?.focus();
+  };
+
+  const attachFiles = (selection: FileList | File[]) => {
+    const accepted: ILocalFile[] = [];
+    const rejected: string[] = [];
+    const known = new Set(attachments.map((file) => file.id));
+    for (const file of Array.from(selection)) {
+      if (file.size > 10 * 1024 * 1024) {
+        rejected.push(`Файл «${file.name}» больше 10 МБ.`);
+        continue;
+      }
+      const id = `${file.name}:${file.size}:${file.lastModified}`;
+      if (known.has(id)) continue;
+      known.add(id);
+      accepted.push({
+        id,
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        localFile: file,
+      });
+    }
+    setAttachmentErrors([...new Set(rejected)]);
+    setAttachments((current) => [...current, ...accepted]);
   };
 
   return (
-    <div className="grid gap-6">
-      <Specimen
-        id="message"
-        title="Сообщения"
-        description="В переписке различимы роль, содержание и вспомогательные материалы."
-        states={["User", "Assistant", "Источник прикреплён", "Оценка выбрана"]}
-        usage="Ограничивайте ширину текста, показывайте роли и названия источников. Это примеры сообщений, не настоящий ответ модели."
-        recipe="max-w-2xl rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-5 text-base leading-relaxed"
-      >
-        <div className="grid gap-5">
-          <div className="ml-auto max-w-2xl rounded-2xl bg-[var(--workspace-brand-background)] p-5">
-            <p className={`mb-2 text-xs font-semibold ${kit.muted}`}>
-              Вы · пример
-            </p>
-            <p className="text-base leading-relaxed">
-              У меня есть заметки проекта и вопросы клиентов. С чего начать?
-            </p>
-            <span className="mt-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] px-3 py-2 text-xs">
-              <Icon name="file-text" />
-              <span className="break-all">project-notes.md · пример</span>
-            </span>
-          </div>
-          <div className="max-w-2xl rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-5">
-            <div className="mb-3 flex items-center gap-2">
-              <span className="rounded-lg bg-[var(--workspace-brand-accent)] p-1 text-[var(--workspace-brand-on-accent)]">
-                <Icon name="chat-circle" />
-              </span>
-              <p className="text-xs font-semibold">Ассистент · пример</p>
-            </div>
-            <p className="text-base leading-relaxed">
-              Сгруппируйте материалы по тому, что они объясняют: предложение,
-              аудиторию и вопросы без ответа.
-            </p>
-            <p className={`mt-3 text-sm ${kit.muted}`}>
-              Источник: project-notes.md. Это пример ссылки.
-            </p>
-            <Button
-              variant="plain"
-              className="mt-3"
-              aria-pressed={helpful}
-              onClick={() => setHelpful((value) => !value)}
-            >
-              <Icon name="check" />
-              {helpful ? "Отмечено полезным" : "Отметить полезным"}
-            </Button>
-          </div>
-        </div>
-      </Specimen>
-
-      <Specimen
-        id="composer"
-        title="Поле сообщения"
-        description="Напишите сообщение, прикрепите локальные файлы, затем посмотрите, остановите или повторите пример ответа."
-        states={[
-          "Пусто",
-          "Готово",
-          "Файлы прикреплены",
-          "Вложение удалено",
-          "Файл слишком большой",
-          "Сообщение только с файлами",
-          "Streaming",
-          "Остановлено",
-          "Ошибка",
-          "Retrying",
-          "Complete",
-        ]}
-        usage="Прикрепляйте несколько файлов, убирайте выбранное, отправляйте с текстом или без. До 10 МБ на файл. Пример показывает только имя, тип и размер; содержимое остаётся на устройстве. Черновик доступен при ответе. Во время ответа есть остановка, после прерывания или сбоя — повтор. Модель и сервер не подключены."
-        recipe={`${kit.field} min-h-28 resize-y / ${kit.card} / ${kit.button}; вложения: общий FileRow, выбор до отправки и сохранение в отправленном сообщении`}
-      >
-        <div className="mb-5 flex items-start gap-3 rounded-xl bg-[var(--workspace-brand-background)] p-4 text-sm">
-          <Icon name="question" />
-          <p>
-            Локальный пример. Сообщения и ответы остаются здесь и исчезают при
-            перезагрузке.
-          </p>
-        </div>
-        {question || sentAttachments.length ? (
-          <div className="mb-5 grid gap-4">
-            <div className="ml-auto w-fit max-w-2xl rounded-2xl bg-[var(--workspace-brand-background)] p-4">
-              <p className={`mb-2 text-xs font-semibold ${kit.muted}`}>
-                Ваше сообщение в примере
-              </p>
-              {question ? (
-                <p className="whitespace-pre-wrap break-words text-base leading-relaxed">
-                  {question}
-                </p>
-              ) : null}
-              {sentAttachments.length ? (
-                <ul
-                  aria-label="Вложения отправленного сообщения"
-                  className="mt-3 grid gap-2"
-                >
-                  {sentAttachments.map((file) => (
-                    <FileRow key={file.id} file={file} />
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-            <div
-              className={`${kit.card} max-w-2xl`}
-              aria-busy={replyState === "streaming"}
-            >
-              <p className="mb-3 text-xs font-semibold">Пример ассистента</p>
-              {replyState === "error" ? (
-                <div className="rounded-xl border border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] p-4 text-sm text-[var(--workspace-brand-danger)]">
-                  <p className="font-semibold">Пример ответа прерван</p>
-                  <p className="mt-2">
-                    Включён режим ошибки. Повтор запускает ответ локально.
-                  </p>
-                </div>
-              ) : (
-                <p className="min-h-6 whitespace-pre-wrap break-words text-base leading-relaxed">
-                  {reply.slice(0, visibleCharacters) ||
-                    (replyState === "stopped"
-                      ? "Ответ остановлен до появления текста."
-                      : "Подготовка примера ответа…")}
-                  {replyState === "streaming" ? (
-                    <span
-                      className="ml-1 inline-block h-4 w-1 bg-[var(--workspace-brand-primary)] motion-safe:animate-pulse"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </p>
-              )}
-              {replyState === "stopped" || replyState === "error" ? (
-                <Button variant="secondary" className="mt-4" onClick={retry}>
-                  Повторить пример ответа
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-        <p
-          role="status"
-          aria-live="polite"
-          className={`mb-3 min-h-5 text-sm ${kit.muted}`}
+    <Specimen
+      id="message"
+      title="Сообщения"
+      description="Выберите модель, добавьте файлы и отправьте сообщение. Ответы в примере подготовлены заранее. Текст и вложения остаются в этой вкладке."
+      states={[
+        "Черновик",
+        "Вложения",
+        "Отправлено",
+        "Ответ",
+        "Остановлено",
+        "Ошибка",
+        "Повтор",
+        "Поиск модели",
+        "Избранное",
+        "Копирование",
+        "Правка",
+        "Удаление",
+      ]}
+      usage="Реплики собеседника и ваши сообщения отличаются стороной, цветом и формой угла. Вложения можно перетащить в поле, вставить из буфера или выбрать на устройстве. После отправки файлы остаются в сообщении. Выбор модели относится к следующему ответу."
+      controls={
+        <label
+          className={`flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm ${kit.muted}`}
         >
-          {replyState === "streaming"
-            ? "Показывается пример потокового ответа…"
-            : replyState === "stopped"
-              ? "Ответ остановлен. Можно повторить или отправить другое сообщение."
-              : replyState === "error"
-                ? "Пример ошибки. Доступен повтор."
-                : replyState === "complete"
-                  ? "Пример ответа завершён."
-                  : "Можно отправить сообщение в примере."}
-        </p>
+          <Checkbox
+            checked={simulateFailure}
+            disabled={streaming}
+            onChange={(event) => setSimulateFailure(event.target.checked)}
+          />
+          Сымитировать ошибку следующего ответа
+        </label>
+      }
+      recipe="Сообщение · rounded-2xl border px-3 py-1.5. Вложения · DraftAttachments и FileList. Поле · rounded-2xl p-3. Модель · ModelPicker."
+    >
+      <div className="@container/chat -mx-5 grid min-w-0 max-w-3xl overflow-hidden border-y border-[var(--workspace-brand-line)] sm:mx-auto sm:rounded-2xl sm:border">
+        <div
+          ref={history}
+          role="log"
+          aria-label="Переписка"
+          aria-live="polite"
+          aria-relevant="additions"
+          className={`@container/timeline flex min-w-0 flex-col gap-2.5 bg-[var(--workspace-brand-background)] p-2.5 @[30rem]/chat:p-4 ${turns.length > 1 ? "max-h-[max(20rem,52dvh)] overflow-y-auto" : ""}`}
+          onScroll={(event) => {
+            const node = event.currentTarget;
+            followReply.current =
+              node.scrollHeight - node.clientHeight - node.scrollTop < 48;
+          }}
+        >
+          {turns.map((turn, index) => (
+            <div key={index} className="contents">
+              {turn.question || turn.files.length > 0 ? (
+                <ChatMessage
+                  own
+                  time={turn.sentAt}
+                  text={turn.question}
+                  files={turn.files}
+                  onEdit={(question) =>
+                    setTurns((rows) =>
+                      rows.map((row, i) =>
+                        i === index ? { ...row, question } : row,
+                      ),
+                    )
+                  }
+                  onDelete={() => {
+                    setTurns((rows) =>
+                      rows.map((row, i) =>
+                        i === index ? { ...row, question: "", files: [] } : row,
+                      ),
+                    );
+                    requestAnimationFrame(() => input.current?.focus());
+                  }}
+                />
+              ) : null}
+              <ChatMessage
+                time={turn.repliedAt}
+                model={turn.model}
+                text={turn.answer}
+                busy={turn.state === "streaming"}
+              >
+                {turn.state === "error" && (
+                  <p
+                    role="alert"
+                    className="text-sm text-[var(--workspace-brand-danger)]"
+                  >
+                    Не удалось получить ответ. Сообщение и вложения сохранены в
+                    диалоге.
+                  </p>
+                )}
+                {turn.state === "stopped" && (
+                  <p className={`text-sm ${kit.muted}`}>Ответ остановлен</p>
+                )}
+                {turn === last &&
+                  (turn.state === "stopped" || turn.state === "error") && (
+                    <Button
+                      variant="secondary"
+                      className="w-fit px-3"
+                      onClick={retry}
+                    >
+                      Повторить ответ
+                    </Button>
+                  )}
+              </ChatMessage>
+            </div>
+          ))}
+        </div>
+
         <form
-          className="grid gap-3"
+          data-specimen="composer"
+          aria-label="Поле сообщения"
+          className="grid min-w-0 gap-2 border-t border-[var(--workspace-brand-line)] p-2.5 @[30rem]/chat:p-4"
           onSubmit={(event) => {
             event.preventDefault();
             send();
           }}
         >
-          <label htmlFor={fieldId} className={kit.label}>
-            Ваше сообщение
-          </label>
-          <textarea
-            ref={input}
-            id={fieldId}
-            className={`${kit.field} min-h-28 resize-y`}
-            maxLength={2000}
-            value={draft}
-            aria-describedby={helpId}
-            placeholder="Спросите о своём проекте…"
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing
-              ) {
-                event.preventDefault();
-                send();
-              }
-            }}
-          />
-          <div className="grid gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <input
-                ref={fileInput}
-                type="file"
-                multiple
-                className="hidden"
-                aria-label="Прикрепить файлы к сообщению примера"
-                onChange={(event) => {
-                  const accepted: ILocalFile[] = [];
-                  const rejected: string[] = [];
-                  for (const file of Array.from(event.target.files ?? [])) {
-                    if (file.size > 10 * 1024 * 1024) {
-                      rejected.push(
-                        `${file.name}: в примере допустимы файлы до 10 МБ.`,
-                      );
-                    } else {
-                      accepted.push({
-                        id: `${file.name}:${file.size}:${file.lastModified}`,
-                        name: file.name,
-                        size: file.size,
-                        type: file.type,
-                      });
-                    }
+          <FileDropZone onFiles={attachFiles}>
+            <div className="grid min-w-0 grid-cols-1 rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-3 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--workspace-brand-focus)]">
+              {!!attachments.length && (
+                <DraftAttachments
+                  files={attachments}
+                  onRemove={(id) =>
+                    setAttachments((files) =>
+                      files.filter((file) => file.id !== id),
+                    )
                   }
-                  setAttachmentErrors(rejected);
-                  setAttachments((current) => {
-                    const known = new Set(current.map((file) => file.id));
-                    return [
-                      ...current,
-                      ...accepted.filter((file) => {
-                        if (known.has(file.id)) return false;
-                        known.add(file.id);
-                        return true;
-                      }),
-                    ];
-                  });
-                  event.target.value = "";
+                  onReorder={(id, target, position) =>
+                    setAttachments((files) =>
+                      reorderFile(files, id, target, position),
+                    )
+                  }
+                />
+              )}
+              <textarea
+                ref={input}
+                aria-label="Ваше сообщение"
+                aria-describedby={helpId}
+                rows={2}
+                maxLength={2000}
+                value={draft}
+                placeholder="Введите сообщение…"
+                className="field-sizing-content max-h-[min(50dvh,480px)] min-h-12 w-full min-w-0 resize-y rounded-lg bg-transparent text-base leading-6 outline-none placeholder:text-[var(--workspace-brand-muted)]"
+                onPaste={(event) => {
+                  if (!event.clipboardData.files.length) return;
+                  event.preventDefault();
+                  attachFiles(event.clipboardData.files);
+                }}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    send();
+                  }
                 }}
               />
-              <Button
-                variant="secondary"
-                onClick={() => fileInput.current?.click()}
-                aria-describedby={attachmentsHelpId}
-              >
-                <Icon name="plus" />
-                Прикрепить файлы
-              </Button>
-              <p id={attachmentsHelpId} className={`text-xs ${kit.muted}`}>
-                До 10 МБ на файл · только локальный просмотр
-              </p>
-            </div>
-            {attachmentErrors.length ? (
-              <div
-                role="alert"
-                className="rounded-xl border border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] p-3 text-sm text-[var(--workspace-brand-danger)]"
-              >
-                {attachmentErrors.map((error) => (
-                  <p key={error}>{error}</p>
-                ))}
+              {attachmentErrors.length > 0 && (
+                <div
+                  role="alert"
+                  className="text-sm text-[var(--workspace-brand-danger)] [overflow-wrap:anywhere]"
+                >
+                  {attachmentErrors.map((error) => (
+                    <p key={error}>{error}</p>
+                  ))}
+                </div>
+              )}
+              <div className="mt-3 flex min-w-0 items-end justify-between gap-1 @[28rem]/chat:gap-2">
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  aria-label="Прикрепить файлы к сообщению"
+                  onChange={(event) => {
+                    if (event.target.files) attachFiles(event.target.files);
+                    event.target.value = "";
+                  }}
+                />
+                <Button
+                  variant="icon"
+                  className="size-10 rounded-lg text-xs font-semibold @[34rem]/chat:w-auto @[34rem]/chat:px-2"
+                  aria-label="Прикрепить файлы"
+                  title="Прикрепить файлы до 10 МБ"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Icon name="paperclip" className="size-4" />
+                  <span className="hidden @[34rem]/chat:inline">
+                    Прикрепить файлы
+                  </span>
+                </Button>
+                <div className="ml-auto flex min-w-0 items-end justify-end gap-1 @[28rem]/chat:gap-2">
+                  <ChatModel value={model} onChange={setModel} />
+                  {streaming ? (
+                    <Button
+                      variant="secondary"
+                      aria-label="Остановить ответ"
+                      className="min-h-10 shrink-0 px-3 @[28rem]/chat:px-4"
+                      onClick={() => {
+                        updateLast({ state: "stopped" });
+                        input.current?.focus();
+                      }}
+                    >
+                      <span
+                        className="size-3 rounded-sm bg-current"
+                        aria-hidden="true"
+                      />
+                      <span className="hidden @[28rem]/chat:inline">
+                        Остановить
+                      </span>
+                    </Button>
+                  ) : (
+                    <Button
+                      type="submit"
+                      className="min-h-10 shrink-0 px-3 @[28rem]/chat:px-4"
+                      aria-label="Отправить сообщение"
+                      disabled={!draft.trim() && !attachments.length}
+                    >
+                      <Icon name="paper-plane-tilt" size={16} />
+                      <span className="hidden @[28rem]/chat:inline">
+                        Отправить
+                      </span>
+                    </Button>
+                  )}
+                </div>
               </div>
-            ) : null}
-            {attachments.length ? (
-              <ul aria-label="Файлы черновика" className="grid gap-2">
-                {attachments.map((file) => (
-                  <FileRow
-                    key={file.id}
-                    file={file}
-                    onRemove={removeAttachment}
-                  />
-                ))}
-              </ul>
-            ) : null}
-            <p role="status" className={`text-xs ${kit.muted}`}>
-              {attachments.length
-                ? `${attachments.length} — файлов в черновике.`
-                : "Файлы не прикреплены."}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p id={helpId} className={`text-xs ${kit.muted}`}>
-              Enter — отправить · Shift+Enter — новая строка · {draft.length}
-              /2000
-            </p>
-            {replyState === "streaming" ? (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setReplyState("stopped");
-                  input.current?.focus();
-                }}
-              >
-                Остановить ответ
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                disabled={!draft.trim() && !attachments.length}
-              >
-                <Icon name="arrow-right" />
-                Отправить сообщение примера
-              </Button>
-            )}
-          </div>
-          <label
-            className={`mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm ${kit.muted}`}
+            </div>
+          </FileDropZone>
+          <div
+            id={helpId}
+            className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs ${kit.muted}`}
           >
-            <Checkbox
-              checked={simulateFailure}
-              disabled={replyState === "streaming"}
-              onChange={(event) => setSimulateFailure(event.target.checked)}
-            />
-            Сымитировать ошибку следующего ответа
-          </label>
+            <span className="hidden items-center gap-1.5 @[32rem]/chat:inline-flex">
+              <Keycap>Enter</Keycap> отправить
+            </span>
+            <span className="hidden items-center gap-1.5 @[32rem]/chat:inline-flex">
+              <Keycap>Shift</Keycap> + <Keycap>Enter</Keycap> новая строка
+            </span>
+            <span className="ms-auto tabular-nums">
+              {draft.length ? `${draft.length} / 2000` : "До 10 МБ на файл"}
+            </span>
+          </div>
+          <p role="status" className="sr-only">
+            {streaming
+              ? "Ассистент отвечает"
+              : last.state === "complete"
+                ? "Ответ готов"
+                : "Ответ прерван"}
+          </p>
         </form>
-      </Specimen>
-    </div>
+      </div>
+    </Specimen>
   );
 }

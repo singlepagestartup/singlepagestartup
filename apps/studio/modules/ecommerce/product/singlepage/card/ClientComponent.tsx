@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { twMerge } from "tailwind-merge";
+import { UnavailableOffer } from "../shared/UnavailableOffer";
 import { Component as SharedIcon } from "../../../../shared/icon";
 import { Component as WebsiteBuilderModuleButton } from "../../../../website-builder/button";
 import type {
@@ -16,6 +17,7 @@ const fieldClassName =
   "w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 export function Component(props: IComponentPropsExtended) {
+  const ru = props.language === "ru";
   const instanceId = useId();
   const emailRef = useRef<HTMLInputElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -63,16 +65,16 @@ export function Component(props: IComponentPropsExtended) {
       value ? [[option.id, value.id]] : [],
     ),
   );
-  const total = price
-    ? (price.amount +
-        selectedOptions.reduce(
-          (sum, { value }) => sum + (value?.priceAdjustments?.[price.id] ?? 0),
-          0,
-        )) *
-      quantity
-    : 0;
+  const unitPrice = (item: IComponentPropsExtended["prices"][number]) =>
+    item.amount +
+    selectedOptions.reduce(
+      (sum, { value }) => sum + (value?.priceAdjustments?.[item.id] ?? 0),
+      0,
+    );
+  const total = price ? unitPrice(price) * quantity : 0;
   const available =
     props.available !== false && maxQuantity > 0 && !offer?.unavailableReason;
+  const listing = Boolean(!available && !offer && props.priceNote);
   const canPurchase =
     available &&
     quantity <= maxQuantity &&
@@ -123,7 +125,16 @@ export function Component(props: IComponentPropsExtended) {
     clearFeedback();
     setPending("cart");
     try {
-      await props.onAddToCart?.(selection());
+      await props.onAddToCart?.(selection(), {
+        currency: price!.code,
+        unitPrice: unitPrice(price!),
+        description: [
+          offer?.storeName,
+          ...selectedOptions.map(({ value }) => value?.label),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      });
       setAdded(true);
     } catch {
       setError("Could not add this item. Please try again.");
@@ -161,7 +172,9 @@ export function Component(props: IComponentPropsExtended) {
 
   return (
     <article
-      aria-labelledby={titleId}
+      aria-labelledby={props.purchaseOnly ? undefined : titleId}
+      aria-label={props.purchaseOnly ? props.title : undefined}
+      data-id={props.id}
       data-ds-block="ecommerce.product.card"
       data-ds-layer="singlepage"
       data-module="ecommerce"
@@ -169,6 +182,7 @@ export function Component(props: IComponentPropsExtended) {
       data-variant="card"
       className={twMerge(
         "flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground",
+        props.purchaseOnly && "h-auto overflow-visible rounded-none border-0",
         props.className,
       )}
     >
@@ -177,7 +191,7 @@ export function Component(props: IComponentPropsExtended) {
           href={href}
           target={props.target}
           rel={props.target === "_blank" ? "noreferrer" : undefined}
-          aria-label={`View ${props.title}`}
+          aria-label={ru ? "Открыть " + props.title : `View ${props.title}`}
           className={twMerge(
             "relative block aspect-[16/9] overflow-hidden bg-muted",
             focusClassName,
@@ -216,43 +230,63 @@ export function Component(props: IComponentPropsExtended) {
         </div>
       ) : null}
 
-      <div className="flex flex-1 flex-col gap-5 p-5 sm:p-6">
-        <header className="space-y-2">
-          {props.categories?.length ? (
-            <div className="flex flex-wrap gap-2">
-              {props.categories.map((category) => (
-                <a
-                  key={category.id}
-                  href={category.href}
-                  className="rounded-full bg-muted px-3 py-1 text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-                >
-                  {category.label}
-                </a>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs font-medium text-muted-foreground">
-              {props.category}
-            </p>
-          )}
-          <h3
-            id={titleId}
-            className="text-2xl font-semibold leading-tight tracking-tight"
-          >
-            <a
-              href={href}
-              target={props.target}
-              rel={props.target === "_blank" ? "noreferrer" : undefined}
-              className={twMerge("rounded-sm", focusClassName)}
+      <div
+        className={twMerge(
+          "flex flex-1 flex-col gap-5",
+          !props.purchaseOnly && "p-5 sm:p-6",
+        )}
+      >
+        {!props.purchaseOnly && (
+          <header className={listing ? "space-y-4 pt-3" : "space-y-2"}>
+            {props.categories?.length ? (
+              <div className="flex flex-wrap gap-2">
+                {props.categories.map((category) => (
+                  <a
+                    key={category.id}
+                    href={category.href}
+                    target={props.target}
+                    className={twMerge(
+                      "rounded-full bg-muted px-3 py-1 text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
+                      listing &&
+                        "inline-flex min-h-8 items-center border border-border bg-card hover:bg-muted",
+                    )}
+                  >
+                    {category.label}
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs font-medium text-muted-foreground">
+                {props.category}
+              </p>
+            )}
+            <h3
+              id={titleId}
+              className={twMerge(
+                "text-2xl font-semibold leading-tight tracking-tight",
+                listing && "text-xl sm:text-2xl",
+              )}
             >
-              {props.title}
-            </a>
-          </h3>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {props.shortDescription || props.subtitle}
-          </p>
-        </header>
+              <a
+                href={href}
+                target={props.target}
+                rel={props.target === "_blank" ? "noreferrer" : undefined}
+                className={twMerge("rounded-sm", focusClassName)}
+              >
+                {props.title}
+              </a>
+            </h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {props.shortDescription || props.subtitle}
+            </p>
+          </header>
+        )}
 
+        {!available && props.priceNote && (
+          <p className="mb-10 text-sm text-muted-foreground">
+            {props.priceNote}
+          </p>
+        )}
         {props.attributes.length > 0 && (
           <section aria-label="Product details" className="space-y-2.5">
             <dl id={attributesId} className="space-y-2.5 text-sm">
@@ -295,36 +329,77 @@ export function Component(props: IComponentPropsExtended) {
         {props.offers?.length ? (
           <fieldset disabled={Boolean(pending)} className="min-w-0 space-y-2">
             <legend className="mb-2 text-xs font-medium">Sold by</legend>
-            <div className="grid gap-2">
-              {props.offers.map((item) => (
-                <label key={item.id} className="relative">
-                  <input
-                    type="radio"
-                    name={`${instanceId}-offer`}
-                    className="peer sr-only"
-                    checked={offer?.id === item.id}
-                    onChange={() => {
-                      setOfferId(item.id);
-                      clearFeedback();
-                    }}
-                  />
-                  <span className="grid cursor-pointer gap-1 rounded-xl border border-border p-3 text-sm peer-checked:border-foreground peer-checked:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
-                    <span className="font-semibold">{item.storeName}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {item.fulfillmentSummary}
+            <div
+              className={twMerge(
+                "grid gap-2",
+                props.purchaseOnly &&
+                  props.offers.length > 1 &&
+                  "@lg:grid-cols-2",
+              )}
+            >
+              {props.offers.map((item) => {
+                const optionPrice = item.prices.find(
+                  (option) => option.id === price?.id,
+                );
+                return (
+                  <label
+                    key={item.id}
+                    className="relative"
+                    data-module="ecommerce"
+                    data-relation="stores-to-products"
+                    data-id={item.id}
+                    data-variant="default"
+                  >
+                    <input
+                      type="radio"
+                      name={`${instanceId}-offer`}
+                      className="peer sr-only"
+                      checked={offer?.id === item.id}
+                      onChange={() => {
+                        setOfferId(item.id);
+                        clearFeedback();
+                      }}
+                    />
+                    <span className="grid h-full cursor-pointer content-start gap-1 rounded-xl border border-border px-3 py-2.5 text-sm hover:bg-muted/60 peer-checked:border-foreground/30 peer-checked:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                      <span
+                        className="flex items-center justify-between gap-2 font-semibold"
+                        data-module="ecommerce"
+                        data-model="store"
+                        data-id={item.storeId}
+                        data-variant="default"
+                      >
+                        <span>{item.storeName}</span>
+                        {optionPrice && (
+                          <span className="ml-auto tabular-nums">
+                            {money(unitPrice(optionPrice))}
+                          </span>
+                        )}
+                        <span
+                          aria-hidden="true"
+                          className={twMerge(
+                            "size-4 shrink-0 rounded-full border",
+                            offer?.id === item.id
+                              ? "border-[3px] border-primary bg-primary-foreground"
+                              : "border-muted-foreground bg-card",
+                          )}
+                        />
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {item.fulfillmentSummary}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        SKU {item.sku} ·{" "}
+                        {item.unavailableReason ??
+                          (item.availableQuantity === 0
+                            ? "Sold out"
+                            : item.availableQuantity == null
+                              ? "Available to order"
+                              : `${item.availableQuantity} available`)}
+                      </span>
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      SKU {item.sku} ·{" "}
-                      {item.unavailableReason ??
-                        (item.availableQuantity === 0
-                          ? "Sold out"
-                          : item.availableQuantity == null
-                            ? "Available to order"
-                            : `${item.availableQuantity} available`)}
-                    </span>
-                  </span>
-                </label>
-              ))}
+                  </label>
+                );
+              })}
             </div>
           </fieldset>
         ) : null}
@@ -354,7 +429,7 @@ export function Component(props: IComponentPropsExtended) {
                       clearFeedback();
                     }}
                   />
-                  <span className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs peer-checked:border-foreground peer-checked:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-40">
+                  <span className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs peer-checked:border-foreground/30 peer-checked:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-40">
                     {value.label}
                     {price && Boolean(value.priceAdjustments?.[price.id]) && (
                       <span className="text-muted-foreground">
@@ -453,26 +528,29 @@ export function Component(props: IComponentPropsExtended) {
                 </fieldset>
               </div>
 
-              {offer && (
-                <p
-                  role="status"
-                  className={twMerge(
-                    "text-sm",
-                    !available || quantity > maxQuantity
-                      ? "text-destructive"
-                      : "text-muted-foreground",
-                  )}
-                >
-                  {offer.unavailableReason ??
-                    (maxQuantity === 0
-                      ? "Sold out at this store. Choose another seller."
-                      : quantity > maxQuantity
-                        ? `Only ${maxQuantity} available. Reduce the quantity or choose another seller.`
-                        : offer.availableQuantity == null
-                          ? "This offer has no quantity limit."
-                          : `Up to ${maxQuantity} available for this order.`)}
-                </p>
-              )}
+              {offer &&
+                (!props.purchaseOnly ||
+                  !available ||
+                  quantity > maxQuantity) && (
+                  <p
+                    role="status"
+                    className={twMerge(
+                      "text-sm",
+                      !available || quantity > maxQuantity
+                        ? "text-destructive"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {offer.unavailableReason ??
+                      (maxQuantity === 0
+                        ? "Sold out at this store. Choose another seller."
+                        : quantity > maxQuantity
+                          ? `Only ${maxQuantity} available. Reduce the quantity or choose another seller.`
+                          : offer.availableQuantity == null
+                            ? "This offer has no quantity limit."
+                            : `Up to ${maxQuantity} available for this order.`)}
+                  </p>
+                )}
 
               <div className="space-y-1">
                 <div
@@ -491,7 +569,10 @@ export function Component(props: IComponentPropsExtended) {
                   {price.compareAtAmount &&
                     price.compareAtAmount > price.amount && (
                       <del className="text-sm text-muted-foreground">
-                        {money(price.compareAtAmount * quantity)}
+                        {money(
+                          total +
+                            (price.compareAtAmount - price.amount) * quantity,
+                        )}
                       </del>
                     )}
                   {quantity > 1 && (
@@ -507,7 +588,7 @@ export function Component(props: IComponentPropsExtended) {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 min-[430px]:grid-cols-2">
                 <WebsiteBuilderModuleButton
                   variant="control"
                   appearance="secondary"
@@ -552,7 +633,10 @@ export function Component(props: IComponentPropsExtended) {
                   Buy now
                 </WebsiteBuilderModuleButton>
               </div>
-              <div aria-live="polite" className="text-xs text-muted-foreground">
+              <div
+                aria-live="polite"
+                className="text-xs text-muted-foreground empty:hidden"
+              >
                 {!available
                   ? "Currently unavailable."
                   : !selectedOptions.every(({ value }) => value)
@@ -561,9 +645,13 @@ export function Component(props: IComponentPropsExtended) {
                       ? "No payment methods for this currency. You can still add it to your cart."
                       : added
                         ? `${quantity} ${quantity === 1 ? "item" : "items"} added · ${money(total)}`
-                        : "Buy now to choose a payment method."}
+                        : props.purchaseOnly
+                          ? null
+                          : "Buy now to choose a payment method."}
               </div>
             </div>
+          ) : !available && !offer ? (
+            <UnavailableOffer ru={ru} stacked={listing} />
           ) : (
             <div className="flex items-center justify-between gap-4">
               <span className="text-xl font-semibold">
@@ -598,12 +686,12 @@ export function Component(props: IComponentPropsExtended) {
             className="space-y-4 border-t border-border pt-5"
           >
             <div className="flex items-center justify-between gap-3">
-              <h4
+              <h2
                 id={`${checkoutId}-title`}
                 className="text-base font-semibold"
               >
                 {orderPreview ? "Order preview" : "Quick checkout"}
-              </h4>
+              </h2>
               <button
                 type="button"
                 aria-label="Close quick checkout"
@@ -684,7 +772,7 @@ export function Component(props: IComponentPropsExtended) {
                         }}
                         className="peer sr-only"
                       />
-                      <span className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-3 peer-checked:border-foreground peer-checked:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50">
+                      <span className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-3 peer-checked:border-foreground/30 peer-checked:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50">
                         <SharedIcon
                           variant="phosphor"
                           name={method.icon ?? "credit-card"}

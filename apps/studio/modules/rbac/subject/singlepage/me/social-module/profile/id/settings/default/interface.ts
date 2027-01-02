@@ -8,6 +8,7 @@ export const variant = "me-social-module-profile-id-settings";
 export interface SubjectMeProfileInformationProps {
   profileId?: string;
   subjectId?: string;
+  language?: "en" | "ru";
   variant?: "me-social-module-profile-id-settings";
   user: RbacAccountUser;
   title: string;

@@ -7,6 +7,8 @@ export interface IRecord {
   updatedAt: string;
   operationType: string | null;
   operationKey: string | null;
+  eventAt: string | null;
+  direction: string | null;
   purpose: string;
   kind: string;
   state: string;

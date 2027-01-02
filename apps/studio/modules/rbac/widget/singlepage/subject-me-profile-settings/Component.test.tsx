@@ -57,17 +57,27 @@ test("website settings expose the current-user profile, methods and data control
   expect(html).toContain("singlepagestartup-account-mascot-square.png");
   expect(html).not.toContain("images.unsplash.com");
   expect(html).toContain("Выбрать изображение");
-  expect(html).toContain("Изменить почту");
-  expect(html).toContain("Изменить пароль");
-  expect(html).toContain("Добавить способ входа");
-  expect(html).toContain("Посмотрите покупки и чеки.");
-  expect(html).toContain("Удалить аккаунт");
-  const deletion = html.match(
-    /<article\b[^>]*data-ds-block="rbac.subject.me-delete"[^>]*>/,
-  )?.[0];
-  expect(deletion).toContain('data-subject-id="current-subject"');
-  expect(html).toContain("Если изменение не сохраняется");
-  expect(html).not.toContain('name="current-password"');
+  expect(html).not.toContain("Изменить почту");
+  expect(html).not.toContain("Материалы и удаление");
+  const section = (initialSection: "sign-in" | "data") =>
+    renderToStaticMarkup(
+      <AccountProvider account={studioAccount}>
+        <Widget
+          variant="subject-me-profile-settings"
+          initialSection={initialSection}
+        />
+      </AccountProvider>,
+    );
+  const methods = section("sign-in");
+  expect(methods).toContain("Изменить почту");
+  expect(methods).toContain("Изменить пароль");
+  expect(methods).toContain("Добавить способ входа");
+  expect(methods).not.toContain('name="current-password"');
+  const privacy = section("data");
+  expect(privacy).toContain("Материалы и удаление");
+  expect(privacy).toContain("Перед отправкой файла");
+  expect(privacy).not.toContain("<details");
+  expect(privacy).not.toContain("Удалить аккаунт");
   expect(html).not.toContain("Change avatar");
 });
 

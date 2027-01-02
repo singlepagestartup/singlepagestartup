@@ -1,0 +1,21 @@
+{
+  "componentName": "ecommerce.category",
+  "pageName": "ecommerce",
+  "variantName": "store-select",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "ecommerce.category.store-select",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "ecommerce/category/singlepage/store-select",
+    "sps.figma.component": "ecommerce.category",
+    "sps.figma.variant": "store-select",
+    "sps.source.module": "ecommerce",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "category",
+    "sps.source.variant": "store-select",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/ecommerce/category/singlepage/store-select/Component.tsx",
+    "sps.code.story": "apps/studio/modules/ecommerce/category/singlepage/store-select/Component.stories.tsx"
+  }
+}

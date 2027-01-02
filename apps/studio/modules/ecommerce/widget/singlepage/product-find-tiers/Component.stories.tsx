@@ -5,7 +5,7 @@ import { defaultProductFindTiersProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-widget-singlepage-product-find-tiers",
-  title: "Modules/Ecommerce/Widget/Singlepage/product-find-tiers",
+  title: "Modules/Ecommerce/Widget/Singlepage/Product/Find/Tiers",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -22,6 +22,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

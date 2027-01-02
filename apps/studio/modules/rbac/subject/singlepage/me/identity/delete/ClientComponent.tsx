@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import type { IComponentProps, IIdentityDeleteProps } from "./interface";
 export type { IIdentityDeleteProps } from "./interface";
 
@@ -32,7 +33,7 @@ export function Component({
     >
       <AlertDialog.Root>
         <AlertDialog.Trigger asChild>
-          <Button appearance="plain">Отключить способ входа</Button>
+          <Button appearance="danger">Отключить способ входа</Button>
         </AlertDialog.Trigger>
         <AlertDialog.Portal container={portal}>
           <AlertDialog.Overlay className="fixed inset-0 z-[200] bg-black/40" />
@@ -50,7 +51,7 @@ export function Component({
               Отключить {getIdentityPrimaryLogin(identity)} от способов входа в
               этом примере? Внешний аккаунт не удаляется.
             </AlertDialog.Description>
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
               <AlertDialog.Cancel asChild>
                 <Button ref={cancel}>Отмена</Button>
               </AlertDialog.Cancel>
@@ -77,10 +78,6 @@ function Button({
   ...props
 }: IButtonProps) {
   return (
-    <button
-      {...props}
-      type={type}
-      className={`inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2 text-sm font-semibold focus-visible:outline-2 disabled:opacity-50 ${appearance === "secondary" ? "border border-border bg-card" : appearance === "danger" ? "border border-destructive-border bg-destructive-surface text-destructive" : "text-muted-foreground"}`}
-    />
+    <button {...props} type={type} className={settingsFormStyles[appearance]} />
   );
 }

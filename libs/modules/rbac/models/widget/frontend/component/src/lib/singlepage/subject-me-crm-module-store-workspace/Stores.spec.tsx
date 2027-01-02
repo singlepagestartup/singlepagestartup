@@ -67,3 +67,19 @@ it("offers creation in the current language when the list is empty", () => {
     "/en/crm/workspace/new",
   );
 });
+
+it("keeps the title, creation and retry accessible on a failed request", () => {
+  const refetch = jest.fn();
+  useStores.mockReturnValue({ isError: true, refetch } as unknown as ReturnType<
+    typeof useStores
+  >);
+  render(<Stores subjectId="owner" language="ru" />);
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Компании" }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: "Создать компанию" }),
+  ).toHaveAttribute("href", "/ru/crm/workspace/new");
+  screen.getByRole("button", { name: "Повторить" }).click();
+  expect(refetch).toHaveBeenCalledTimes(1);
+});

@@ -111,7 +111,11 @@ export function useScopedRecords<T extends IRecord>(
     )
       records.set(data.id, data);
   }
-  return { records, queries };
+  const deniedIds = ids.filter(
+    (_, index) =>
+      queries[index]?.data === null || denied(queries[index]?.error),
+  );
+  return { records, queries, deniedIds };
 }
 
 /** A collection supplies candidate IDs. Only the exact GET establishes each association. */
@@ -160,7 +164,7 @@ export function useScopedLinks<T extends ILink>(
     },
   });
   const candidates = enabled && !denied(list.error) ? (list.data ?? []) : [];
-  const { records, queries } = useScopedRecords<T>(
+  const { records, queries, deniedIds } = useScopedRecords<T>(
     context,
     api,
     candidates.map(({ id }) => id).filter((id) => !renderedIds.includes(id)),
@@ -171,5 +175,11 @@ export function useScopedLinks<T extends ILink>(
   );
   links.sort((a, b) => a.orderIndex - b.orderIndex || a.id.localeCompare(b.id));
   const active: TQuery[] = enabled ? [list, ...queries] : [];
-  return { links, queries: active };
+  // The metadata query returns IDs in placement order, without the denied records' fields.
+  return {
+    links,
+    queries: active,
+    deniedIds,
+    orderedIds: candidates.map(({ id }) => id),
+  };
 }

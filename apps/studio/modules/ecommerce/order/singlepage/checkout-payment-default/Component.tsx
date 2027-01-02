@@ -21,6 +21,8 @@ export function OrderCheckoutPaymentDefault(props?: IComponentProps) {
     <OrderCheckoutPaymentDefaultClient
       variant="checkout-payment-default"
       initialMethod={values.initialMethod}
+      onBack={values.onBack}
+      onConfirm={values.onConfirm}
       agreementLabel={values.agreementLabel}
       actionLabel={values.actionLabel}
       backLabel={values.backLabel}

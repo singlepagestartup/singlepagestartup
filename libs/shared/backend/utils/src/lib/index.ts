@@ -4,6 +4,7 @@ export {
   DeliveryDeferredError,
   DeliveryNotDispatchedError,
 } from "./delivery-rate-limit";
+export { htmlArticleText } from "./html-article";
 export { estimateAiContextTokens } from "./ai-context-tokens";
 export {
   assertKnowledgeAttachmentBytes,

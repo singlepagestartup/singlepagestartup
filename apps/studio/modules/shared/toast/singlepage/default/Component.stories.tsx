@@ -52,14 +52,6 @@ export const MessageOnly: Story = {
     description: "",
   },
 };
-export const Error: Story = {
-  args: {
-    type: "error",
-    title: "Profile could not be saved",
-    description:
-      "Check the connection and try again. Your changes are still in the form.",
-  },
-};
 export const Warning: Story = {
   args: {
     type: "warning",
@@ -89,7 +81,7 @@ export const Action: Story = {
     actionLabel: "Open document",
   },
 };
-export const LongText: Story = {
+export const Error: Story = {
   args: {
     type: "error",
     title:

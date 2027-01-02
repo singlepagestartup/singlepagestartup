@@ -22,7 +22,7 @@ function Preview(props: IComponentProps) {
 
 const meta = {
   id: "modules-file-storage-models-file-singlepage-order-delivery",
-  title: "Modules/File-Storage/File/Singlepage/order-delivery",
+  title: "Modules/File-Storage/File/Singlepage/Order/Delivery",
   component: Preview,
   parameters: { layout: "fullscreen" },
   args: {

@@ -5,7 +5,7 @@ import { defaultArticleFindFeaturedProps } from "./Component";
 
 const meta = {
   id: "modules-blog-models-widget-singlepage-article-find-featured",
-  title: "Modules/Blog/Widget/Singlepage/article-find-featured",
+  title: "Modules/Blog/Widget/Singlepage/Article/Find/Featured",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -29,9 +29,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 
 import { Skeleton } from "./Skeleton";
 export const Loading: Story = { render: () => <Skeleton /> };

@@ -217,6 +217,18 @@ it.each([
             expert.data.id,
             credential,
           );
+          const payout = await rbac.subject.workPayment.agentPayoutOptions(
+            store.id,
+            expert.data.id,
+          );
+          if (!payout?.selectedWalletId)
+            throw new Error("Missing initial payout account");
+          const assignments = ecommerce.storesToBillingModuleWallets;
+          const [service] = await assignments.current({
+            walletId: payout.selectedWalletId,
+            role: "servicing",
+          });
+          await assignments.endAssignment({ id: service.id });
           const event = await askQuestion("Product details?");
           await expect(worker.dispatch(event)).rejects.toThrow(
             "Select one account for the assigned agent at the store’s bank",

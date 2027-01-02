@@ -1,0 +1,21 @@
+{
+  "componentName": "ecommerce.attribute",
+  "pageName": "ecommerce",
+  "variantName": "store-form",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "ecommerce.attribute.store-form",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "ecommerce/attribute/singlepage/store-form",
+    "sps.figma.component": "ecommerce.attribute",
+    "sps.figma.variant": "store-form",
+    "sps.source.module": "ecommerce",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "attribute",
+    "sps.source.variant": "store-form",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/ecommerce/attribute/singlepage/store-form/Component.tsx",
+    "sps.code.story": "apps/studio/modules/ecommerce/attribute/singlepage/store-form/Component.stories.tsx"
+  }
+}

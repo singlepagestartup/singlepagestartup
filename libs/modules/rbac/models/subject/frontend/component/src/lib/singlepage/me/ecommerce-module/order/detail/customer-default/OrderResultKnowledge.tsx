@@ -54,8 +54,8 @@ export function OrderResultKnowledge({
       />
       <Button
         type="button"
-        variant="outline"
-        className="w-fit"
+        variant={saved ? "destructive-ghost" : "outline"}
+        className="min-h-11 w-fit rounded-xl"
         disabled={mutation.isPending}
         onClick={() =>
           mutation.mutate({

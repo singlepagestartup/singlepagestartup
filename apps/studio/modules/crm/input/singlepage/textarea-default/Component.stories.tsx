@@ -5,7 +5,7 @@ import { defaultCrmInputTextareaDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-crm-models-input-singlepage-textarea-default",
-  title: "Modules/CRM/Input/Singlepage/textarea-default",
+  title: "Modules/CRM/Input/Singlepage/Textarea",
   component: Input,
   parameters: {
     layout: "padded",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

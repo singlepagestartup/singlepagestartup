@@ -5,16 +5,18 @@ import {
   publicationDivider,
   publicationHref,
   publicationInlineImageLimits,
-  publicationInlineMediaSources,
+  publicationSlugSchema,
+  parseArticleContent,
   publicationUploadWithinLimits,
   samePublicationMaterial,
   publicationProductLimit,
-  publicationUpdateSchema,
+  articleFieldsSchema,
   publicationWidgetSchema,
   type IPublicationDetail,
   type IPublicationFile,
   type IPublicationInlineImageInput,
-  type IPublicationUpdateInput,
+  type IArticleContentInput,
+  type IArticleUpdateInput,
   type IPublicationSeo,
   type IPublicationWidget,
   type IPublicationWidgetInput,
@@ -25,12 +27,12 @@ import {
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
+import { readPublicationBlocks } from "@sps/shared-frontend-client-utils/rich-text";
 import {
-  type IRichTextNode,
-  readEditorDocument,
-  readPublicationBlocks,
-  serializePublicationBlocks,
-} from "@sps/shared-frontend-client-utils/rich-text";
+  publicPublicationImageId,
+  publicPublicationVideoId,
+  publicPublicationDownloadId,
+} from "@sps/file-storage/models/file/sdk/model";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
 import { ArticleSettings, ArticleSeo } from "./ArticleSettings";
 import { DeleteArticle } from "../DeleteArticle";
@@ -64,11 +66,23 @@ import {
 } from "./PublicationPreview";
 import { variant, type IComponentProps } from "./interface";
 
+interface ILegacyUpload {
+  id: string;
+  path: string;
+  name: string;
+  purpose: "download" | "material";
+}
 interface ISubmission {
+  legacy: ILegacyUpload[];
   inlineImages: IPublicationInlineImageInput[];
   requestId: string;
-  metadata?: IPublicationUpdateInput;
-  publishAfterSave?: boolean;
+  metadata?: IArticleContentInput;
+  publishAfterSave: boolean;
+  removedPlacementIds: string[];
+  slug?: string;
+  coverUploadId?: string | null;
+  seo?: IPublicationSeo;
+  productIds?: string[];
   detail: IPublicationDetail | null;
   widgets: {
     draftId: string;
@@ -77,7 +91,6 @@ interface ISubmission {
   }[];
   orderedDraftIds: string[];
   placementIds: Map<string, string>;
-  finalRequest?: IPublicationUpdateInput;
   files: ISelectedFile[];
 }
 
@@ -85,11 +98,39 @@ const locales = ["ru", "en"] as const;
 const emptySelectedFiles: ISelectedFile[] = [];
 const emptyFiles: IPublicationFile[] = [];
 
+// Older editor documents may contain inline media or placement markers.
+// Keep their first text block as the teaser and reopen remaining blocks in order.
+function hasTeaser(block?: ReturnType<typeof readPublicationBlocks>[number]) {
+  return Boolean(
+    block?.length &&
+    ![
+      "slider",
+      "image",
+      "video",
+      "download",
+      "protectedBlock",
+      "horizontalRule",
+    ].includes(block[0].type ?? ""),
+  );
+}
+function teaser(value: string) {
+  const [first] = readPublicationBlocks(value);
+  return hasTeaser(first)
+    ? JSON.stringify({ type: "doc", content: first })
+    : "";
+}
 function initialFields(article: IPublicationDetail | null): IArticleFields {
   return {
     title: article?.title ?? {},
     subtitle: article?.subtitle ?? {},
-    description: article?.description ?? {},
+    description: article
+      ? Object.fromEntries(
+          locales.map((locale) => [
+            locale,
+            teaser(article.description[locale]),
+          ]),
+        )
+      : {},
   };
 }
 
@@ -105,7 +146,7 @@ function savedSection(
   return {
     ...widget,
     draftId,
-    protected: true,
+    protected: widget.visibility === "private",
     fileKind: file
       ? file.purpose === "download"
         ? "file"
@@ -161,7 +202,7 @@ function hasSectionContent(widget: ISectionDraft) {
 // numbers of paragraphs, so match editor blocks, never individual text nodes.
 function editorBlocks(article: IPublicationDetail | null): ISectionDraft[] {
   if (!article) return [newSection(0)];
-  const saved = article.privateWidgets.map((widget) =>
+  const saved = article.widgets.map((widget) =>
     savedSection(widget, article.privateFiles),
   );
   const pending = new Map(saved.map((entry) => [entry.orderIndex, entry]));
@@ -170,7 +211,8 @@ function editorBlocks(article: IPublicationDetail | null): ISectionDraft[] {
   const keys: string[] = [];
   for (const locale of locales) {
     let cursor = 0;
-    for (const content of readPublicationBlocks(article.description[locale])) {
+    const legacy = readPublicationBlocks(article.description[locale]);
+    for (const content of legacy.slice(hasTeaser(legacy[0]) ? 1 : 0)) {
       const { type, attrs } = content[0] ?? {};
       if (type === "protectedBlock") {
         const widget = saved.find(
@@ -234,106 +276,6 @@ function editorBlocks(article: IPublicationDetail | null): ISectionDraft[] {
   return blocks.length ? blocks : [newSection(0)];
 }
 
-function articleBody(
-  blocks: ISectionDraft[],
-  title: IArticleFields["title"],
-  selected: ISelectedFile[],
-) {
-  const description: IArticleFields["description"] = {};
-  const source = (id?: string) =>
-    id?.startsWith("/public/") ? id : "draft:" + id;
-  for (const locale of locales) {
-    if (
-      !title[locale]?.trim() &&
-      !blocks.some(
-        (block) =>
-          !block.protected &&
-          ((block.description[locale] &&
-            block.description[locale] !== publicationDivider) ||
-            block.caption?.[locale]?.trim()),
-      )
-    )
-      continue;
-    const groups: IRichTextNode[][] = [];
-    for (const block of blocks) {
-      if (block.protected) {
-        // Never serialize the protected text, file names or IDs into the public body.
-        if (title[locale]?.trim())
-          groups.push([
-            {
-              type: "protectedBlock",
-              attrs: { orderIndex: block.orderIndex },
-            },
-          ]);
-        continue;
-      }
-      if (!block.material) {
-        const nodes = readEditorDocument(block.description[locale]).content;
-        groups.push(nodes ?? []);
-        continue;
-      }
-      if (block.material.kind === "slider") {
-        groups.push([
-          {
-            type: "slider",
-            attrs: {
-              id: block.sliderId,
-              photos: block.material.items.map((item) =>
-                source(item.fileStorageModuleFileId),
-              ),
-            },
-          },
-        ]);
-        continue;
-      }
-      const id = block.material.items[0]?.fileStorageModuleFileId;
-      if (!id) continue;
-      const src = source(id);
-      if (block.fileKind === "file") {
-        const name =
-          selected.find((entry) => entry.id === id)?.file.name ??
-          block.downloadName;
-        groups.push([{ type: "download", attrs: { src, name } }]);
-      } else if (block.fileKind === "video")
-        groups.push([{ type: "video", attrs: { src } }]);
-      else
-        groups.push([
-          { type: "image", attrs: { src, alt: block.caption?.[locale] ?? "" } },
-        ]);
-    }
-    if (groups.length) description[locale] = serializePublicationBlocks(groups);
-  }
-  return description;
-}
-
-function orderedBody(
-  article: IPublicationDetail,
-  orderedPlacementIds: string[],
-) {
-  const next = new Map(
-    article.privateWidgets.map((widget) => [
-      widget.orderIndex,
-      orderedPlacementIds.indexOf(widget.placementId),
-    ]),
-  );
-  const description = { ...article.description };
-  for (const locale of locales) {
-    if (!description[locale]?.includes('"protectedBlock"')) continue;
-    const doc = readEditorDocument(description[locale]);
-    for (const node of doc.content ?? []) {
-      if (
-        node.type !== "protectedBlock" ||
-        node.attrs?.orderIndex === undefined
-      )
-        continue;
-      node.attrs.orderIndex =
-        next.get(node.attrs.orderIndex) ?? node.attrs.orderIndex;
-    }
-    description[locale] = JSON.stringify(doc);
-  }
-  return description;
-}
-
 function statusOf(error: unknown) {
   return error && typeof error === "object" && "status" in error
     ? error.status
@@ -368,8 +310,6 @@ function Editor({
       : "public",
   );
   const [productIds, setProductIds] = useState(initialProductIds);
-  const hasContinuation = access !== "public";
-  const [changingId, setChangingId] = useState<string>();
   const [defaultLocale] = useState<TPublicationLocale>(() => {
     const preferred = language === "ru" ? "ru" : "en";
     const alternate = preferred === "ru" ? "en" : "ru";
@@ -464,14 +404,7 @@ function Editor({
       sections.filter((widget) => !widget.removed && hasSectionContent(widget)),
     [sections],
   );
-  const preparedWidgets = useMemo(
-    () => active.filter((widget) => widget.protected),
-    [active],
-  );
-  const body = useMemo(
-    () => articleBody(active, fields.title, queuedFiles),
-    [active, fields.title, queuedFiles],
-  );
+  const preparedWidgets = active;
   const files = useMemo(() => {
     const ids = new Set(
       preparedWidgets.flatMap(({ material }) =>
@@ -485,7 +418,9 @@ function Editor({
       savedFiles.filter(({ purpose }) => !purpose || purpose === "attachment"),
     [savedFiles],
   );
-  const hasPendingProtectedContent = Boolean(preparedWidgets.length);
+  const hasPendingProtectedContent = preparedWidgets.some(
+    (widget) => widget.protected,
+  );
   const hasPrivateAttachments = attachments.length > 0;
   const publicAccessBlocked =
     hasPrivateAttachments || hasPendingProtectedContent;
@@ -502,10 +437,11 @@ function Editor({
   }, [widgets, queuedFiles, coverUploadId]);
   const router = useRouter();
   const needsProduct = access === "paid";
-  const productQuery = subjectApi.publicationProducts({
-    ...scope,
-    enabled: needsProduct,
-  });
+  const productQuery =
+    subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind({
+      ...scope,
+      enabled: needsProduct,
+    });
 
   const toggleProduct = useCallback((productId: string) => {
     setSaved(false);
@@ -542,7 +478,7 @@ function Editor({
     (
       sectionId: string,
       blockLocale: TPublicationLocale,
-      field: "description" | "title" | "caption",
+      field: "description" | "title",
       value: string,
     ) => {
       setSaved(false);
@@ -566,7 +502,14 @@ function Editor({
       setSaved(false);
       setWidgets((current) =>
         current.map((entry) =>
-          entry.draftId === sectionId ? { ...entry, material: value } : entry,
+          entry.draftId === sectionId
+            ? {
+                ...entry,
+                material: value,
+                ...(entry.fileKind === "photo" &&
+                  entry.caption && { caption: {} }),
+              }
+            : entry,
         ),
       );
     },
@@ -639,94 +582,37 @@ function Editor({
   }, []);
 
   const toggleAccess = useCallback(
-    async (sectionId: string) => {
+    (sectionId: string) => {
       const block = widgets.find(({ draftId }) => draftId === sectionId);
-      if (!block || changingId || locked) return;
+      if (!block || locked) return;
       setError(undefined);
       setSaved(false);
       const protect = !block.protected;
-      const added: ISelectedFile[] = [];
-      let material = block.material;
-      try {
-        setChangingId(sectionId);
-        // Persisted files must change storage when their audience changes.
-        // Local selections stay in memory until the author publishes.
-        if (material) {
-          const ids = [...publicationMaterialFileIds(material)].filter(
-            (id) => !queuedFiles.some((entry) => entry.id === id),
-          );
-          const copies = await Promise.all(
-            ids.map(async (id) => {
-              const stored = savedFiles.find((file) => file.id === id);
-              const blob = stored
-                ? await subjectApi.privateMediaDownload({
-                    target: ["files", id],
-                  })
-                : await fileStorageModuleFileApi.download({
-                    src: new URL(id, NEXT_PUBLIC_API_SERVICE_URL).href,
-                  });
-              const name =
-                stored?.name ??
-                block.downloadName ??
-                id.split("/").pop() ??
-                "file";
-              return { id, file: new File([blob], name, { type: blob.type }) };
-            }),
-          );
-          for (const { id, file } of copies) {
-            const nextId = crypto.randomUUID();
-            added.push({
-              id: nextId,
-              file,
-              purpose: block.fileKind === "file" ? "download" : "material",
-            });
-            material = replaceMaterialFile(material, id, nextId);
-          }
-        }
-        if (added.length) selectFiles(added);
-        setWidgets((rows) =>
-          rows.map((row) =>
-            row.draftId === sectionId
-              ? {
-                  ...row,
-                  protected: protect,
-                  material,
-                  sliderId: undefined,
-                }
-              : row,
-          ),
-        );
-        if (protect && access === "public") setAccess("private");
-        if (
-          !protect &&
-          !attachments.length &&
-          !widgets.some(
-            (entry) =>
-              entry.draftId !== sectionId &&
-              entry.protected &&
-              !entry.removed &&
-              hasSectionContent(entry),
-          )
+      setWidgets((rows) =>
+        rows.map((row) =>
+          row.draftId === sectionId
+            ? {
+                ...row,
+                protected: protect,
+              }
+            : row,
+        ),
+      );
+      if (protect && access === "public") setAccess("private");
+      if (
+        !protect &&
+        !attachments.length &&
+        !widgets.some(
+          (entry) =>
+            entry.draftId !== sectionId &&
+            entry.protected &&
+            !entry.removed &&
+            hasSectionContent(entry),
         )
-          setAccess("public");
-      } catch {
-        report(text.mediaMissing);
-      } finally {
-        setChangingId(undefined);
-      }
+      )
+        setAccess("public");
     },
-    [
-      access,
-      attachments,
-      changingId,
-      locked,
-      queuedFiles,
-      report,
-      savedFiles,
-      selectFiles,
-      text.mediaMissing,
-      widgets,
-    ],
+    [access, attachments.length, locked, widgets],
   );
   function reportContentError(
     issue: { path: PropertyKey[]; params?: Record<string, unknown> },
@@ -841,68 +727,41 @@ function Editor({
     // Only send explicitly removed placements. Another editor may have added
     // sections since this form was opened.
     const removedPlacementIds = sections.flatMap((widget) =>
-      (widget.removed || !widget.protected) && widget.placementId
-        ? [widget.placementId]
-        : [],
+      widget.removed && widget.placementId ? [widget.placementId] : [],
     );
     const requestedSlug = slug.trim().toLowerCase();
     if (detail && !requestedSlug) {
       report(text.slugInvalid);
       return;
     }
-    const metadata = {
-      ...(requestedSlug &&
-        requestedSlug !== detail?.slug && { slug: requestedSlug }),
-      ...(coverUploadId !== undefined && { coverUploadId }),
-      ...(Object.keys(seo).length && { seo }),
-      ...(removedPlacementIds.length ? { removedPlacementIds } : {}),
-      ...fields,
-      description: body,
-      // A stale edit of a public article must not republish a withdrawn draft.
-      hidden: hidden || detail?.variant === "hidden" ? hidden : undefined,
-      visibility: access === "public" ? "public" : "private",
-      productIds: access === "paid" ? productIds : [],
-    };
-    const decoded = publicationUpdateSchema.safeParse(metadata);
+    if (
+      requestedSlug &&
+      !publicationSlugSchema.safeParse({ slug: requestedSlug }).success
+    ) {
+      report(text.slugInvalid);
+      return;
+    }
+    const decoded = articleFieldsSchema.safeParse(fields);
     if (!decoded.success) {
-      if (decoded.error.issues[0].path[0] === "slug") {
-        report(text.slugInvalid);
-        return;
-      }
       reportContentError(decoded.error.issues[0]);
       return;
     }
-    // Keep removed files for undo. Upload only blocks still used in either translation.
-    const sources = publicationInlineMediaSources(decoded.data.description);
-    if (coverUploadId) sources.set("draft:" + coverUploadId, "image");
-    if (sources.size > publicationInlineImageLimits.maxCount) {
-      report(
-        text.tooManyPhotos.replace(
-          "{count}",
-          String(publicationInlineImageLimits.maxCount),
-        ),
-      );
-      return;
+    if (!hidden) {
+      try {
+        parseArticleContent({ ...decoded.data });
+      } catch {
+        report(text.articleFieldsInvalid);
+        return;
+      }
     }
     const inlineImages: IPublicationInlineImageInput[] = [];
-    for (const [src, kind] of sources) {
-      if (!src.startsWith("draft:")) continue;
-      const media = queuedFiles.find(({ id }) => "draft:" + id === src);
-      if (!media) {
+    if (coverUploadId) {
+      const cover = queuedFiles.find((entry) => entry.id === coverUploadId);
+      if (!cover) {
         report(text.mediaMissing);
         return;
       }
-      if (
-        !media.file.size ||
-        media.file.size >
-          (kind === "video"
-            ? publicationInlineImageLimits.maxVideoBytes
-            : publicationInlineImageLimits.maxFileBytes)
-      ) {
-        report(text.fileTooLarge);
-        return;
-      }
-      inlineImages.push({ id: media.id, file: media.file, kind });
+      inlineImages.push({ id: cover.id, file: cover.file, kind: "image" });
     }
     const { maxTotalBytes, maxMediaBytes } = publicationInlineImageLimits;
     if (!publicationUploadWithinLimits(inlineImages)) {
@@ -914,20 +773,42 @@ function Editor({
       return;
     }
     const modified: ISubmission["widgets"] = [];
-    if (hasContinuation) {
+    const legacy: ILegacyUpload[] = [];
+    {
       const availableFiles = new Set([
         ...savedFiles.map(({ id }) => id),
         ...files.map(({ id }) => id),
       ]);
       for (const widget of preparedWidgets) {
         const section = sections.indexOf(widget) + 1;
-        const savedWidget = detail?.privateWidgets.find(
+        const savedWidget = detail?.widgets.find(
           (entry) => entry.placementId === widget.placementId,
         );
         const materialUnchanged =
           savedWidget &&
           samePublicationMaterial(savedWidget.material, widget.material);
+        let material = widget.material;
+        if (material && !widget.placementId) {
+          for (const path of publicationMaterialFileIds(material)) {
+            if (
+              !publicPublicationImageId(path) &&
+              !publicPublicationVideoId(path) &&
+              !publicPublicationDownloadId(path)
+            )
+              continue;
+            const id = crypto.randomUUID();
+            legacy.push({
+              path,
+              id,
+              name: widget.downloadName ?? path.split("/").pop() ?? "file",
+              purpose: widget.fileKind === "file" ? "download" : "material",
+            });
+            availableFiles.add(id);
+            material = replaceMaterialFile(material, path, id);
+          }
+        }
         const parsed = publicationWidgetSchema.safeParse({
+          visibility: widget.protected ? "private" : "public",
           orderIndex: widget.orderIndex,
           title: widget.title,
           ...(widget.fileKind === "photo" &&
@@ -935,7 +816,7 @@ function Editor({
           description: widget.description,
           material: materialUnchanged
             ? undefined
-            : publicationMaterialInput(widget.material),
+            : publicationMaterialInput(material),
         });
         if (!parsed.success) {
           reportContentError(parsed.error.issues[0], section);
@@ -954,7 +835,7 @@ function Editor({
         }
         if (
           savedWidget &&
-          savedWidget.orderIndex === parsed.data.orderIndex &&
+          savedWidget.visibility === parsed.data.visibility &&
           materialUnchanged &&
           (["en", "ru"] as const).every(
             (language) =>
@@ -984,18 +865,26 @@ function Editor({
         });
       }
     }
-    // Keep an existing draft private until every pending upload and block is saved.
-    const publishAfterSave =
-      detail?.variant === "hidden" &&
-      !hidden &&
-      hasContinuation &&
-      (modified.length > 0 || files.length > 0 || preparedWidgets.length > 1);
+    const requestedProducts = access === "paid" ? productIds : [];
     return {
       requestId: crypto.randomUUID(),
-      publishAfterSave,
-      metadata: publishAfterSave
-        ? { ...decoded.data, hidden: true }
-        : decoded.data,
+      publishAfterSave: !hidden && (!detail || detail.variant === "hidden"),
+      slug:
+        requestedSlug && requestedSlug !== detail?.slug
+          ? requestedSlug
+          : undefined,
+      coverUploadId,
+      seo:
+        JSON.stringify(detail?.seo ?? {}) !== JSON.stringify(seo)
+          ? seo
+          : undefined,
+      productIds:
+        JSON.stringify([...(detail?.productIds ?? [])].sort()) !==
+        JSON.stringify([...requestedProducts].sort())
+          ? requestedProducts
+          : undefined,
+      removedPlacementIds,
+      metadata: decoded.data,
       inlineImages,
       detail,
       widgets: modified,
@@ -1005,13 +894,14 @@ function Editor({
           widget.placementId ? [[widget.draftId, widget.placementId]] : [],
         ),
       ),
-      files: hasContinuation ? [...files] : [],
+      files: [...files],
+      legacy,
     };
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current || changingId) return;
+    if (submitting.current) return;
     setError(undefined);
     setSaved(false);
     const submission = attempt.current ?? prepareSubmission();
@@ -1021,35 +911,97 @@ function Editor({
     setPending(true);
     setLocked(true);
     try {
-      if (submission.metadata) {
-        const request = submission.inlineImages.length
-          ? { ...scope, inlineImages: submission.inlineImages }
-          : scope;
-        submission.detail = submission.detail
-          ? await subjectApi.updatePublication({
-              ...request,
-              articleId: submission.detail.id,
-              data: submission.metadata,
-            })
-          : await subjectApi.createPublication({
-              ...request,
-              data: { ...submission.metadata, requestId: submission.requestId },
-            });
+      const accept = (saved: IPublicationDetail) => {
+        submission.detail = saved;
+        setDetail(saved);
+      };
+      // Resolve old public media before changing any article fields.
+      for (const entry of submission.legacy.slice()) {
+        const blob = await fileStorageModuleFileApi.download({
+          src: new URL(entry.path, NEXT_PUBLIC_API_SERVICE_URL).href,
+        });
+        submission.files.push({
+          id: entry.id,
+          file: new File([blob], entry.name, { type: blob.type }),
+          purpose: entry.purpose,
+        });
+        submission.legacy.shift();
+      }
+      if (!submission.detail && submission.metadata) {
+        accept(
+          await subjectApi.createArticle({
+            ...scope,
+            data: { ...submission.metadata, requestId: submission.requestId },
+          }),
+        );
         submission.metadata = undefined;
-        setDetail(submission.detail);
-        submission.inlineImages = [];
       }
       if (!submission.detail) return;
       const articleId = submission.detail.id;
+      const target = { ...scope, articleId };
+      const patch: IArticleUpdateInput = {};
+      if (submission.metadata) {
+        for (const key of ["title", "subtitle", "description"] as const) {
+          const value = submission.metadata[key] ?? {};
+          if (
+            locales.some(
+              (locale) =>
+                (submission.detail?.[key][locale] ?? "") !==
+                (value[locale] ?? ""),
+            )
+          )
+            patch[key] = value;
+        }
+      }
+      if (submission.slug) patch.slug = submission.slug;
+      if (submission.seo) patch.seo = submission.seo;
+      if (hidden && submission.detail.variant !== "hidden")
+        patch.status = "draft";
+      if (!submission.publishAfterSave && Object.keys(patch).length) {
+        accept(await subjectApi.updateArticle({ ...target, data: patch }));
+      }
+      if (!submission.publishAfterSave) {
+        submission.metadata = undefined;
+        submission.slug = undefined;
+        submission.seo = undefined;
+      }
+      if (submission.coverUploadId !== undefined) {
+        accept(
+          await subjectApi.updateArticleCover({
+            ...target,
+            data: { coverUploadId: submission.coverUploadId },
+            inlineImages: submission.inlineImages,
+          }),
+        );
+        submission.coverUploadId = undefined;
+      }
+      if (submission.productIds) {
+        accept(
+          await subjectApi.updateArticleAccessProducts({
+            ...target,
+            data: { productIds: submission.productIds },
+          }),
+        );
+        submission.productIds = undefined;
+      }
+      for (const placementId of submission.removedPlacementIds.slice()) {
+        accept(
+          await subjectApi.deleteArticleWidget({ ...target, placementId }),
+        );
+        submission.removedPlacementIds.shift();
+        setWidgets((rows) =>
+          rows.filter((row) => row.placementId !== placementId),
+        );
+      }
       const filePositions = new Set(
         submission.detail.privateFiles.map(({ orderIndex }) => orderIndex),
       );
       for (const { id, file, purpose } of submission.files.slice()) {
         const orderIndex = nextPosition(filePositions);
-        const updated = await subjectApi.uploadPublicationFile({
+        const updated = await subjectApi.uploadArticleFile({
           ...scope,
           articleId,
-          data: { file, orderIndex, purpose: purpose ?? "attachment" },
+          data: { file, orderIndex, purpose: purpose ?? "material" },
         });
         const uploaded = updated.privateFiles.find(
           (entry) => entry.orderIndex === orderIndex,
@@ -1070,28 +1022,67 @@ function Editor({
           })),
         );
         submission.files.shift();
-        submission.detail = updated;
-        setDetail(updated);
+        accept(updated);
         setFiles((current) => current.filter((entry) => entry.id !== id));
       }
       for (const { draftId, placementId, data } of submission.widgets.slice()) {
-        const request = { ...scope, articleId, data };
-        const updated = placementId
-          ? await subjectApi.updatePublicationWidget({
-              ...request,
+        const { visibility, orderIndex, ...content } = data;
+        const previous = submission.detail.widgets.find(
+          (row) => row.placementId === placementId,
+        );
+        if (
+          placementId &&
+          previous?.visibility !== visibility &&
+          visibility === "private"
+        )
+          accept(
+            await subjectApi.updateArticleWidgetVisibility({
+              ...target,
               placementId,
-            })
-          : await subjectApi.createPublicationWidget(request);
-        const placement = updated.privateWidgets.find((entry) =>
+              data: { visibility },
+            }),
+          );
+        if (!placementId) {
+          accept(await subjectApi.createArticleWidget({ ...target, data }));
+        } else {
+          if (
+            !previous ||
+            content.material !== undefined ||
+            locales.some(
+              (locale) =>
+                (previous.title[locale] ?? "") !==
+                  (content.title[locale] ?? "") ||
+                (previous.description[locale] ?? "") !==
+                  (content.description[locale] ?? "") ||
+                (previous.caption?.[locale] ?? "") !==
+                  (content.caption?.[locale] ?? ""),
+            )
+          )
+            accept(
+              await subjectApi.updateArticleWidget({
+                ...target,
+                placementId,
+                data: content,
+              }),
+            );
+          if (previous?.visibility !== visibility && visibility === "public")
+            accept(
+              await subjectApi.updateArticleWidgetVisibility({
+                ...target,
+                placementId,
+                data: { visibility },
+              }),
+            );
+        }
+        const updated = submission.detail;
+        const placement = updated.widgets.find((entry) =>
           placementId
             ? entry.placementId === placementId
-            : entry.orderIndex === data.orderIndex,
+            : entry.orderIndex === orderIndex,
         );
         if (!placement)
           throw new Error("Missing section in publication save response");
         submission.widgets.shift();
-        submission.detail = updated;
-        setDetail(updated);
         submission.placementIds.set(draftId, placement.placementId);
         setWidgets((current) =>
           current.map((entry) =>
@@ -1101,65 +1092,39 @@ function Editor({
           ),
         );
       }
+      const desired = submission.orderedDraftIds.map((id) =>
+        submission.placementIds.get(id),
+      );
+      const orderedPlacementIds = desired.filter((id): id is string =>
+        Boolean(id),
+      );
+      const current = submission.detail.widgets;
       if (
-        !submission.finalRequest &&
-        (submission.orderedDraftIds.length || submission.publishAfterSave)
-      ) {
-        const desired = submission.orderedDraftIds.flatMap((draftId) => {
-          const placementId = submission.placementIds.get(draftId);
-          return placementId ? [placementId] : [];
-        });
-        const current = (submission.detail?.privateWidgets ?? [])
-          .slice()
-          .sort((a, b) => a.orderIndex - b.orderIndex)
-          .map(({ placementId }) => placementId);
-        const ordered = new Set(desired);
-        const existing = current.filter((id) => ordered.has(id));
-        const reorder =
-          desired.length === submission.orderedDraftIds.length &&
-          existing.length === desired.length &&
-          existing.some((id, index) => id !== desired[index]);
-        if (reorder || submission.publishAfterSave) {
-          let position = 0;
-          const article = submission.detail;
-          submission.finalRequest = {
-            title: article.title,
-            subtitle: article.subtitle,
-            description: reorder
-              ? orderedBody(article, desired)
-              : article.description,
-            visibility: article.visibility,
-            hidden: submission.publishAfterSave
-              ? false
-              : article.variant === "hidden" || undefined,
-            orderedPlacementIds: reorder
-              ? current.map((id) =>
-                  ordered.has(id) ? desired[position++] : id,
-                )
-              : undefined,
-          };
-        }
-      }
-      if (submission.finalRequest) {
-        const updated = await subjectApi.updatePublication({
-          ...scope,
-          articleId,
-          data: submission.finalRequest,
-        });
-        submission.detail = updated;
-        submission.finalRequest = undefined;
-        setDetail(updated);
-        setWidgets((current) =>
-          current.map((entry) => {
-            const placement = updated.privateWidgets.find(
-              ({ placementId }) => placementId === entry.placementId,
-            );
-            return placement
-              ? savedSection(placement, updated.privateFiles, entry.draftId)
-              : entry;
+        orderedPlacementIds.length !== desired.length ||
+        current.length !== desired.length
+      )
+        throw new Error(
+          "Publication sections changed. Reload the article before saving.",
+        );
+      if (
+        current.some(
+          (row, index) =>
+            row.placementId !== desired[index] || row.orderIndex !== index,
+        )
+      )
+        accept(
+          await subjectApi.reorderArticleWidgets({
+            ...target,
+            data: { orderedPlacementIds },
           }),
         );
-      }
+      if (submission.publishAfterSave)
+        accept(
+          await subjectApi.updateArticle({
+            ...target,
+            data: { ...patch, status: "published" },
+          }),
+        );
       attempt.current = undefined;
       setFields(initialFields(submission.detail));
       setHidden(submission.detail.variant === "hidden");
@@ -1167,18 +1132,12 @@ function Editor({
       setSeo(submission.detail.seo ?? {});
       setCoverUploadId(undefined);
       const savedBlocks = editorBlocks(submission.detail);
-      // Public blocks receive fresh draft IDs when the saved document is read back.
-      const publicBlocks = active.filter((block) => !block.protected);
       const savedLocales: Partial<Record<string, TPublicationLocale>> = {};
-      let publicIndex = 0;
       for (const block of savedBlocks) {
-        const previous = block.placementId
-          ? active.find(
-              (entry) =>
-                submission.placementIds.get(entry.draftId) ===
-                block.placementId,
-            )
-          : publicBlocks[publicIndex++];
+        const previous = active.find(
+          (entry) =>
+            submission.placementIds.get(entry.draftId) === block.placementId,
+        );
         const selected = previous && blockLocales[previous.draftId];
         if (selected) savedLocales[block.draftId] = selected;
       }
@@ -1202,13 +1161,15 @@ function Editor({
       }
       report(
         status === 409 &&
-          submission.metadata?.slug &&
+          submission.slug &&
           cause instanceof Error &&
           /slug|Entity already exists/i.test(cause.message)
           ? text.slugInUse
           : status === 413
             ? text.fileTooLarge
-            : !submission.metadata
+            : !submission.metadata ||
+                (submission.publishAfterSave &&
+                  submission.detail?.variant === "hidden")
               ? submission.detail?.variant === "hidden"
                 ? text.partialDraftError
                 : text.partialError
@@ -1256,7 +1217,7 @@ function Editor({
             language={language}
             locale={locale}
             slug={slug}
-            locked={locked || Boolean(changingId)}
+            locked={locked}
             onSlugChange={(value) => {
               setSaved(false);
               setSlug(value);
@@ -1271,7 +1232,7 @@ function Editor({
               articleId={detail.id}
               subjectId={subjectId}
               socialModuleProfileId={profile.id}
-              disabled={locked || Boolean(changingId)}
+              disabled={locked}
               onDeleted={() => router.replace(publicationHref(page))}
             />
           )
@@ -1285,7 +1246,7 @@ function Editor({
             subtitle={fields.subtitle}
             seo={seo}
             coverSrc={coverSrc}
-            locked={locked || Boolean(changingId)}
+            locked={locked}
             onSeoChange={(value) => {
               setSaved(false);
               setSeo(value);
@@ -1311,8 +1272,8 @@ function Editor({
           setSaved(false);
           setHidden(value);
         }}
-        locked={locked || Boolean(changingId)}
-        pending={pending || Boolean(changingId)}
+        locked={locked}
+        pending={pending}
         preview={preview?.audience ?? null}
         onAccessChange={(value) => {
           setSaved(false);
@@ -1335,7 +1296,7 @@ function Editor({
                 ? setPreview({ ...preview, locale: value })
                 : setHeadingLocale(value)
             }
-            disabled={locked || Boolean(changingId)}
+            disabled={locked}
           />
         </div>
         {preview ? (
@@ -1343,7 +1304,7 @@ function Editor({
             author={localizedTitle(profile.title, language)}
             audience={preview.audience}
             locale={locale}
-            fields={{ ...fields, description: body }}
+            fields={fields}
             cover={cover}
             resolvePhotoSrc={resolvePhotoSrc}
             widgets={preparedWidgets}
@@ -1380,7 +1341,7 @@ function Editor({
                   defaultLocale={defaultLocale}
                   blockLocales={blockLocales}
                   onLocaleChange={changeBlockLocale}
-                  locked={locked || Boolean(changingId)}
+                  locked={locked}
                   widgets={widgets}
                   saved={savedFiles}
                   selected={queuedFiles}
@@ -1391,7 +1352,6 @@ function Editor({
                   onMove={moveWidget}
                   onToggleRemoval={toggleRemoval}
                   onToggleAccess={toggleAccess}
-                  changingId={changingId}
                   paid={needsProduct}
                 />
                 {attachments.map((file) => (

@@ -1,10 +1,12 @@
 import { Component as WebsiteBuilderModuleWidget } from "../../../../../../../../../website-builder/widget";
-import { Component as SocialModuleWidget } from "../../../../../../../../../social/widget";
+import { Component as Subject } from "../../../../../../../../subject";
+import { studioAccount } from "../../../../../../../../subject/singlepage/me/account/fixture";
 import type { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   const state = props.state || "ready";
   return (
     <div
+      className="h-full min-h-0"
       data-module="rbac"
       data-model="widget"
       data-variant={
@@ -12,10 +14,16 @@ export function Component(props: IComponentProps) {
         "subject-me-social-module-profile-chat-overview-default"
       }
     >
-      <WebsiteBuilderModuleWidget variant="content-social-chat-default">
+      <WebsiteBuilderModuleWidget
+        variant="content-social-chat-default"
+        className="h-full min-h-0"
+      >
         {state === "ready" ? (
           props.children || (
-            <SocialModuleWidget variant="chat-overview-default" />
+            <Subject
+              variant="social-module-profile-chat-overview-default"
+              id={studioAccount.subject.id}
+            />
           )
         ) : state === "loading" ? (
           <div role="status" aria-busy="true" className="space-y-4 p-5">

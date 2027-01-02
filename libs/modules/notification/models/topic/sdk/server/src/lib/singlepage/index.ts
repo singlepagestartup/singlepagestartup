@@ -27,5 +27,6 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Trigger delivery of pending notifications across topics. */
   sendAll,
 };

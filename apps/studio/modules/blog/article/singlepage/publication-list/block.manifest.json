@@ -1,0 +1,27 @@
+{
+  "id": "blog.article.publication-list",
+  "title": "Статьи",
+  "description": "Список статей, статусы и условия доступа.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "blog",
+    "entityType": "model",
+    "entity": "article",
+    "variant": "publication-list"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "blog.article",
+    "pageName": "blog",
+    "variantName": "publication-list",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

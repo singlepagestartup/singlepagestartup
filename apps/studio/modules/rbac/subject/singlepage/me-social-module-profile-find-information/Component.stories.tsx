@@ -5,8 +5,7 @@ import { defaultSubjectMeSocialModuleProfileFindInformationProps } from "./Compo
 
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-social-module-profile-find-information",
-  title:
-    "Modules/RBAC/Subject/Singlepage/me-social-module-profile-find-information",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Social/Profile/Find/Information",
   component: Subject,
   args: {
     ...defaultSubjectMeSocialModuleProfileFindInformationProps,
@@ -23,6 +22,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

@@ -1,0 +1,19 @@
+{
+  "intro": {
+    "title": "Create an account",
+    "paragraphs": ["Verify your email, then choose a password."]
+  },
+  "images": [
+    {
+      "src": "/module-assets/images/singlepage/generated/living-focus/singlepagestartup-photography-project-start-v1-square.png",
+      "alt": "A woman working on her project with a notebook and laptop.",
+      "assetId": "singlepage-generated-living-focus-photography-project-start-v1-square"
+    }
+  ],
+  "aside": {
+    "title": "Which email should I use?",
+    "paragraphs": [
+      "Choose an address you can always access. You’ll use it to sign in and reset your password."
+    ]
+  }
+}

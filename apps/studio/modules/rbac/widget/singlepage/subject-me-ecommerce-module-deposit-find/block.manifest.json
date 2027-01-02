@@ -1,0 +1,27 @@
+{
+  "id": "rbac.widget.subject-me-ecommerce-module-deposit-find",
+  "title": "Пополнение личного счёта",
+  "description": "Preview a bank deposit to an eligible personal account.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "rbac",
+    "entityType": "model",
+    "entity": "widget",
+    "variant": "subject-me-ecommerce-module-deposit-find"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "rbac.widget",
+    "pageName": "rbac",
+    "variantName": "subject-me-ecommerce-module-deposit-find",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

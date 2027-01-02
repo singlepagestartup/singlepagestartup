@@ -15,27 +15,40 @@ export function Component({
   initialState = "idle",
   providerName = "Google",
   accountEmail = "preview@example.com",
+  language,
   onSuccess,
+  onCancel,
 }: IComponentProps = {}) {
+  const ru = language === "ru";
   const [state, setState] = useState(initialState);
   useEffect(() => setState(initialState), [initialState]);
   return (
     <section
       aria-label="OAuth authorization"
-      className="min-w-0 rounded-2xl border border-border bg-card p-5 text-foreground"
+      className={
+        onCancel
+          ? "grid min-w-0 gap-3"
+          : "min-w-0 rounded-2xl border border-border bg-card p-5 text-foreground"
+      }
       data-ds-block="rbac.subject.me-authentication-oauth-authorization-default"
       data-module="rbac"
       data-model="subject"
       data-variant={variant}
     >
-      <h2 className="text-lg font-semibold">Continue with {providerName}</h2>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">
-        Choose your provider account and authorize sign-in.
-      </p>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Local preview. No provider is contacted and no access is granted.
-      </p>
-      <div className="mt-5 grid gap-4">
+      {!onCancel && (
+        <>
+          <h2 className="text-lg font-semibold">
+            Continue with {providerName}
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Choose your provider account and authorize sign-in.
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Local preview. No provider is contacted and no access is granted.
+          </p>
+        </>
+      )}
+      <div className={onCancel ? "grid gap-3" : "mt-5 grid gap-4"}>
         {state === "idle" && (
           <Button
             type="button"
@@ -49,13 +62,15 @@ export function Component({
           <>
             <div className="rounded-xl bg-muted p-4">
               <p className="text-xs text-muted-foreground">
-                {providerName} account
+                {ru ? "Аккаунт " + providerName : providerName + " account"}
               </p>
               <p className="mt-2 break-all text-sm font-medium">
                 {accountEmail}
               </p>
               <p className="mt-3 text-sm leading-6">
-                Confirm this account to continue to your workspace.
+                {ru
+                  ? "Это пример входа через Google. Доступ к аккаунту не запрашивается."
+                  : "This sign-in preview does not connect to your Google account."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -66,14 +81,14 @@ export function Component({
                   onSuccess?.();
                 }}
               >
-                Authorize {providerName}
+                {ru ? "Подтвердить вход" : "Confirm sign-in"}
               </Button>
               <Button
                 type="button"
                 variant="secondary"
-                onClick={() => setState("idle")}
+                onClick={onCancel ?? (() => setState("idle"))}
               >
-                Cancel
+                {ru ? "Отмена" : "Cancel"}
               </Button>
             </div>
           </>
@@ -125,7 +140,7 @@ function Button({
       type={type}
       className={mergeButtonClass(
         "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
-        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
+        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         appearances[variant],
         className,
       )}

@@ -48,6 +48,7 @@ export function factory<T>(params: IFactoryProps) {
   const transport: [read?: typeof readNext] =
     process.env.NEXT_RUNTIME === "nodejs" ? [readNext] : [];
   const api = {
+    /** @summary Read one record by its ID with the caller's access to this entity. */
     findById: async (
       props: Omit<IFindByIdProps, "model" | "route" | "host">,
     ) => {
@@ -67,6 +68,7 @@ export function factory<T>(params: IFactoryProps) {
         ...transport,
       );
     },
+    /** @summary List records with optional filters, sort order and pagination. Use findById to read a specific ID. */
     find: async (props?: Omit<IFindProps, "model" | "route" | "host">) => {
       return await actions.find<T>(
         {
@@ -86,6 +88,7 @@ export function factory<T>(params: IFactoryProps) {
         ...transport,
       );
     },
+    /** @summary Count records matching the supplied filters without fetching the rows. */
     count: async (props?: Omit<ICountProps, "model" | "route" | "host">) => {
       return await actions.count(
         {
@@ -103,6 +106,7 @@ export function factory<T>(params: IFactoryProps) {
         ...transport,
       );
     },
+    /** @summary Change fields of one existing record by ID through its direct CRUD route. */
     update: async (props: Omit<IUpdateProps, "model" | "route" | "host">) => {
       return await actions.update<T>({
         params:
@@ -118,6 +122,7 @@ export function factory<T>(params: IFactoryProps) {
         host: params.host,
       });
     },
+    /** @summary Insert one record through the entity's direct CRUD route. Use a scoped Subject method when creation must establish ownership. */
     create: async (props: Omit<ICreateProps, "model" | "route" | "host">) => {
       return await actions.create<T>({
         params:
@@ -132,6 +137,7 @@ export function factory<T>(params: IFactoryProps) {
         host: params.host,
       });
     },
+    /** @summary Return a matching record or create it from the supplied data if absent. This operation can write. */
     findOrCreate: async (
       props: Omit<IFindOrCreateProps, "model" | "route" | "host">,
     ) => {
@@ -148,6 +154,7 @@ export function factory<T>(params: IFactoryProps) {
         host: params.host,
       });
     },
+    /** @summary Move a record to the trash by ID. Check dependent records before requesting cascade. */
     delete: async (props: Omit<IDeleteProps, "model" | "route" | "host">) => {
       return await actions.delete<T>({
         cascade: props.cascade,
@@ -163,6 +170,7 @@ export function factory<T>(params: IFactoryProps) {
         host: params.host,
       });
     },
+    /** @summary Recover a record from the trash using its ID and the deletion timestamp of the version to restore. */
     restore: async (props: IRestoreProps) => {
       return actions.restore<T>({
         ...props,
@@ -171,6 +179,7 @@ export function factory<T>(params: IFactoryProps) {
         options: requestOptions(props),
       });
     },
+    /** @summary Permanently remove a record from the trash. Confirm the deletion timestamp and request explicit confirmation first. */
     destroy: async (props: IDestroyProps) => {
       return actions.destroy({
         ...props,
@@ -179,6 +188,7 @@ export function factory<T>(params: IFactoryProps) {
         options: requestOptions(props),
       });
     },
+    /** @summary Create multiple records of this entity from a batch of field values. Direct create permissions apply. */
     bulkCreate: async (
       props: Omit<IBulkCreateProps, "model" | "route" | "host">,
     ) => {
@@ -195,6 +205,7 @@ export function factory<T>(params: IFactoryProps) {
         host: params.host,
       });
     },
+    /** @summary Update several records of this entity in one batch using their IDs and changed fields. */
     bulkUpdate: async (
       props: Omit<IBulkUpdateProps, "model" | "route" | "host">,
     ) => {

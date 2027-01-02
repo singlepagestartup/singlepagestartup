@@ -1,0 +1,27 @@
+{
+  "id": "crm.task.task-table",
+  "title": "Таблица задач",
+  "description": "Статусы, сроки, заказы и действия.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "crm",
+    "entityType": "model",
+    "entity": "task",
+    "variant": "task-table"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "crm.task",
+    "pageName": "crm",
+    "variantName": "task-table",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

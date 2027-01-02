@@ -4,6 +4,8 @@ export const variant = "navbar-default";
 
 export interface NavbarDefaultProps {
   variant?: "navbar-default";
+  language?: "ru" | "en";
+  catalog?: boolean;
   activeHref?: string;
   brand?: string;
   cartButton?: ReactNode;

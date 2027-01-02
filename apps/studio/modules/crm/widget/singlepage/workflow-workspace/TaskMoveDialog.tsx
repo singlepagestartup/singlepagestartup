@@ -1,3 +1,4 @@
+import { Choice } from "../../../../shared/select";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Archive, MoveRight, X } from "lucide-react";
 import { useState } from "react";
@@ -8,7 +9,7 @@ import {
   secondaryClass,
 } from "../../../shared/workflow-ui";
 import type { Workflow, WorkflowTask } from "../../../shared/workflows";
-import { Field } from "../workflow-editor/Fields";
+import { Field } from "../../../shared/Field";
 
 export interface MoveInput {
   taskId: string;
@@ -116,19 +117,16 @@ export function TaskMoveDialog({
               )}
             </p>
             <Field label="Переместить в…">
-              <select
-                required
-                className={fieldClass}
+              <Choice
+                hideLabel
+                label="Переместить в…"
                 value={toStageId}
-                onChange={(event) => setToStageId(event.currentTarget.value)}
-              >
-                <option value="">Выберите этап</option>
-                {nextStages.map((stage) => (
-                  <option key={stage.id} value={stage.id}>
-                    {stage.title}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  ["", "Выберите этап"],
+                  ...nextStages.map((x) => [x.id, x.title] as const),
+                ]}
+                onChange={setToStageId}
+              />
             </Field>
             <Field label="Причина перехода">
               <textarea

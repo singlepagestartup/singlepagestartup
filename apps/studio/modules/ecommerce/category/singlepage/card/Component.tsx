@@ -44,20 +44,32 @@ export const Component = memo(function CategoryCard(props: IComponentProps) {
           </h3>
           {category.count !== undefined ? (
             <span className="shrink-0 rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
-              {category.count} products
+              {category.count}{" "}
+              {category.language === "ru"
+                ? category.count === 1
+                  ? "товар"
+                  : "товаров"
+                : category.count === 1
+                  ? "product"
+                  : "products"}
             </span>
           ) : null}
         </div>
-        <div className="text-sm leading-6 text-muted-foreground">
-          {category.subtitleContent ?? <p>{category.subtitle}</p>}
-        </div>
+        {(category.subtitleContent || category.subtitle) && (
+          <div className="text-sm leading-6 text-muted-foreground">
+            {category.subtitleContent ?? <p>{category.subtitle}</p>}
+          </div>
+        )}
         {category.children}
         <a
           target={category.target}
           href={category.href ?? `/ecommerce/categories/${category.slug}`}
           className="mt-auto inline-flex min-h-11 w-fit items-center gap-2 rounded-lg text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
         >
-          Explore category <SharedIcon variant="phosphor" name="arrow-right" />
+          {category.language === "ru"
+            ? "Открыть категорию"
+            : "Explore category"}{" "}
+          <SharedIcon variant="phosphor" name="arrow-right" />
         </a>
       </div>
     </article>

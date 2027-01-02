@@ -1,9 +1,9 @@
 {
   "id": "rbac.widget.subject-me-wallet-accounts",
-  "title": "Каталог услуг",
+  "title": "Деньги",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Bank account overview and wallet operations.",
+  "description": "Personal accounts, balances, transactions, transfers, exchange and settings.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"

@@ -1,4 +1,5 @@
 "use client";
+import { CheckCheck } from "lucide-react";
 
 import {
   defaultReactionOptions,
@@ -115,6 +116,103 @@ export function SocialMessageBubbleDefault(props?: IComponentProps) {
     });
     setIsReactionPickerOpen(false);
   }
+  const reactionControls =
+    hasReactions || isReactionPickerOpen ? (
+      <div
+        className={`relative mt-2 flex items-center gap-1 ${isOutgoing ? "justify-end" : ""}`}
+      >
+        {isReactionPickerOpen ? (
+          <div
+            className={`absolute bottom-12 z-10 grid w-[min(16rem,calc(100vw-6rem))] grid-cols-4 gap-1 rounded-2xl border border-border bg-card px-4 py-3 text-lg shadow-lg ${isOutgoing ? "right-0" : "left-0"}`}
+          >
+            {normalizedReactionOptions.map((emoji) => (
+              <button
+                aria-label={`React with ${emoji}`}
+                className="flex h-11 w-11 items-center justify-center rounded-full text-xl transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
+                key={emoji}
+                onClick={() => handleReactionSelect(emoji)}
+                type="button"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <button
+          aria-expanded={isReactionPickerOpen}
+          aria-label="Choose reaction"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition hover:border-border hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
+          onClick={() =>
+            setIsReactionPickerOpen(
+              (currentIsReactionPickerOpen) => !currentIsReactionPickerOpen,
+            )
+          }
+          type="button"
+        >
+          <Smile className="h-5 w-5" />
+        </button>
+        {messageReactions.map((reaction) => (
+          <button
+            aria-label={`${reaction.label} reaction${reaction.count ? `, ${reaction.count}` : ""}`}
+            className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs text-muted-foreground transition hover:border-border hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            key={`${reaction.emoji}-${reaction.label}`}
+            type="button"
+          >
+            <span className="text-base leading-none">{reaction.emoji}</span>
+            {reaction.count ? <span>{reaction.count}</span> : null}
+          </button>
+        ))}
+      </div>
+    ) : null;
+  if (display === "workspace")
+    return (
+      <article
+        data-module="social"
+        data-model="message"
+        data-id={props?.id}
+        data-variant="bubble-default"
+        data-ds-block="social.message.bubble-default"
+        data-ds-layer="singlepage"
+        data-chat-bubble={side}
+        className={
+          "flex w-fit min-w-0 max-w-[94%] items-start gap-1.5 @md/timeline:max-w-[min(80%,42rem)] " +
+          (isOutgoing ? "ms-auto flex-row-reverse" : "me-auto")
+        }
+      >
+        <span
+          aria-hidden
+          className="hidden size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-medium text-muted-foreground @[18rem]/timeline:grid"
+        >
+          {author[0]}
+        </span>
+        <div
+          className={
+            "min-w-0 flex-1 rounded-2xl border px-3 py-1.5 shadow-sm [overflow-wrap:anywhere] " +
+            (isOutgoing
+              ? "rounded-br-sm border-primary/40 bg-primary/15"
+              : "rounded-tl-sm border-border bg-card")
+          }
+        >
+          <p className="text-xs font-semibold leading-5">{author}</p>
+          {body && (
+            <p className="whitespace-pre-wrap py-1 text-sm leading-6 @[22rem]/timeline:text-base">
+              {body}
+            </p>
+          )}
+          {!!attachments.length && (
+            <SocialMessageAttachments
+              attachments={attachments}
+              onPreview={props?.onPreviewAttachment}
+            />
+          )}
+          {reactionControls}
+          <footer className="flex items-center justify-end gap-1 text-[11px] leading-5 text-muted-foreground">
+            <time>{time}</time>
+            {isOutgoing && <CheckCheck aria-hidden size={14} />}
+          </footer>
+        </div>
+      </article>
+    );
   return (
     <article
       className={`group flex min-w-0 gap-3 ${isOutgoing ? "flex-row-reverse" : ""}`}
@@ -122,6 +220,7 @@ export function SocialMessageBubbleDefault(props?: IComponentProps) {
       data-ds-layer="singlepage"
       data-module="social"
       data-model="message"
+      data-id={props?.id}
       data-variant={props?.variant ?? "bubble-default"}
     >
       {!isOutgoing ? (
@@ -176,53 +275,7 @@ export function SocialMessageBubbleDefault(props?: IComponentProps) {
             />
           </div>
         ) : null}
-        {hasReactions || isReactionPickerOpen ? (
-          <div
-            className={`relative mt-2 flex items-center gap-1 ${isOutgoing ? "justify-end" : ""}`}
-          >
-            {isReactionPickerOpen ? (
-              <div
-                className={`absolute bottom-12 z-10 grid w-[min(16rem,calc(100vw-6rem))] grid-cols-4 gap-1 rounded-2xl border border-border bg-card px-4 py-3 text-lg shadow-lg ${isOutgoing ? "right-0" : "left-0"}`}
-              >
-                {normalizedReactionOptions.map((emoji) => (
-                  <button
-                    aria-label={`React with ${emoji}`}
-                    className="flex h-11 w-11 items-center justify-center rounded-full text-xl transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
-                    key={emoji}
-                    onClick={() => handleReactionSelect(emoji)}
-                    type="button"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <button
-              aria-expanded={isReactionPickerOpen}
-              aria-label="Choose reaction"
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition hover:border-border hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-h-11"
-              onClick={() =>
-                setIsReactionPickerOpen(
-                  (currentIsReactionPickerOpen) => !currentIsReactionPickerOpen,
-                )
-              }
-              type="button"
-            >
-              <Smile className="h-5 w-5" />
-            </button>
-            {messageReactions.map((reaction) => (
-              <button
-                aria-label={`${reaction.label} reaction${reaction.count ? `, ${reaction.count}` : ""}`}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs text-muted-foreground transition hover:border-border hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-                key={`${reaction.emoji}-${reaction.label}`}
-                type="button"
-              >
-                <span className="text-base leading-none">{reaction.emoji}</span>
-                {reaction.count ? <span>{reaction.count}</span> : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {reactionControls}
       </div>
     </article>
   );

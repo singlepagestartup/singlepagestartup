@@ -3,7 +3,7 @@ import { Component as Step } from "../../index";
 
 const meta = {
   id: "modules-crm-models-step-singlepage-admin-v2-table",
-  title: "Modules/CRM/Step/Singlepage/admin-v2-table",
+  title: "Modules/CRM/Step/Singlepage/Admin/V2/Table",
   component: Step,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

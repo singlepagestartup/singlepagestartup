@@ -13,9 +13,9 @@ const meta = {
 } satisfies Meta<typeof MetadataEditor>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Page: Story = {
+export const Default: Story = {
   args: {
-    language: "ru",
+    language: "en",
     showSeo: true,
     value: {
       seo: {
@@ -32,26 +32,11 @@ export const Page: Story = {
           en: ["Next.js", "React", "Server Components", "web development"],
         },
       },
-      campaign: { source: "framework-blog" },
+      campaign: { source: "blog" },
+      attributes: { productType: "deposit", currency: "RUB" },
     },
   },
 };
-export const Article: Story = {
-  args: {
-    value: { campaign: { source: "framework-blog" } },
-  },
-};
-export const Product: Story = {
-  args: {
-    value: {
-      attributes: { productType: "ai-credits", currency: "RUB" },
-    },
-  },
-};
-export const Profile: Story = {
-  args: {
-    value: {
-      attributes: { role: "framework-maintainer" },
-    },
-  },
+export const WithoutSEO: Story = {
+  args: { language: "en", showSeo: false, value: Default.args?.value },
 };

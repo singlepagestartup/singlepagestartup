@@ -27,5 +27,6 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary List messages linked to a Social chat through the direct chat API. */
   findByIdMessageFind,
 };

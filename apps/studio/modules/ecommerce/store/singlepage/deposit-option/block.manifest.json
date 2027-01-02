@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.store.deposit-option",
+  "title": "Bank option",
+  "description": "Select a servicing bank with an offer for this product.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "store",
+    "variant": "deposit-option"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.store",
+    "pageName": "ecommerce",
+    "variantName": "deposit-option",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

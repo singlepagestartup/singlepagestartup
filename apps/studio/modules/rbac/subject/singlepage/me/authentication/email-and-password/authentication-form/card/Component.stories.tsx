@@ -13,7 +13,7 @@ function Component() {
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-authentication-email-and-password-authentication-form-card",
   title:
-    "Modules/RBAC/Subject/Singlepage/authentication/email-and-password/authentication-form/card",
+    "Modules/RBAC/Subject/Singlepage/Authentication/Email and Password/Authentication Form/Card",
   component: Component,
   parameters: { layout: "fullscreen" },
   decorators: [

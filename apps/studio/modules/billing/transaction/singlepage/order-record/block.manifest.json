@@ -1,0 +1,27 @@
+{
+  "id": "billing.transaction.order-record",
+  "title": "Транзакция заказа",
+  "description": "Платёжные реквизиты в карточке заказа.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "transaction",
+    "variant": "order-record"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.transaction",
+    "pageName": "billing",
+    "variantName": "order-record",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

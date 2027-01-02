@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.attribute.store-values",
+  "title": "Значения ключа",
+  "description": "Список атрибутов, связанных с выбранным ключом.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "attribute",
+    "variant": "store-values"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.attribute",
+    "pageName": "ecommerce",
+    "variantName": "store-values",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

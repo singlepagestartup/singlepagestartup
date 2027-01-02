@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-metadata-singlepage-admin-v2-form",
-  title: "Modules/Host/Metadata/Singlepage/admin-v2-form",
+  title: "Modules/Host/Metadata/Singlepage/Admin/V2/Form",
   component: Metadata,
   parameters: { layout: "padded" },
   args: { variant: "admin-v2-form" },

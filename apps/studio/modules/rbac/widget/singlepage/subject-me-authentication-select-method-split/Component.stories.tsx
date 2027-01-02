@@ -3,10 +3,13 @@ import type { Meta, StoryObj } from "@storybook/react";
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-authentication-select-method-split",
   title:
-    "Modules/RBAC/Widget/Singlepage/subject-me-authentication-select-method-split",
+    "Modules/RBAC/Widget/Singlepage/Subject/Me/Authentication/Sign-in methods",
   component: Widget,
   parameters: { layout: "fullscreen" },
-  args: { variant: "subject-me-authentication-select-method-split" },
+  args: {
+    language: "en",
+    variant: "subject-me-authentication-select-method-split",
+  },
 } satisfies Meta<
   Extract<
     React.ComponentProps<typeof Widget>,

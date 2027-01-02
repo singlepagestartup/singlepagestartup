@@ -8,6 +8,7 @@ export interface IComponentProps extends ISpsComponentBase {
   apiProps?: IAuthenticationProps["apiProps"];
   variant: typeof variant;
   ecommerceModuleProduct: IEcommerceModuleProduct;
+  offerDetailsLabel?: string;
   ecommerceModuleStore?: import("@sps/ecommerce/models/store/sdk/model").IModel;
 }
 export interface IComponentPropsExtended extends IComponentProps {

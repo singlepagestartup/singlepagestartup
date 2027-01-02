@@ -5,7 +5,7 @@ import { defaultCrmFormDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-crm-models-form-singlepage-default",
-  title: "Modules/CRM/Form/Singlepage/default",
+  title: "Modules/CRM/Form/Singlepage/Default",
   component: Form,
   parameters: {
     layout: "padded",
@@ -19,9 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
-
-import { frameworkContactForm } from "../../../shared/demo-crm";
-export const Framework: Story = { args: { form: frameworkContactForm } };
+export const Default: Story = {};

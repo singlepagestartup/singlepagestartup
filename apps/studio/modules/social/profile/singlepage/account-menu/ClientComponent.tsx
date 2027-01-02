@@ -21,27 +21,39 @@ export function Component({
   variant = "account-menu",
   data = studioAccount.profile,
   email = studioAccount.email,
-  settingsHref = "/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-settings--default",
-  settingsTarget,
-  createArticleHref,
-  authorHref,
-  ordersHref,
-  chatsHref,
+  profileHref,
+  onOpenProfile,
+  workspaceLinks = [],
+  language = "ru",
   onNavigate,
   onSignOut,
 }: IComponentProps = {}) {
   const [avatarFailed, setAvatarFailed] = useState(false);
   useEffect(() => setAvatarFailed(false), [data.avatar]);
+  const identity = (
+    <span className="grid min-w-0 flex-1 gap-1">
+      <span className="truncate text-sm font-semibold">{data.title}</span>
+      {email && (
+        <span className="break-all text-xs text-muted-foreground">{email}</span>
+      )}
+      {(profileHref || onOpenProfile) && (
+        <span className="mt-1 flex items-center gap-1 text-xs font-medium">
+          {language === "en" ? "Public profile" : "Публичный профиль"}
+          <Icon name="arrow-up-right" className="size-3.5" />
+        </span>
+      )}
+    </span>
+  );
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          aria-label={`${data.title}, меню аккаунта`}
+          aria-label={`${data.title}, ${language === "en" ? "Account menu" : "меню аккаунта"}`}
           data-ds-block="social.profile.account-menu"
           data-profile-id={data.id}
           onClick={onNavigate}
-          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-muted data-[state=open]:bg-muted ${kit.focus}`}
+          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-muted active:bg-border focus-visible:bg-muted data-[state=open]:bg-muted ${kit.focus}`}
           data-module="social"
           data-model="profile"
           data-id={data.id}
@@ -75,80 +87,40 @@ export function Component({
           align="end"
           sideOffset={8}
           collisionPadding={12}
-          className="z-[110] w-64 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 font-default text-foreground shadow-lg"
+          className="z-[110] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto w-64 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 font-default text-foreground shadow-lg"
           data-module="social"
           data-model="profile"
           data-variant={variant}
         >
-          <DropdownMenu.Label className="px-3 py-2">
-            <span className="block truncate text-sm font-semibold">
-              {data.title}
-            </span>
-            {email && (
-              <span className="mt-1 block break-all text-xs text-muted-foreground">
-                {email}
-              </span>
-            )}
-          </DropdownMenu.Label>
-          <DropdownMenu.Separator className="my-1 h-px bg-border" />
-          {createArticleHref ? (
-            <DropdownMenu.Item asChild>
-              <a
-                href={createArticleHref}
-                target={settingsTarget}
-                className={menuItemClassName}
-              >
-                <Icon name="file-text" />
-                Создать статью
-              </a>
-            </DropdownMenu.Item>
-          ) : null}
-          {authorHref ? (
-            <DropdownMenu.Item asChild>
-              <a
-                href={authorHref}
-                target={settingsTarget}
-                className={menuItemClassName}
-              >
-                <Icon name="user-circle" />
-                Моя страница автора
-              </a>
-            </DropdownMenu.Item>
-          ) : null}
-          {ordersHref && (
-            <DropdownMenu.Item asChild>
-              <a
-                href={ordersHref}
-                target={settingsTarget}
-                className={menuItemClassName}
-              >
-                <Icon name="shopping-cart" />
-                Заказы
-              </a>
-            </DropdownMenu.Item>
-          )}
-          {chatsHref ? (
-            <DropdownMenu.Item asChild>
-              <a
-                href={chatsHref}
-                target={settingsTarget}
-                className={menuItemClassName}
-              >
-                <Icon name="chat-circle" />
-                Чаты
-              </a>
-            </DropdownMenu.Item>
-          ) : null}
-          <DropdownMenu.Item asChild>
-            <a
-              href={settingsHref}
-              target={settingsTarget}
+          {onOpenProfile ? (
+            <DropdownMenu.Item
               className={menuItemClassName}
+              onSelect={onOpenProfile}
             >
-              <Icon name="gear-six" />
-              Настройки
-            </a>
-          </DropdownMenu.Item>
+              {identity}
+            </DropdownMenu.Item>
+          ) : profileHref ? (
+            <DropdownMenu.Item asChild>
+              <a href={profileHref} target="_top" className={menuItemClassName}>
+                {identity}
+              </a>
+            </DropdownMenu.Item>
+          ) : (
+            <DropdownMenu.Label className="px-3 py-2">
+              {identity}
+            </DropdownMenu.Label>
+          )}
+          {workspaceLinks.length > 0 && (
+            <DropdownMenu.Separator className="my-1 h-px bg-border" />
+          )}
+          {workspaceLinks.map(({ href, label, icon }) => (
+            <DropdownMenu.Item asChild key={href}>
+              <a href={href} target="_top" className={menuItemClassName}>
+                <Icon name={icon} />
+                {label}
+              </a>
+            </DropdownMenu.Item>
+          ))}
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <DropdownMenu.Item asChild>
             <button
@@ -157,7 +129,7 @@ export function Component({
               className={`${menuItemClassName} w-full`}
             >
               <Icon name="sign-out" />
-              Выйти
+              {language === "en" ? "Sign out" : "Выйти"}
             </button>
           </DropdownMenu.Item>
         </DropdownMenu.Content>
@@ -167,10 +139,8 @@ export function Component({
 }
 const focus =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-const buttonBase =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 const kit = {
   focus: focus,
 };
 const menuItemClassName =
-  "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none data-highlighted:bg-muted data-highlighted:text-foreground";
+  "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none active:bg-border data-highlighted:bg-muted data-highlighted:text-foreground [&>svg]:size-4 [&>svg]:text-muted-foreground";

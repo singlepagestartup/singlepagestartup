@@ -18,13 +18,13 @@ const button =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50";
 const primaryButton = `${button} border-primary bg-primary text-primary-foreground hover:bg-primary/90`;
 const sellerNames = {
-  a: "Магазин А · Мебель у дома",
-  b: "Магазин Б · Дуб и дом",
+  a: "Oak House",
+  b: "Urban Home",
 };
 const addressNames = {
-  city: "Санкт-Петербург, Невский пр., 28",
-  region: "Ленинградская область, Всеволожск, ул. Центральная, 12",
-  missing: "Адрес не выбран",
+  city: "28 Nevsky Prospekt, St Petersburg",
+  region: "12 Tsentralnaya St, Vsevolozhsk",
+  missing: "No address selected",
 };
 
 function lineBlocked(line: CartPurchaseLine) {
@@ -37,8 +37,8 @@ function lineBlocked(line: CartPurchaseLine) {
 function Breakdown({
   quote,
   currency,
-  deliveryLabel = "Доставка",
-  assemblyLabel = "Сборка",
+  deliveryLabel = "Delivery",
+  assemblyLabel = "Assembly",
 }: {
   quote: CartPurchaseQuote;
   currency: "RUB" | "USD";
@@ -48,14 +48,14 @@ function Breakdown({
   return (
     <dl className="space-y-2 text-sm">
       <div className="flex justify-between gap-3">
-        <dt className="text-muted-foreground">Товар</dt>
+        <dt className="text-muted-foreground">Product</dt>
         <dd>{formatPurchaseMoney(quote.product, currency)}</dd>
       </div>
       <div className="flex justify-between gap-3">
         <dt className="text-muted-foreground">{deliveryLabel}</dt>
         <dd>
           {quote.delivery === 0
-            ? "Бесплатно"
+            ? "Free"
             : formatPurchaseMoney(quote.delivery, currency)}
         </dd>
       </div>
@@ -66,7 +66,7 @@ function Breakdown({
         </div>
       ) : null}
       <div className="flex justify-between gap-3 border-t border-border pt-2 font-semibold">
-        <dt>Итого за заказ</dt>
+        <dt>Order total</dt>
         <dd>{formatPurchaseMoney(quote.total, currency)}</dd>
       </div>
     </dl>
@@ -90,7 +90,7 @@ const PurchaseLine = memo(function PurchaseLine({
   onCompare,
   onRetry,
 }: IPurchaseLineProps) {
-  const physical = !["tokens", "electronic"].includes(line.kind);
+  const physical = line.kind !== "electronic";
   const wardrobe = line.kind === "wardrobe";
   const quoteCurrency = line.error === "currency" ? "RUB" : line.currency;
   return (
@@ -108,9 +108,7 @@ const PurchaseLine = memo(function PurchaseLine({
           <SharedIcon variant="phosphor" name="package" className="h-6 w-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted-foreground">
-            Заказ {index + 1} · {line.id.toUpperCase()}
-          </p>
+          <p className="text-xs text-muted-foreground">Order {index + 1}</p>
           <h2
             id={`${line.id}-title`}
             className="mt-1 text-base font-semibold text-foreground"
@@ -118,12 +116,12 @@ const PurchaseLine = memo(function PurchaseLine({
             {line.title}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {line.kind === "tokens" || line.kind === "electronic"
+            {line.kind === "electronic"
               ? "SPS Digital"
               : sellerNames[line.seller]}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Предложение{" "}
+            SKU{" "}
             {line.kind === "wardrobe" || line.kind === "distance"
               ? `WARDROBE-${line.seller.toUpperCase()}-OAK-120`
               : line.kind.toUpperCase()}
@@ -133,10 +131,10 @@ const PurchaseLine = memo(function PurchaseLine({
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5 text-sm text-foreground">
-          <span>Количество</span>
+          <span>Quantity</span>
           <select
             className={control}
-            aria-label={`Количество, заказ ${index + 1}`}
+            aria-label={`Quantity, order ${index + 1}`}
             value={line.quantity}
             disabled={!wardrobe || pending}
             onChange={(event) =>
@@ -145,15 +143,15 @@ const PurchaseLine = memo(function PurchaseLine({
               })
             }
           >
-            <option value={1}>1 шт.</option>
-            <option value={2}>2 шт.</option>
+            <option value={1}>1</option>
+            <option value={2}>2</option>
           </select>
         </label>
         <label className="space-y-1.5 text-sm text-foreground">
-          <span>Валюта заказа</span>
+          <span>Currency</span>
           <select
             className={control}
-            aria-label={`Валюта, заказ ${index + 1}`}
+            aria-label={`Currency, order ${index + 1}`}
             value={line.currency}
             disabled={!wardrobe || pending}
             onChange={(event) =>
@@ -162,8 +160,8 @@ const PurchaseLine = memo(function PurchaseLine({
               })
             }
           >
-            <option value="RUB">RUB · российский рубль</option>
-            <option value="USD">USD · доллар США</option>
+            <option value="RUB">RUB · Russian ruble</option>
+            <option value="USD">USD · US dollar</option>
           </select>
         </label>
       </div>
@@ -173,27 +171,26 @@ const PurchaseLine = memo(function PurchaseLine({
           <div className="rounded-xl bg-muted/50 p-3 text-sm">
             <p className="font-medium text-foreground">
               {line.fulfillment === "pickup"
-                ? "Самовывоз · бесплатно"
-                : "Доставка продавцом"}
+                ? "Free pickup"
+                : "Seller delivery"}
             </p>
             {line.fulfillment === "pickup" ? (
               <p className="mt-1 text-muted-foreground">
-                Магазин А, Санкт-Петербург, Лиговский пр., 50 · 10:00–20:00
+                Oak House, 50 Ligovsky Prospekt, St Petersburg · 10:00–20:00
               </p>
             ) : null}
             {line.requiredDelivery ? (
               <p className="mt-1 text-muted-foreground">
-                Доставка обязательна для этого предложения. Самовывоз
-                недоступен.
+                This offer requires delivery. Pickup is unavailable.
               </p>
             ) : null}
           </div>
           {line.fulfillment === "delivery" ? (
             <label className="block space-y-1.5 text-sm text-foreground">
-              <span>Адрес доставки</span>
+              <span>Delivery address</span>
               <select
                 className={control}
-                aria-label={`Адрес, заказ ${index + 1}`}
+                aria-label={`Address, order ${index + 1}`}
                 value={line.destination}
                 disabled={pending}
                 onChange={(event) =>
@@ -203,7 +200,7 @@ const PurchaseLine = memo(function PurchaseLine({
                   })
                 }
               >
-                <option value="missing">Выберите адрес</option>
+                <option value="missing">Select an address</option>
                 <option value="city">{addressNames.city}</option>
                 <option value="region">{addressNames.region}</option>
               </select>
@@ -211,10 +208,10 @@ const PurchaseLine = memo(function PurchaseLine({
           ) : null}
           {wardrobe ? (
             <label className="block space-y-1.5 text-sm text-foreground">
-              <span>Сборка</span>
+              <span>Assembly</span>
               <select
                 className={control}
-                aria-label={`Количество сборок, заказ ${index + 1}`}
+                aria-label={`Assembly quantity, order ${index + 1}`}
                 value={line.assemblyQuantity}
                 disabled={pending}
                 onChange={(event) =>
@@ -223,22 +220,22 @@ const PurchaseLine = memo(function PurchaseLine({
                   })
                 }
               >
-                <option value={0}>Без сборки</option>
-                <option value={1}>Собрать 1 шкаф</option>
+                <option value={0}>No assembly</option>
+                <option value={1}>Assemble 1 wardrobe</option>
                 {line.quantity === 2 ? (
-                  <option value={2}>Собрать 2 шкафа</option>
+                  <option value={2}>Assemble 2 wardrobes</option>
                 ) : null}
               </select>
               <span className="block text-xs text-muted-foreground">
-                Доставка оплачивается один раз за заказ. Сборка — за выбранное
-                количество.
+                Delivery is charged once per order. Assembly is charged per
+                wardrobe.
               </span>
             </label>
           ) : null}
           {line.kind === "distance" ? (
             <p className="text-sm leading-6 text-muted-foreground">
-              Выезд 400 ₽ + 25 ₽/км × 24 км = 1 000 ₽. Сборка 10% × 5 000 ₽ =
-              500 ₽. Маршрут 24 км задан в примере.
+              The 24 km delivery costs 400 ₽ plus 25 ₽ per km. Assembly adds 10%
+              of the wardrobe price.
             </p>
           ) : null}
           {line.kind === "coffee" ? (
@@ -254,23 +251,23 @@ const PurchaseLine = memo(function PurchaseLine({
                   }
                   className="h-4 w-4 accent-primary"
                 />
-                Доставка при каждой поставке
+                Include delivery with every shipment
               </label>
               <p className="text-muted-foreground">
-                Первая поставка: 2 400 ₽, включая упаковку 100 ₽. Следующие:{" "}
+                The first order costs 2 400 ₽ including 100 ₽ for packaging.
+                Future orders cost{" "}
                 {line.recurringDelivery
-                  ? "2 300 ₽ с доставкой"
-                  : "2 000 ₽, самовывоз"}
-                . Каждые 4 недели, отдельный договор подписки.
+                  ? "2 300 ₽ with delivery"
+                  : "2 000 ₽ with pickup"}
+                . Your subscription renews every four weeks.
               </p>
             </div>
           ) : null}
         </div>
       ) : (
         <div className="mt-4 rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">
-          {line.kind === "tokens"
-            ? "Зачисление на баланс аккаунта после оплаты. Адрес не нужен."
-            : "Электронная выдача: 2 USD. Ссылка появится в аккаунте после оплаты. Почтовый адрес не нужен."}
+          {line.quote.delivery ? "Digital delivery costs 2 USD. " : null}
+          Your download link will appear in your account after payment.
         </div>
       )}
 
@@ -281,17 +278,17 @@ const PurchaseLine = memo(function PurchaseLine({
         >
           {line.error === "stock" ? (
             <>
-              Выбрано {line.quantity} шт., доступно {line.maxQuantity}.{" "}
+              You selected {line.quantity}. Only {line.maxQuantity} available.{" "}
               {line.maxQuantity === 0
-                ? "Товар распродан. Выберите другой магазин."
-                : "Уменьшите количество или выберите другой магазин."}
+                ? "This store is sold out. Choose another seller."
+                : "Reduce the quantity or choose another seller."}
             </>
           ) : null}
           {line.error === "currency"
-            ? "USD недоступен для шкафа с выбранными услугами. Выберите RUB. Предыдущий рублёвый расчёт сохранён."
+            ? "These services are available in RUB only. Choose RUB to use your saved quote."
             : null}
           {line.error === "quote"
-            ? "Не удалось рассчитать доставку. Выбор сохранён. Повторите расчёт для этого заказа."
+            ? "We could not calculate delivery. Your selections are saved. Try again for this order."
             : null}
         </div>
       ) : null}
@@ -299,7 +296,7 @@ const PurchaseLine = memo(function PurchaseLine({
       physical &&
       line.fulfillment === "delivery" ? (
         <p role="alert" className="mt-4 text-sm text-destructive">
-          Выберите адрес для расчёта доставки.
+          Select an address for a delivery quote.
         </p>
       ) : null}
 
@@ -309,7 +306,7 @@ const PurchaseLine = memo(function PurchaseLine({
       >
         {lineBlocked(line) ? (
           <p className="mb-2 text-xs text-muted-foreground">
-            Предыдущий расчёт · требуется уточнение
+            Previous quote · needs review
           </p>
         ) : null}
         <Breakdown
@@ -317,17 +314,15 @@ const PurchaseLine = memo(function PurchaseLine({
           currency={quoteCurrency}
           deliveryLabel={
             line.fulfillment === "pickup"
-              ? "Самовывоз"
+              ? "Pickup"
               : line.kind === "electronic"
-                ? "Электронная выдача"
-                : line.kind === "tokens"
-                  ? "Выдача"
-                  : "Доставка"
+                ? "Digital delivery"
+                : "Delivery"
           }
           assemblyLabel={
             line.kind === "coffee"
-              ? "Упаковка · только первая поставка"
-              : `Сборка · ${line.assemblyQuantity} шт.`
+              ? "Packaging · first order only"
+              : `Assembly × ${line.assemblyQuantity}`
           }
         />
       </div>
@@ -348,7 +343,7 @@ const PurchaseLine = memo(function PurchaseLine({
               name="shopping-cart"
               className="h-4 w-4"
             />
-            Сравнить магазины
+            Compare sellers
           </button>
           {line.error === "quote" ? (
             <button
@@ -357,14 +352,14 @@ const PurchaseLine = memo(function PurchaseLine({
               disabled={pending}
               onClick={() => onRetry(line.id)}
             >
-              {pending ? "Рассчитываем…" : "Повторить расчёт"}
+              {pending ? "Updating…" : "Retry quote"}
             </button>
           ) : null}
         </div>
       ) : null}
       {pending ? (
         <p role="status" className="mt-3 text-sm text-muted-foreground">
-          Обновляем расчёт этого заказа…
+          Updating the quote for this order…
         </p>
       ) : null}
     </section>
@@ -444,7 +439,7 @@ export function ClientComponent({
         ),
       );
       setPendingId(null);
-      setNotice("Расчёт заказа обновлён. Остальные заказы сохранены.");
+      setNotice("Quote updated. Other orders are unchanged.");
     }, 600);
   }, []);
 
@@ -496,7 +491,7 @@ export function ClientComponent({
     );
     setCheckoutOpen(false);
     setNotice(
-      `Магазин изменён для выбранного заказа. Новый итог: ${formatPurchaseMoney(preview.total, "RUB")}.`,
+      `Seller changed. Your new order total is ${formatPurchaseMoney(preview.total, "RUB")}.`,
     );
     setComparingId(null);
   }
@@ -522,23 +517,20 @@ export function ClientComponent({
           <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-4 sm:px-6">
             <div>
               <Dialog.Title className="text-2xl font-semibold">
-                Корзина
+                Cart
               </Dialog.Title>
               <Dialog.Description className="mt-1 text-sm text-muted-foreground">
-                Магазины, получение и услуги по каждому заказу.
+                Choose a seller, delivery and services for each order.
               </Dialog.Description>
             </div>
             <Dialog.Close
               className={`${button} h-11 w-11 shrink-0 px-0`}
-              aria-label="Закрыть корзину"
+              aria-label="Close cart"
             >
               <SharedIcon variant="phosphor" name="x" className="h-5 w-5" />
             </Dialog.Close>
           </header>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
-            <p className="text-sm leading-6 text-muted-foreground">
-              {fixture.description}
-            </p>
             {notice ? (
               <p
                 role="status"
@@ -562,13 +554,15 @@ export function ClientComponent({
               <section
                 ref={checkout}
                 tabIndex={-1}
-                aria-label="Предварительные счета"
+                aria-label="Review invoices"
                 className="rounded-2xl border border-primary/30 bg-primary/5 p-4 focus-visible:outline-2 focus-visible:outline-primary"
               >
-                <h2 className="font-semibold">Проверьте счета перед оплатой</h2>
+                <h2 className="font-semibold">
+                  Review invoices before payment
+                </h2>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Заказы одной валюты оплачиваются вместе. Подписка оформляется
-                  отдельным договором.
+                  Orders in the same currency share one invoice. Subscriptions
+                  are billed separately.
                 </p>
                 {currencies.map((currency) => (
                   <div
@@ -577,8 +571,8 @@ export function ClientComponent({
                   >
                     <p className="font-semibold">
                       {lines.some((line) => line.kind === "coffee")
-                        ? "Первая поставка"
-                        : `Счёт в ${currency}`}{" "}
+                        ? "First shipment"
+                        : `Invoice in ${currency}`}{" "}
                       ·{" "}
                       {formatPurchaseMoney(
                         lines
@@ -603,13 +597,13 @@ export function ClientComponent({
                   className={`${button} mt-4`}
                   onClick={() => setCheckoutOpen(false)}
                 >
-                  Вернуться к выбору
+                  Edit your order
                 </button>
               </section>
             ) : null}
           </div>
           <footer className="max-h-[40dvh] shrink-0 space-y-3 overflow-y-auto border-t border-border bg-card p-4 sm:px-6">
-            <div className="space-y-2" aria-label="Итоги по валютам">
+            <div className="space-y-2" aria-label="Totals by currency">
               {currencies.map((currency) => {
                 const group = lines.filter(
                   (line) =>
@@ -622,7 +616,7 @@ export function ClientComponent({
                     className="flex items-baseline justify-between gap-3"
                   >
                     <span className="text-sm text-muted-foreground">
-                      {group.some(lineBlocked) ? "Предыдущий итог" : "Итого"} ·{" "}
+                      {group.some(lineBlocked) ? "Previous total" : "Total"} ·{" "}
                       {currency}
                     </span>
                     <strong
@@ -640,12 +634,12 @@ export function ClientComponent({
             </div>
             {currencies.length > 1 ? (
               <p className="text-xs text-muted-foreground">
-                Отдельный счёт для каждой валюты. Конвертации нет.
+                Each currency has a separate invoice. No conversion fees apply.
               </p>
             ) : null}
             {blocked ? (
               <p className="text-sm text-destructive">
-                Для оформления исправьте отмеченные заказы.
+                Resolve the highlighted issues to continue.
               </p>
             ) : null}
             <button
@@ -654,7 +648,7 @@ export function ClientComponent({
               disabled={blocked}
               onClick={() => setCheckoutOpen(true)}
             >
-              К оформлению
+              Proceed to checkout
             </button>
           </footer>
 
@@ -667,55 +661,53 @@ export function ClientComponent({
             <Dialog.Overlay className="fixed inset-0 z-[120] bg-default/65" />
             <Dialog.Content className="fixed left-1/2 top-1/2 z-[130] max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-4 font-default text-foreground shadow-2xl sm:p-6">
               <Dialog.Title className="text-xl font-semibold">
-                Сравнение магазинов
+                Seller comparison
               </Dialog.Title>
               <Dialog.Description className="mt-2 text-sm leading-6 text-muted-foreground">
-                Одинаковая комплектация, {comparing?.quantity} шт., RUB.{" "}
-                {comparing ? addressNames[comparing.destination] : ""}.
-                Изменится только выбранный заказ.
+                Same configuration · {comparing?.quantity} × RUB.{" "}
+                {comparing ? addressNames[comparing.destination] : ""}. Only the
+                selected order will change.
               </Dialog.Description>
               {comparing && preview ? (
                 <>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     <section className="rounded-xl border border-border p-3">
                       <h3 className="mb-3 text-sm font-semibold">
-                        Сейчас · {sellerNames[comparing.seller]}
+                        Current seller · {sellerNames[comparing.seller]}
                       </h3>
                       <Breakdown quote={comparing.quote} currency="RUB" />
                     </section>
                     <section className="rounded-xl border border-primary/40 bg-primary/5 p-3">
                       <h3 className="mb-3 text-sm font-semibold">
-                        Предложение · {sellerNames[targetSeller]}
+                        Alternative · {sellerNames[targetSeller]}
                       </h3>
                       <Breakdown quote={preview} currency="RUB" />
                     </section>
                   </div>
                   <p className="mt-3 text-xs text-muted-foreground">
-                    Цена товара, доставки и услуг зафиксирована в этом
-                    сравнении. Расчёт действует 15 минут.
+                    Product, delivery and service prices are valid for 15
+                    minutes.
                   </p>
                   {requoted ? (
                     <p
                       role="alert"
                       className="mt-4 rounded-xl border border-border bg-muted p-3 text-sm"
                     >
-                      Тариф изменился: доставка 500 ₽ → 700 ₽. Новый итог 7 600
-                      ₽ вместо 7 400 ₽. Подтвердите новую цену или отмените
-                      смену магазина.
+                      Delivery increased from 500 ₽ to 700 ₽. The new total is 7
+                      600 ₽ instead of 7 400 ₽. Confirm the new total or keep
+                      your seller.
                     </p>
                   ) : null}
                   <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                     <Dialog.Close className={button}>
-                      Оставить текущий магазин
+                      Keep current seller
                     </Dialog.Close>
                     <button
                       type="button"
                       className={primaryButton}
                       onClick={applyComparison}
                     >
-                      {requoted
-                        ? "Подтвердить новую цену"
-                        : "Выбрать этот магазин"}
+                      {requoted ? "Confirm new total" : "Choose this seller"}
                     </button>
                   </div>
                 </>

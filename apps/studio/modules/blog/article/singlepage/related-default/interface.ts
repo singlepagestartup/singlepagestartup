@@ -1,6 +1,7 @@
 export const variant = "related-default";
 
 export type ArticleRelatedDefaultProps = {
+  id?: string;
   href: string | undefined;
   slug: string;
   category: string;
@@ -21,7 +22,4 @@ export interface IComponentProps extends Omit<IVariantInputs, "variant"> {
 export interface IComponentPropsExtended extends IComponentProps {}
 
 export type ArticleRelatedDefaultTarget =
-  | "_blank"
-  | "_parent"
-  | "_self"
-  | "_top";
+  "_blank" | "_parent" | "_self" | "_top";

@@ -28,5 +28,6 @@ export const api = {
     params: query,
     options,
   }),
+  /** @summary Claim a single-use action by applying a patch only if the stored row still matches the supplied filters. */
   consume,
 };

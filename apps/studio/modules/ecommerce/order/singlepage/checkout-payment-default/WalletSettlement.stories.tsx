@@ -292,30 +292,29 @@ function SettlementPreview({
 }
 const meta = {
   id: "modules-ecommerce-order-wallet-settlement",
-  title:
-    "Modules/Ecommerce/Order/Singlepage/checkout-payment-default/Оплата и возврат",
+  title: "Modules/Ecommerce/Order/Singlepage/Checkout/Payment and Refunds",
   component: SettlementPreview,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof SettlementPreview>;
 export default meta;
 export const Internal: StoryObj<typeof meta> = {
-  name: "Оплата с кошелька и частичный возврат",
+  name: "Wallet payment and partial refund",
 };
 export const ExternalOnly: StoryObj<typeof meta> = {
-  name: "Только внешний провайдер",
+  name: "External provider only",
   args: { internal: false },
 };
 export const Operator: StoryObj<typeof meta> = {
-  name: "Настройки оператора",
+  name: "Operator settings",
   args: { operator: true },
 };
 
 export const BuyerReceipt: StoryObj<typeof meta> = {
-  name: "Квитанция в кабинете покупателя",
+  name: "Customer receipt",
   args: { paidBuyer: true },
 };
 
 export const SourceRevoked: StoryObj<typeof meta> = {
-  name: "Отзыв доступа к счёту магазина",
+  name: "Store access revoked",
   args: { revokeSource: true },
 };

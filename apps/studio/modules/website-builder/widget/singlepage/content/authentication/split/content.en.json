@@ -1,0 +1,20 @@
+{
+  "intro": {
+    "title": "Sign in to your account",
+    "paragraphs": ["Use the email address you registered with."]
+  },
+  "images": [
+    {
+      "src": "/module-assets/images/singlepage/generated/living-focus/singlepagestartup-photography-work-in-motion-square.png",
+      "alt": "A ceramicist handing over an order in a studio.",
+      "assetId": "singlepage-generated-living-focus-photography-work-in-motion-square"
+    }
+  ],
+  "aside": {
+    "title": "",
+    "paragraphs": [
+      "If you forgot your password, request a reset link. If you are new here, create an account.",
+      "[Create an account](/rbac/subject/authentication/email-and-password/registration)"
+    ]
+  }
+}

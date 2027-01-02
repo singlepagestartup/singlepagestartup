@@ -21,11 +21,13 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
+  /** @summary Read one wallet with its currencies, linked transactions and a cursor for older entries. */
   findByIdPopulate: factory<IModelPopulate>({
     host: serverHost,
     route: populateRoute,
     options: { cache: "no-store" },
   }).findById,
+  /** @summary Read a wallet statement with balances by currency and a page of operations. */
   findByIdStatement: factory<IWalletStatement>({
     host: serverHost,
     route: statementRoute,

@@ -1,0 +1,27 @@
+{
+  "id": "rbac.widget.subject-me-profile-navigation",
+  "title": "subject-me-profile-navigation",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Links to the signed-in user’s profile pages.",
+  "source": {
+    "module": "rbac",
+    "entityType": "model",
+    "entity": "widget",
+    "variant": "subject-me-profile-navigation"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "rbac.widget",
+    "pageName": "rbac",
+    "variantName": "subject-me-profile-navigation",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

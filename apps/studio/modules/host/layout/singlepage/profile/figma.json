@@ -1,0 +1,21 @@
+{
+  "componentName": "host.layout",
+  "pageName": "host",
+  "variantName": "profile",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "host.layout.profile",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "host/layout/singlepage/profile",
+    "sps.figma.component": "host.layout",
+    "sps.figma.variant": "profile",
+    "sps.source.module": "host",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "layout",
+    "sps.source.variant": "profile",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/host/layout/singlepage/profile/Component.tsx",
+    "sps.code.story": "apps/studio/modules/host/layout/singlepage/profile/Component.stories.tsx"
+  }
+}

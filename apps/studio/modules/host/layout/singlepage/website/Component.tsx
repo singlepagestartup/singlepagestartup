@@ -8,6 +8,7 @@ export function Component(props: IComponentProps = {}) {
     <ClientComponent
       variant={props.variant}
       children={props.children}
+      language={props.language}
       activeHref={props.activeHref}
       footer={props.footer}
       signedIn={props.signedIn}
@@ -15,6 +16,7 @@ export function Component(props: IComponentProps = {}) {
       cartButton={props.cartButton}
       cartDrawer={props.cartDrawer}
       cartCount={props.cartCount}
+      initialCartItems={props.initialCartItems}
     />
   );
 }

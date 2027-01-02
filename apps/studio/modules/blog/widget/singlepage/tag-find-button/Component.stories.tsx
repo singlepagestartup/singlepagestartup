@@ -5,7 +5,7 @@ import { defaultTagFindButtonProps } from "./Component";
 
 const meta = {
   id: "modules-blog-models-widget-singlepage-tag-find-button",
-  title: "Modules/Blog/Widget/Singlepage/tag-find-button",
+  title: "Modules/Blog/Widget/Singlepage/Tag/Find/Button",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: { ...defaultTagFindButtonProps, variant: "tag-find-button" },
@@ -17,6 +17,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

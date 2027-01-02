@@ -6,12 +6,17 @@
  */
 import { expect, mock, test } from "bun:test";
 import { JSDOM } from "jsdom";
-import { AccountOperationPreview } from "./AccountOperationPreview";
+import {
+  enterText,
+  prepareTextInputs,
+} from "../../../../../../../tools/studio/testing/text-input";
+import { Component as BillingModuleWallet } from "../../../../billing/wallet";
 
 async function inBrowser(
   run: (testing: typeof import("@testing-library/react/pure")) => Promise<void>,
 ) {
   const dom = new JSDOM("<body></body>", { url: "http://localhost/" });
+  prepareTextInputs(dom.window);
   const keys = [
     "HTMLFormElement",
     "HTMLElement",
@@ -67,7 +72,8 @@ test("quotes both currency fields at the demo rate and books an exchange only on
   inBrowser(async ({ render, fireEvent }) => {
     const onComplete = mock(() => {});
     const form = render(
-      <AccountOperationPreview
+      <BillingModuleWallet
+        variant="money-operation"
         kind="exchange"
         currency="RUB"
         symbol="₽"
@@ -88,9 +94,9 @@ test("quotes both currency fields at the demo rate and books an exchange only on
       form.queryByRole("button", { name: "Получить котировку" }),
     ).toBeNull();
     expect(confirm.disabled).toBe(true);
-    fireEvent.change(get, { target: { value: "100" } });
+    enterText(fireEvent, get, "100");
     expect(give.value).toBe("9100,00");
-    fireEvent.change(give, { target: { value: "910" } });
+    enterText(fireEvent, give, "910");
     expect(get.value).toBe("10,00");
     expect(form.getByText("1 USD = 91,00 RUB")).toBeTruthy();
     expect(form.getByText("0,00 RUB")).toBeTruthy();
@@ -110,9 +116,7 @@ test("removes a revoked balance and shows a denied transfer only after confirmat
       <Widget variant="subject-me-wallet-accounts" scenario="access-revoked" />,
     );
     const quote = () => {
-      fireEvent.change(account.getByLabelText("Основание"), {
-        target: { value: "Оплата" },
-      });
+      enterText(fireEvent, account.getByLabelText("Основание"), "Оплата");
       fireEvent.click(
         account.getByRole("button", { name: "Получить котировку" }),
       );
@@ -149,4 +153,72 @@ test("removes a revoked balance and shows a denied transfer only after confirmat
     expect(
       limited.getByRole("region", { name: "Последние операции" }),
     ).toBeTruthy();
+  }));
+
+test("the list opens a bankless wallet, allows viewing exchange history and restores row focus", () =>
+  inBrowser(async ({ render, fireEvent, waitFor }) => {
+    const { Component: Widget } = await import("../..");
+    const page = render(
+      <Widget variant="subject-me-wallet-accounts" view="list" funded />,
+    );
+    const button = (name: string | RegExp) =>
+      page.getByRole("button", { name }) as HTMLButtonElement;
+    expect(page.getAllByRole("row")).toHaveLength(5);
+    fireEvent.click(button(/Резервный счёт/));
+    expect(page.queryByRole("button", { name: "Перевести" })).toBeNull();
+    expect(button("Обмен").disabled).toBe(false);
+    fireEvent.click(button("Обмен"));
+    expect(page.getByText("Обменов пока нет.")).toBeTruthy();
+    expect(page.queryByText("Котировка банка")).toBeNull();
+    window.history.back();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(button(/Резервный счёт/)),
+    );
+  }));
+
+test("an empty list creates a named account only after the form is valid", () =>
+  inBrowser(async ({ render, fireEvent, waitFor }) => {
+    const { Component: Widget } = await import("../..");
+    const page = render(
+      <Widget variant="subject-me-wallet-accounts" empty language="en" />,
+    );
+    const create = () =>
+      fireEvent.click(page.getByRole("button", { name: "Create account" }));
+    create();
+    create();
+    expect(page.getByRole("alert").textContent).toContain("account name");
+    enterText(fireEvent, page.getByLabelText("Account name"), "Travel");
+    create();
+    expect(page.getByRole("heading", { level: 1 }).textContent).toBe("Travel");
+    expect(page.getByRole("button", { name: "All wallets" })).toBeTruthy();
+    expect(page.getByRole("status").textContent).toContain("Account created");
+    window.history.back();
+    await waitFor(() =>
+      expect(page.getByRole("button", { name: /Travel/ })).toBeTruthy(),
+    );
+  }));
+
+test("a missing bank response can be checked without booking a second exchange", () =>
+  inBrowser(async ({ render, fireEvent }) => {
+    const { Component: Widget } = await import("../..");
+    const page = render(
+      <Widget
+        variant="subject-me-wallet-accounts"
+        language="en"
+        scenario="lost-response"
+      />,
+    );
+    const click = (name: string) =>
+      fireEvent.click(page.getByRole("button", { name }));
+    click("Currency exchange");
+    enterText(fireEvent, page.getByLabelText("You give, RUB"), "910");
+    click("Confirm exchange");
+    expect(page.getByRole("alert").textContent).toContain("not responded");
+    click("Check transaction");
+    expect(page.getByRole("article", { name: "Receipt" })).toBeTruthy();
+    click("Close details");
+    expect(
+      page.getByRole("region", { name: "Account balance" }).textContent,
+    ).toContain("125,570.50");
+    expect(page.getAllByRole("listitem")).toHaveLength(4);
   }));

@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.attribute.store-list",
+  "title": "Атрибут · список",
+  "description": "Таблица каталога с поиском и переходом к записи.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "attribute",
+    "variant": "store-list"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.attribute",
+    "pageName": "ecommerce",
+    "variantName": "store-list",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

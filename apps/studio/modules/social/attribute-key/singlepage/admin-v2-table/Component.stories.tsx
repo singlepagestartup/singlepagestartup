@@ -3,7 +3,7 @@ import { Component as AttributeKey } from "../../index";
 
 const meta = {
   id: "modules-social-models-attribute-key-singlepage-admin-v2-table",
-  title: "Modules/Social/Attribute-Key/Singlepage/admin-v2-table",
+  title: "Modules/Social/Attribute-Key/Singlepage/Admin/V2/Table",
   component: AttributeKey,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

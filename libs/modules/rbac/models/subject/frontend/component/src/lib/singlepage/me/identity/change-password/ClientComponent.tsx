@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { internationalization } from "@sps/shared-configuration";
 
 import { memo, useId, useRef, useState, type InputHTMLAttributes } from "react";
@@ -20,8 +21,6 @@ export const Component = memo(function Component(
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
   const update = api.identityUpdate({});
-  const buttonClass =
-    "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
   function close() {
     setOpen(false);
@@ -48,7 +47,7 @@ export const Component = memo(function Component(
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         disabled={update.isPending}
-        className={`${buttonClass} border border-border bg-card hover:bg-muted`}
+        className={settingsFormStyles.secondary}
         onClick={() => {
           if (open) close();
           else {
@@ -156,7 +155,7 @@ export const Component = memo(function Component(
               <button
                 type="submit"
                 disabled={update.isPending}
-                className={`${buttonClass} bg-primary text-primary-foreground hover:brightness-95 focus-visible:brightness-95`}
+                className={settingsFormStyles.primary}
               >
                 {update.isPending
                   ? ru
@@ -170,7 +169,7 @@ export const Component = memo(function Component(
                 type="button"
                 disabled={update.isPending}
                 onClick={close}
-                className={`${buttonClass} border border-border bg-card hover:bg-muted`}
+                className={settingsFormStyles.secondary}
               >
                 {ru ? "Отмена" : "Cancel"}
               </button>

@@ -3,7 +3,7 @@ import { Component as Request } from "../../index";
 
 const meta = {
   id: "modules-crm-models-request-singlepage-admin-v2-table",
-  title: "Modules/CRM/Request/Singlepage/admin-v2-table",
+  title: "Modules/CRM/Request/Singlepage/Admin/V2/Table",
   component: Request,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

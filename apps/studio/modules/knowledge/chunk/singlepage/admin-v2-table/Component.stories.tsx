@@ -3,7 +3,7 @@ import { Component as Chunk } from "../../index";
 
 const meta = {
   id: "modules-knowledge-models-chunk-singlepage-admin-v2-table",
-  title: "Modules/Knowledge/Chunk/Singlepage/admin-v2-table",
+  title: "Modules/Knowledge/Chunk/Singlepage/Admin/V2/Table",
   component: Chunk,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

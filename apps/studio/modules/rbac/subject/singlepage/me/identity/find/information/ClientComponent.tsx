@@ -1,5 +1,6 @@
 "use client";
 
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { defaultSubjectMeIdentityFindInformationProps } from "./fixtures";
 import type {
   IComponentProps,
@@ -43,6 +44,7 @@ const providers = [
   "ethereum_virtual_machine",
 ];
 export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
+  const en = props.language === "en";
   const { title, description, emptyLabel } = {
     ...defaultSubjectMeIdentityFindInformationProps,
     ...props,
@@ -115,7 +117,7 @@ export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
   );
   return (
     <article
-      className="min-w-0 rounded-2xl border border-border bg-card p-4 font-default text-foreground sm:p-6"
+      className="min-w-0 rounded-2xl border border-border bg-card p-5 font-default text-foreground"
       data-module="rbac"
       data-model="subject"
       data-id={subjectId}
@@ -130,7 +132,7 @@ export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
           </p>
         </div>
         <span className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">
-          {identities.length} подключено
+          {identities.length} {en ? "connected" : "подключено"}
         </span>
       </div>
       <div className="mt-6 space-y-4">
@@ -161,11 +163,13 @@ export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
           aria-expanded={adding}
           onClick={() => setAdding((value) => !value)}
         >
-          Добавить способ входа
+          {en ? "Add sign-in method" : "Добавить способ входа"}
         </Button>
         {adding && (
           <div className="mt-5">
-            <h3 className="text-sm font-semibold">Выберите способ</h3>
+            <h3 className="text-sm font-semibold">
+              {en ? "Choose a method" : "Выберите способ"}
+            </h3>
             <div className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
               {connectors.map((Connect, index) => (
                 <Connect
@@ -256,24 +260,11 @@ function Button({
   variant?: "primary" | "secondary" | "plain" | "danger";
   ref?: React.Ref<HTMLButtonElement>;
 }) {
-  const appearances = {
-    primary: "bg-primary text-primary-foreground enabled:hover:brightness-95",
-    secondary:
-      "border border-border bg-card text-foreground enabled:hover:bg-muted",
-    plain: "text-muted-foreground enabled:hover:text-foreground",
-    danger:
-      "border border-destructive-border bg-destructive-surface text-destructive enabled:hover:brightness-95",
-  };
   return (
     <button
       {...props}
       type={type}
-      className={mergeButtonClass(
-        "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
-        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
-        appearances[variant],
-        className,
-      )}
+      className={mergeButtonClass(settingsFormStyles[variant], className)}
     />
   );
 }

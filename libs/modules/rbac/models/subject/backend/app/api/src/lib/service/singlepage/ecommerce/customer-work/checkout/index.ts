@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { z } from "zod";
-import { formatWalletTokens } from "@sps/shared-utils";
 import type { ITaskWorkflow as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { type IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
 import type {
@@ -206,12 +205,9 @@ export class OrderChatCheckout {
         throw new Error("Conflict error. The invoice currency is unavailable");
       }
       const language = ctx.ru ? "ru" : "en";
-      const amount =
-        currency.slug === "token"
-          ? formatWalletTokens(agreed.price, language, { approximate: true })
-          : new Intl.NumberFormat(language, {
-              maximumFractionDigits: 12,
-            }).format(agreed.price as `${number}`);
+      const amount = new Intl.NumberFormat(language, {
+        maximumFractionDigits: 12,
+      }).format(agreed.price as `${number}`);
       const price = `${amount} ${currency.symbol}`;
       const id = ctx.work.resultInvoice!.id;
       return this.methods(

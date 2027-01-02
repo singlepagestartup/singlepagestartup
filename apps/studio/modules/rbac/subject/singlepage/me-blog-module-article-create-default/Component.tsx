@@ -6,6 +6,8 @@ export function Component(props: IComponentProps) {
     <ClientComponent
       variant={props.variant}
       signedIn={props.signedIn}
+      language={props.language}
+      secondaryAction={props.secondaryAction}
       pending={props.pending}
       error={props.error}
       rejected={props.rejected}

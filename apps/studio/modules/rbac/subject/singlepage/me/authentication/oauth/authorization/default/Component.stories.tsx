@@ -13,7 +13,7 @@ function Component(props: IOAuthAuthorizationProps) {
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-authentication-oauth-authorization-default",
   title:
-    "Modules/RBAC/Subject/Singlepage/authentication/oauth/authorization/default",
+    "Modules/RBAC/Subject/Singlepage/Authentication/OAuth/Authorization/Default",
   component: Component,
   args: { initialState: "idle" },
   argTypes: {

@@ -9,6 +9,28 @@ export function Component(props: IComponentPropsExtended) {
   const title = data.title?.[language] || data.title?.en;
   const subtitle = data.subtitle?.[language] || data.subtitle?.en;
   const description = data.description?.[language] || data.description?.en;
+  if (props.typography === "article")
+    return (
+      <section
+        data-module="website-builder"
+        data-model="widget"
+        data-id={data.id}
+        data-variant={props.variant}
+        className={cn("min-w-0 space-y-5", data.className, props.className)}
+      >
+        {title && (
+          <h2 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">
+            {title}
+          </h2>
+        )}
+        {subtitle && <TipTap value={subtitle} typography="article" />}
+        {description && (
+          <div className="min-w-0 rounded-3xl border border-border bg-card p-5 break-words sm:p-8 [&>div>:first-child]:mt-0 [&>div>:last-child]:mb-0 [&_pre]:max-w-full [&_pre]:overflow-x-auto">
+            <TipTap value={description} typography="article" />
+          </div>
+        )}
+      </section>
+    );
   return (
     <section
       id={data.anchor || undefined}

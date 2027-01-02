@@ -5,8 +5,7 @@ import { defaultOrderCheckoutConfirmationDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-order-singlepage-order-checkout-confirmation-default",
-  title:
-    "Modules/Ecommerce/Order/Singlepage/order-checkout-confirmation-default",
+  title: "Modules/Ecommerce/Order/Singlepage/Checkout/Confirmation",
   component: Order,
   parameters: {
     layout: "padded",
@@ -26,6 +25,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

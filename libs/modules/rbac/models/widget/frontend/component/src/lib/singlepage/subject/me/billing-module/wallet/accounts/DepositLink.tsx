@@ -11,9 +11,13 @@ interface IProps {
 
 export function DepositLink({ language, walletId }: IProps) {
   return (
-    <Button asChild className="w-fit shrink-0 gap-1.5">
+    <Button
+      asChild
+      variant={walletId ? "default" : "outline"}
+      className="min-h-11 w-fit gap-2 rounded-xl font-semibold"
+    >
       <Link href={walletDepositHref(language, walletId)}>
-        <ArrowDownToLine aria-hidden className="size-4" />
+        <ArrowDownToLine aria-hidden className="size-5" />
         {language === "ru" ? "Пополнить" : "Top up"}
       </Link>
     </Button>

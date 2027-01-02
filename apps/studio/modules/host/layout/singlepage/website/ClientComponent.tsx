@@ -1,8 +1,16 @@
 "use client";
-import type { IComponentProps, IWebsiteLayoutProps } from "./interface";
+import type { IComponentProps } from "./interface";
 export type { IWebsiteLayoutProps } from "./interface";
 
-import { useCallback, useState, type ReactNode } from "react";
+import {
+  checkoutPages,
+  storyHref,
+} from "../../../page/singlepage/framework/routes";
+import {
+  resolveFrameworkLink,
+  accountNavigation,
+} from "../../../page/singlepage/framework/navigation";
+import { useCallback, useState } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget/index";
 import { Component as RbacModuleSubject } from "../../../../rbac/subject/index";
 import { Component as EcommerceModuleCart } from "../../../../ecommerce/cart/index";
@@ -16,16 +24,20 @@ export function Component({
   variant = "website",
   children,
   activeHref = "/",
+  language,
   footer = "compact",
   signedIn,
   subjectAccount,
   cartButton,
   cartDrawer,
   cartCount,
-}: IComponentProps = {}) {
+  initialCartItems = defaultCartItems,
+}: Omit<IComponentProps, "variant"> & {
+  variant?: "website" | "default";
+} = {}) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<CartItem[]>(() =>
-    defaultCartItems.map((item) => ({ ...item })),
+    initialCartItems.map((item) => ({ ...item })),
   );
   const openCart = useCallback(() => setOpen(true), []);
   const closeCart = useCallback(() => setOpen(false), []);
@@ -59,9 +71,21 @@ export function Component({
       setItems((current) => current.filter((value) => value.id !== item.id)),
     [],
   );
+  function link(label: string, path: string) {
+    const destination = resolveFrameworkLink(path);
+    return {
+      label,
+      ...(typeof destination === "string"
+        ? { href: destination, target: "_top" as const }
+        : destination),
+    };
+  }
+  const compact = footer === "compact";
   return (
     <div
-      data-ds-block="host.layout.website"
+      data-ds-block={
+        variant === "default" ? "host.layout.default" : "host.layout.website"
+      }
       className="flex min-h-screen min-w-0 flex-col bg-muted text-foreground antialiased"
       data-module="host"
       data-model="layout"
@@ -69,10 +93,21 @@ export function Component({
     >
       <WebsiteBuilderModuleWidget
         variant="navbar-default"
+        catalog={
+          language === "ru" &&
+          compact &&
+          !activeHref.startsWith("/social/chats")
+        }
+        language={language}
         activeHref={activeHref}
         subjectAccount={
           subjectAccount === undefined ? (
-            <RbacModuleSubject variant="me-account" signedIn={signedIn} />
+            <RbacModuleSubject
+              {...accountNavigation(language ?? "ru")}
+              variant="me-account"
+              signedIn={signedIn}
+              language={language}
+            />
           ) : (
             subjectAccount
           )
@@ -89,14 +124,86 @@ export function Component({
           )
         }
       />
-      <main className="min-w-0 flex-1">{children}</main>
-      <WebsiteBuilderModuleWidget
-        variant={footer === "default" ? "footer-default" : "footer-compact"}
-      />
+      <main
+        className={
+          language === "ru" && !activeHref.startsWith("/social/chats")
+            ? "min-h-screen min-w-0 flex-1"
+            : "min-w-0 flex-1"
+        }
+      >
+        {children}
+      </main>
+      {language === "ru" ? (
+        <WebsiteBuilderModuleWidget
+          variant="footer-default"
+          siteLinksLabel={
+            activeHref.startsWith("/social/chats") ? "Разделы сайта" : undefined
+          }
+          description={
+            compact
+              ? "Помогаем создавать и развивать сайты, магазины и веб-сервисы на фреймворке с открытым исходным кодом."
+              : "Создайте свой продукт на Code Framework."
+          }
+          columns={[
+            {
+              title: "Разработка",
+              links: [
+                link("Главная", "/"),
+                link("Модули", "/framework/modules"),
+                link(
+                  "Документация",
+                  "https://github.com/singlepagestartup/singlepagestartup#readme",
+                ),
+              ],
+            },
+            {
+              title: compact ? "Ваш проект" : "Подготовка",
+              links: [
+                link("Услуги", "/framework/services"),
+                ...(compact ? [] : [link("О проекте", "/about")]),
+              ],
+            },
+            {
+              title: compact ? "Материалы" : "Изучение",
+              links: [
+                link("Блог", "/blog"),
+                link("Статьи о фронтенде", "/blog/categories/frontend"),
+                link("Статьи о бэкенде", "/blog/categories/backend"),
+                link("Статьи о DevOps", "/blog/categories/devops"),
+                ...(compact ? [] : [link("Авторы", "/authors")]),
+              ],
+            },
+          ]}
+          legalLinks={[
+            link(
+              "Лицензия на код",
+              "https://github.com/singlepagestartup/singlepagestartup/blob/main/LICENSE",
+            ),
+          ]}
+        />
+      ) : (
+        <WebsiteBuilderModuleWidget
+          variant={
+            activeHref.startsWith("/social/chats") || footer === "default"
+              ? "footer-default"
+              : "footer-compact"
+          }
+          siteLinksLabel={
+            activeHref.startsWith("/social/chats") ? "Site links" : undefined
+          }
+        />
+      )}
       {cartDrawer ??
         (cartButton === undefined && (
           <EcommerceModuleCart
             variant="drawer-default"
+            checkoutHref={
+              storyHref(checkoutPages["/checkout"]) +
+              "&args=cartQuantity:" +
+              getCartTotals(items).itemCount +
+              ";language:" +
+              (language ?? "en")
+            }
             items={items}
             isOpen={open}
             onClose={closeCart}

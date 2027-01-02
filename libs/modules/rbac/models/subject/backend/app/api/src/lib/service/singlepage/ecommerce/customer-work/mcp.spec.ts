@@ -1,3 +1,10 @@
+/**
+ * BDD Suite: Tool access in employee conversations
+ * Given an employee with a sender-authorized MCP session
+ * When a message or assignment selects a tool
+ * Then the tool receives only the data and authority of that conversation.
+ */
+import { randomUUID } from "node:crypto";
 import { McpSenderSession } from "../../social-module/profile/mcp/sender-session";
 jest.mock("../../social-module/profile/mcp/sender-session");
 jest.mock("@sps/shared-utils", () => ({
@@ -6,6 +13,7 @@ jest.mock("@sps/shared-utils", () => ({
 }));
 
 import { Service } from "./index";
+import { Service as Training } from "../../../startup/ecommerce/store/training";
 import { storefrontConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
 import { McpWork } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/mcp";
 
@@ -167,6 +175,180 @@ function fixture() {
   };
 }
 
+it("retains earlier turns of a long direct conversation without mixing in other speakers or training commands", async () => {
+  const scope = {
+    storeId: "store",
+    subjectId: "employee",
+    profileId: "writer",
+    actorProfileId: "owner",
+    chatId: "room",
+    threadId: "main",
+  };
+  const turn = (
+    profileId: string,
+    description: string,
+    id: string = randomUUID(),
+  ) => ({
+    message: { id, description },
+    profileId,
+    linkedAt: new Date(),
+  });
+  const conversation = [
+    turn("owner", "The code for this conversation is comet."),
+    turn("writer", "Code acknowledged."),
+    turn("someone-else", "Private aside"),
+    turn("owner", "Запомни обложку К27"),
+    ...Array.from({ length: 14 }, (_, index) => [
+      turn("owner", "Question " + index),
+      turn("writer", "Answer " + index),
+    ]).flat(),
+    turn("owner", "What was my code?", "last"),
+  ];
+  const history = jest.fn().mockResolvedValue(conversation);
+  const service = new Service({
+    workspaceRead: { workConversationHistory: history },
+    modules: {
+      knowledge: { source: { findSourcesByIds: async () => [] } },
+      social: {
+        profilesToKnowledgeModuleSources: { findWithScopes: async () => [] },
+        profilesToSkills: { linkedSkills: async () => [] },
+        profile: { findById: async () => ({}) },
+      },
+    },
+  } as never);
+  const { messages } = await service.directEmployeeContext(scope, "last");
+  expect(history).toHaveBeenCalledWith(
+    expect.objectContaining({
+      threadId: "main",
+      chatId: "room",
+      messageId: "last",
+    }),
+  );
+  const turns = messages.filter(({ role }) => role !== "system");
+  expect(turns).toHaveLength(31);
+  expect(turns[0]).toEqual({
+    role: "user",
+    content: "The code for this conversation is comet.",
+  });
+  expect(turns.slice(-2)).toEqual([
+    { role: "assistant", content: "Answer 13" },
+    { role: "user", content: "What was my code?" },
+  ]);
+  expect(JSON.stringify(turns)).not.toMatch(/Private aside|К27/);
+});
+
+it("keeps a generated image bound to the manager, original message and digest after later replies", async () => {
+  const scope = {
+    storeId: "store",
+    subjectId: "employee",
+    profileId: "writer",
+    actorProfileId: "owner",
+    chatId: "chat",
+    threadId: "thread",
+  };
+  const history = jest.fn();
+  const subject = {
+    workspaceRead: { workConversationHistory: history },
+    storeEmployees: { requireDirectMessage: async () => scope },
+    modules: {
+      knowledge: { source: { findSourcesByIds: async () => [] } },
+      social: {
+        profilesToKnowledgeModuleSources: { findWithScopes: async () => [] },
+        profilesToSkills: { linkedSkills: async () => [] },
+        profile: { findById: async () => ({}) },
+        profilesToMessages: {
+          find: async () => [{ profileId: scope.profileId }],
+        },
+        chatsToMessages: { find: async () => [{ chatId: scope.chatId }] },
+        threadsToMessages: { find: async () => [{ threadId: scope.threadId }] },
+      },
+    },
+  };
+  const service = new Service(subject as never);
+  const training = new Training(subject as never);
+  const request = {
+    profileId: scope.actorProfileId,
+    message: { id: randomUUID(), description: "Draw a cover" },
+  };
+  const image = {
+    id: randomUUID(),
+    name: "cover.png",
+    digest: "c".repeat(64),
+    mimeType: "image/png",
+  };
+  const answer = {
+    profileId: scope.profileId,
+    message: {
+      id: randomUUID(),
+      variant: "customer-work",
+      description: "Done",
+      sourceSystemId: training.replyKey(request.message.id),
+      metadata: { customerWorkAttachments: [image] },
+    },
+  };
+  const upload = {
+    profileId: scope.actorProfileId,
+    message: {
+      id: randomUUID(),
+      variant: "customer-work",
+      description: "",
+      metadata: {
+        customerWorkAttachments: [
+          { ...image, id: randomUUID(), name: "upload.png" },
+        ],
+      },
+    },
+  };
+  history.mockResolvedValue([request, answer, upload]);
+  expect(await service.priorEmployeeImage(scope)).toMatchObject({
+    messageId: upload.message.id,
+  });
+  const followUp = {
+    profileId: scope.actorProfileId,
+    message: {
+      id: randomUUID(),
+      variant: "customer-work",
+      description: "Usa la primera",
+    },
+  };
+  history.mockResolvedValue([request, answer, upload, followUp]);
+  const context = await service.directEmployeeContext(
+    scope,
+    followUp.message.id,
+  );
+  if (!("imageHistory" in context) || !context.imageHistory)
+    throw new Error("Missing image choices");
+  expect(context.inputAttachments).toEqual([]);
+  const { images, messages } = context.imageHistory;
+  expect(images.map(({ messageId }) => messageId)).toEqual([
+    answer.message.id,
+    upload.message.id,
+  ]);
+  expect(JSON.parse(messages[1].content)).toMatchObject({
+    replyTo: 1,
+    images: [{ image: "image_1", name: "cover.png" }],
+  });
+  const read = () =>
+    service.selectedEmployeeImage(
+      {
+        storeId: scope.storeId,
+        requesterId: "manager",
+        executorId: scope.subjectId,
+        messageId: followUp.message.id,
+      },
+      images[0],
+    );
+  await expect(read()).resolves.toMatchObject({
+    ...image,
+    messageId: answer.message.id,
+  });
+  request.profileId = "other-manager";
+  await expect(read()).resolves.toBeUndefined();
+  request.profileId = scope.actorProfileId;
+  image.digest = "d".repeat(64);
+  await expect(read()).resolves.toBeUndefined();
+});
+
 it("stops a direct employee tool session when the sender loses the store", async () => {
   const { service, requireDirectMessage, callTool, me, read } = fixture();
   me.mockResolvedValue({ id: "owner", variant: "default" });
@@ -186,6 +368,120 @@ it("stops a direct employee tool session when the sender loses the store", async
   expect(callTool).toHaveBeenCalledTimes(1);
   await session!.close();
 });
+
+it.each(["current upload", "earlier employee reply"])(
+  "only delegates the %s to sdk-call in the same thread under the new sender session",
+  async (source) => {
+    const { service, profile, me, requireDirectMessage, callTool, open, read } =
+      fixture();
+    me.mockResolvedValue({ id: "owner", variant: "default" });
+    const threadId = randomUUID(),
+      messageId = randomUUID(),
+      photo = randomUUID();
+    requireDirectMessage.mockResolvedValue({ profileId: profile.id, threadId });
+    const sourceId = source === "current upload" ? messageId : randomUUID();
+    const attachments = [
+      ...(sourceId === messageId
+        ? [
+            {
+              id: randomUUID(),
+              messageId,
+              name: "page.html",
+              mimeType: "application/octet-stream",
+              digest: "a".repeat(64),
+            },
+          ]
+        : []),
+      {
+        id: photo,
+        messageId: sourceId,
+        name: "picture.avif",
+        mimeType: "image/avif",
+        digest: "b".repeat(64),
+      },
+    ];
+    const names = [
+      "project-guide",
+      "content-operations-guide",
+      "model-record-create",
+      "sdk-call",
+    ];
+    open.mockResolvedValueOnce({
+      catalog: {
+        connected: [
+          {
+            id: "singlepagestartup",
+            title: "SPS",
+            tools: names.map((name) => ({
+              name,
+              inputSchema: { type: "object" },
+              annotations: { readOnlyHint: name.endsWith("guide") },
+            })),
+          },
+        ],
+      },
+      callTool,
+      close: jest.fn(),
+    });
+    callTool.mockImplementation(async ({ name }) => ({
+      isError: false,
+      text: JSON.stringify({ ok: true, type: name, data: {} }),
+    }));
+    const session = await service.openMcpForDirectMessage(
+      {
+        storeId: "store",
+        requesterId: "owner",
+        executorId: "agent",
+        messageId,
+      },
+      attachments,
+    );
+    expect(read).toHaveBeenCalledWith(messageId, "owner");
+    expect(callTool).not.toHaveBeenCalled();
+    expect(session!.discovery?.tools.map((tool) => tool.function.name)).toEqual(
+      [session!.tools[0].function.name],
+    );
+    await session!.call(session!.tools[0].function.name, {});
+    await session!.call(session!.tools[1].function.name, {});
+    const generic = session!.tools[2].function.name;
+    const create = session!.tools[3].function.name;
+    const article = {
+      method: "rbac.subject.createArticle",
+      props: { inlineImages: [{ file: { attachment: 1 } }] },
+    };
+    await session!.call(generic, {
+      module: "blog",
+      model: "article",
+      data: article.props,
+    });
+    await session!.call(create, {
+      method: "rbac.subject.articleWorkspace",
+      props: {},
+      dryRun: false,
+    });
+    await session!.call(create, { ...article, dryRun: true });
+    expect(callTool.mock.calls.map(([args]) => args.name)).toEqual([
+      ...names,
+      "sdk-call",
+    ]);
+    for (const [args] of callTool.mock.calls.slice(0, 4))
+      expect(args).not.toHaveProperty("messageSource");
+    expect(callTool.mock.calls[4][0].messageSource).toEqual({
+      threadId,
+      messageId: sourceId,
+      imageIds: [photo],
+    });
+    requireDirectMessage.mockResolvedValueOnce({
+      profileId: profile.id,
+      threadId: randomUUID(),
+    });
+    await expect(
+      session!.call(create, { ...article, dryRun: false }),
+    ).rejects.toThrow("assignment has changed");
+    expect(callTool).toHaveBeenCalledTimes(5);
+    await session!.close();
+  },
+);
 
 it("reauthorizes Exa on the assigned pending CRM event in the actual work tool path", async () => {
   const {
@@ -225,6 +521,7 @@ it("reauthorizes Exa on the assigned pending CRM event in the actual work tool p
   const query = "official documentation";
   const round = {
     session,
+    tools: session.tools,
     publicSearchInput,
     stepKey: "mcp-tools-public-search",
     digest: "digest",

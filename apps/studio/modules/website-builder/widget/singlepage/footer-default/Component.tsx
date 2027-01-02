@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { ChevronUp } from "lucide-react";
 import type {
   IComponentProps,
   FooterDefaultProps,
@@ -13,9 +15,13 @@ import {
 import { Component as Logotype } from "../../../logotype/index";
 
 const repository = "https://github.com/singlepagestartup/singlepagestartup";
-const storyLink = (label: string, story: string): IFooterLink => ({
+const storyLink = (
+  label: string,
+  story: string,
+  example = "default",
+): IFooterLink => ({
   label,
-  href: `/?path=/story/modules-host-models-page-singlepage-${story}--default`,
+  href: `/?path=/story/modules-host-models-page-singlepage-${story}--${example}`,
   target: "_top",
 });
 
@@ -29,15 +35,14 @@ export const defaultFooterDefaultProps: FooterDefaultProps = {
       title: "Build",
       links: [
         storyLink("Code Framework", "framework"),
-        storyLink("Modules", "framework-module-find"),
         { label: "Get the code", href: repository, target: "_top" },
       ],
     },
     {
       title: "Prepare",
       links: [
-        storyLink("AI agent services", "framework-service-list"),
-        storyLink("Plans and tokens", "ecommerce-module-token-find"),
+        storyLink("Services", "ecommerce-module-product-find"),
+        storyLink("Add funds", "ecommerce-module-product-slug", "deposit"),
       ],
     },
     {
@@ -58,8 +63,6 @@ export const defaultFooterDefaultProps: FooterDefaultProps = {
     },
   ] satisfies IFooterColumn[],
   legalLinks: [
-    storyLink("Privacy", "privacy"),
-    storyLink("Terms", "terms"),
     {
       label: "MIT License",
       href: `${repository}/blob/main/LICENSE`,
@@ -73,6 +76,7 @@ export function FooterDefault(props?: IComponentProps) {
     ...defaultFooterDefaultProps,
     ...props,
   };
+  const linksId = useId();
   const columnGroups = columns.map((column) => ({
     title: column.title,
     buttons: column.links.map(
@@ -95,14 +99,40 @@ export function FooterDefault(props?: IComponentProps) {
 
   return (
     <footer
-      className="w-full border-t border-border bg-card"
+      className="relative w-full border-t border-border bg-card"
       data-ds-block="website-builder.widget.footer-default"
       data-ds-layer="singlepage"
       data-module="website-builder"
       data-model="widget"
       data-variant={props?.variant ?? "footer-default"}
     >
-      <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+      {props?.siteLinksLabel && (
+        <div className="peer/footer-links mx-auto flex w-full max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
+          <span className="min-w-0 text-xs leading-5 text-muted-foreground">
+            {copyright}
+          </span>
+          <details className="group/footer-details shrink-0">
+            <summary
+              aria-controls={linksId}
+              className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded text-xs font-medium hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {props.siteLinksLabel}
+              <ChevronUp
+                aria-hidden
+                className="size-4 group-open/footer-details:rotate-180"
+              />
+            </summary>
+          </details>
+        </div>
+      )}
+      <div
+        id={linksId}
+        className={
+          props?.siteLinksLabel
+            ? "absolute inset-x-4 bottom-[calc(100%+0.5rem)] z-40 mx-auto hidden max-h-[min(24rem,60dvh)] max-w-7xl overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-4 shadow-lg peer-has-[details[open]]/footer-links:block sm:p-6"
+            : "mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+        }
+      >
         <div className="grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
           <div className="min-w-0 sm:col-span-2 lg:col-span-1">
             <Logotype variant="default" brand={brand} />

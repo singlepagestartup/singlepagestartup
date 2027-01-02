@@ -1,3 +1,11 @@
+import {
+  DateField,
+  TimeField,
+  DateTimeField,
+  DateTimeRangeField,
+  type IDateTimeValue,
+  type IDateTimeRange,
+} from "./DateTimeFields";
 import { SurfacePatternGuidance } from "../../../utils/components/InterfaceGuidance";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import * as Popover from "@radix-ui/react-popover";
@@ -30,8 +38,6 @@ const projects: IProjectOption[] = [
   { id: "garden", name: "Общественный сад", category: "Community" },
   { id: "bakery", name: "Пекарня у дома", category: "Retail" },
 ];
-const radio =
-  "h-5 w-5 shrink-0 cursor-pointer accent-[var(--workspace-brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50";
 const switchTrack =
   "relative inline-flex h-6 w-11 shrink-0 rounded-full bg-[var(--workspace-brand-line)] p-0.5 transition motion-reduce:transition-none peer-checked:bg-[var(--workspace-brand-accent)] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--workspace-brand-focus)] peer-disabled:opacity-50";
 const sliderRoot =
@@ -162,7 +168,7 @@ function Fields() {
   const id = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState("Coffee roastery");
+  const [name, setName] = useState("Обжарка кофе");
   const [email, setEmail] = useState("hello");
   const [notes, setNotes] = useState("");
   const [password, setPassword] = useState("demo-password");
@@ -213,7 +219,7 @@ function Fields() {
         "сохранено локально",
       ]}
       usage="Required and invalid states are named in text. Errors use aria-describedby and aria-invalid; submitting focuses the first invalid field. Read-only values remain selectable."
-      recipe={`Field: ${kit.field}\nLabel: ${kit.label}\nError: text-sm text-[var(--workspace-brand-danger)]\nRow: flex flex-wrap items-center justify-between gap-3 border-t border-[var(--workspace-brand-line)] py-3`}
+      recipe={`Field: ${kit.field}\nLabel: ${kit.label}\nError: text-sm text-[var(--workspace-brand-danger)]`}
     >
       <form noValidate onSubmit={submit} className="grid gap-5">
         <div className="grid gap-5 md:grid-cols-2">
@@ -316,7 +322,7 @@ function Fields() {
             <input
               id={`${id}-disabled`}
               className={`mt-2 ${kit.field}`}
-              value="Unavailable in this preview"
+              value="Недоступна в примере"
               disabled
               readOnly
             />
@@ -340,7 +346,7 @@ function Fields() {
             aria-describedby={`${id}-notes-help`}
           />
           <p id={`${id}-notes-help`} className={`mt-2 text-xs ${kit.muted}`}>
-            {notes.length} / 500 characters
+            {notes.length} / 500 знаков
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -368,8 +374,8 @@ function Fields() {
               autoComplete="off"
             />
             <Button
-              variant="plain"
-              className="absolute top-1 right-1 h-10 min-h-10 w-10 p-0"
+              variant="icon"
+              className="absolute top-0.5 right-0.5"
               aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
               aria-pressed={showPassword}
               onClick={() => setShowPassword((value) => !value)}
@@ -402,16 +408,6 @@ function Fields() {
           </p>
         </div>
       </div>
-      <dl className="mt-6 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--workspace-brand-line)] py-3">
-          <dt className={kit.muted}>Проект</dt>
-          <dd>{name || "Untitled"}</dd>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--workspace-brand-line)] py-3">
-          <dt className={kit.muted}>Видимость</dt>
-          <dd>Частный просмотр</dd>
-        </div>
-      </dl>
     </Specimen>
   );
 }
@@ -444,8 +440,8 @@ function Choices() {
         "выключено",
         "включено",
       ]}
-      usage="Флажок использует Phosphor 14px внутри поля 20px. Вся подпись нажимается. Общий флажок показывает частичный выбор, переключатели сообщают checked и реагируют на Space."
-      recipe={`Checkbox: ${kit.checkbox} ${kit.focus}\nRadio: ${radio} ${kit.focus}
+      usage="Флажок и радиокнопка занимают 20 × 20 пикселей. У флажка контур 2 px. Для полного и частичного выбора цвет контура совпадает с лаймовой заливкой. У пустого флажка контур серый. Вся подпись нажимается. Общий флажок показывает частичный выбор, переключатели сообщают checked и реагируют на Space."
+      recipe={`Checkbox: ${kit.checkbox} ${kit.focus}\nRadio: ${kit.radio} ${kit.focus}
 Дорожка переключателя: ${switchTrack}`}
     >
       <div className="grid gap-6 lg:grid-cols-3">
@@ -496,7 +492,7 @@ function Choices() {
                 type="radio"
                 name={`${id}-density`}
                 value="comfortable"
-                className={`${radio} ${kit.focus}`}
+                className={`${kit.radio} ${kit.focus}`}
                 checked={density === "comfortable"}
                 onChange={() => setDensity("comfortable")}
               />
@@ -507,7 +503,7 @@ function Choices() {
                 type="radio"
                 name={`${id}-density`}
                 value="compact"
-                className={`${radio} ${kit.focus}`}
+                className={`${kit.radio} ${kit.focus}`}
                 checked={density === "compact"}
                 onChange={() => setDensity("compact")}
               />
@@ -520,7 +516,7 @@ function Choices() {
                 type="radio"
                 name={`${id}-density`}
                 value="custom"
-                className={`${radio} ${kit.focus}`}
+                className={`${kit.radio} ${kit.focus}`}
                 disabled
               />
               Свой · недоступен
@@ -559,8 +555,9 @@ function Choices() {
         </fieldset>
       </div>
       <p className={`mt-5 text-xs ${kit.muted}`} role="status">
-        {Number(emailUpdates) + Number(weeklyDigest)} типов обновлений выбрано ·{" "}
-        {density} раскладка · уведомления {notifications ? "on" : "off"}
+        Выбрано обновлений — {Number(emailUpdates) + Number(weeklyDigest)} из 2
+        · {density === "comfortable" ? "Просторный вид" : "Компактный вид"} ·
+        Уведомления {notifications ? "включены" : "выключены"}
       </p>
     </Specimen>
   );
@@ -718,91 +715,109 @@ function Combobox() {
   );
 }
 
+const firstDate = new Date(2026, 0, 1);
+const lastDate = new Date(2030, 11, 31);
+const bounds = { firstDate, lastDate };
+
 function DateAndTime() {
   const id = useId();
-  const [date, setDate] = useState("2026-10-04");
+  const [date, setDate] = useState<Date | undefined>(new Date(2026, 9, 4));
   const [time, setTime] = useState("09:30");
-  const [dateTime, setDateTime] = useState("2026-10-04T09:30");
+  const [combined, setCombined] = useState<IDateTimeValue>({
+    date: new Date(2026, 9, 4),
+    time: "09:30",
+  });
 
   return (
     <Specimen
       id="date-time"
       title="Дата и время"
-      description="Нативные поля даты и времени сохраняют привычный выбор браузера и редактирование с клавиатуры."
+      description="Выберите день в календаре. Время введите в 24-часовом формате. Можно набрать 0937 или 09:37."
       states={[
-        "filled",
-        "empty",
-        "focus",
-        "disabled",
-        "границы дат",
-        "шаг времени 15 минут",
+        "Дата выбрана",
+        "Пусто",
+        "Фокус",
+        "Недоступно",
+        "Границы дат",
+        "Неверное время",
       ]}
-      usage="Это локальные значения примера. В реальном расписании укажите часовой пояс: datetime-local его не хранит."
-      recipe={kit.field}
+      usage="Используйте календарь shadcn с русскими названиями месяцев и началом недели в понедельник. Показывайте границы рядом с полем. Вводите время с точностью до минуты. В расписании укажите часовой пояс."
+      recipe="Calendar · Popover · TimeField · DateTimeField"
     >
-      <div className="grid gap-5 md:grid-cols-2">
-        <div>
-          <label htmlFor={`${id}-date`} className={kit.label}>
-            Плановая дата
-          </label>
-          <input
-            id={`${id}-date`}
-            type="date"
-            className={`mt-2 ${kit.field}`}
-            min="2026-01-01"
-            max="2030-12-31"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            aria-describedby={`${id}-date-help`}
+      <div className="@container/dates">
+        <div className="grid items-start gap-5 @[38rem]/dates:grid-cols-2">
+          <div className="grid min-w-0 gap-2">
+            <label htmlFor={`${id}-date`} className={kit.label}>
+              Плановая дата
+            </label>
+            <DateField
+              bounds={bounds}
+              id={`${id}-date`}
+              label="Плановая дата"
+              value={date}
+              onChange={setDate}
+              hint={id}
+            />
+            <p id={id} className={`text-xs ${kit.muted}`}>
+              Доступны даты с 2026 по 2030 год.
+            </p>
+          </div>
+          <div className="grid min-w-0 gap-2">
+            <label htmlFor={`${id}-time`} className={kit.label}>
+              Время начала
+            </label>
+            <TimeField
+              id={`${id}-time`}
+              label="Время начала"
+              value={time}
+              onChange={setTime}
+            />
+          </div>
+          <DateTimeField
+            legend="Дата и время"
+            subject="встречи"
+            bounds={bounds}
+            value={combined}
+            onChange={setCombined}
           />
-          <p id={`${id}-date-help`} className={`mt-2 text-xs ${kit.muted}`}>
-            Выберите дату между 2026 и 2030 годами.
-          </p>
-        </div>
-        <div>
-          <label htmlFor={`${id}-time`} className={kit.label}>
-            Время начала
-          </label>
-          <input
-            id={`${id}-time`}
-            type="time"
-            step={900}
-            className={`mt-2 ${kit.field}`}
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-          />
-          <p className={`mt-2 text-xs ${kit.muted}`}>Шаг 15 минут</p>
-        </div>
-        <div>
-          <label htmlFor={`${id}-combined`} className={kit.label}>
-            Дата и время
-          </label>
-          <input
-            id={`${id}-combined`}
-            type="datetime-local"
-            className={`mt-2 ${kit.field}`}
-            value={dateTime}
-            onChange={(event) => setDateTime(event.target.value)}
-          />
-        </div>
-        <div>
-          <label htmlFor={`${id}-disabled`} className={kit.label}>
-            Недоступная дата
-          </label>
-          <input
-            id={`${id}-disabled`}
-            type="date"
-            className={`mt-2 ${kit.field}`}
-            value="2026-10-04"
-            disabled
-            readOnly
-          />
+          <div className="grid min-w-0 gap-2">
+            <label htmlFor={`${id}-disabled`} className={kit.label}>
+              Недоступная дата
+            </label>
+            <DateField
+              bounds={bounds}
+              id={`${id}-disabled`}
+              label="Недоступная дата"
+              value={new Date(2026, 9, 4)}
+            />
+          </div>
         </div>
       </div>
-      <p className={`mt-5 text-sm ${kit.muted}`} role="status">
-        Выбрано: {date || "Нет даты"} · {time || "Нет времени"} ·{" "}
-        {dateTime ? dateTime.replace("T", " at ") : "Нет совмещённого значения"}
-      </p>
+    </Specimen>
+  );
+}
+
+function DateTimeRange() {
+  const [range, setRange] = useState<IDateTimeRange>({
+    start: { date: new Date(2026, 9, 4), time: "09:30" },
+    end: { date: new Date(2026, 9, 5), time: "11:00" },
+  });
+  return (
+    <Specimen
+      id="date-time-range"
+      title="Диапазон дат и времени"
+      description="Укажите начало и окончание. Можно выбрать один день или несколько. В календаре подсвечены дни между датами."
+      states={[
+        "Один день",
+        "Несколько дней",
+        "Переход через полночь",
+        "Неполный диапазон",
+        "Ошибка порядка",
+      ]}
+      usage="Сохраняйте время при смене даты. Окончание должно быть позже начала. При нарушении порядка отметьте поле окончания. На узком экране располагайте начало над окончанием."
+      recipe="DateTimeRangeField · DateTimeField · Calendar · TimeField"
+    >
+      <DateTimeRangeField bounds={bounds} value={range} onChange={setRange} />
     </Specimen>
   );
 }
@@ -923,6 +938,7 @@ export default function Inputs() {
       <Choices />
       <Combobox />
       <DateAndTime />
+      <DateTimeRange />
       <RangeAndSlider />
     </div>
   );

@@ -47,7 +47,7 @@ export function DraftAttachments({
   return (
     <>
       <ul
-        aria-label="Files attached to draft"
+        aria-label="Файлы черновика"
         onDragOver={(event) => {
           if (draggingId) event.preventDefault();
         }}
@@ -67,13 +67,23 @@ export function DraftAttachments({
             target.position,
           );
         }}
-        className="mb-3 grid max-h-[10.5rem] min-w-0 grid-cols-[repeat(3,9rem)] gap-2 overflow-auto overscroll-contain p-2 sm:grid-cols-[repeat(3,10rem)]"
+        className="mb-2 flex w-full min-w-0 gap-2 overflow-x-auto overscroll-x-contain p-1.5"
       >
-        {files.map((file) => (
+        {files.map((file, index) => (
           <FileCard
             key={file.id}
             file={file}
             onRemove={onRemove}
+            earlier={
+              index > 0
+                ? () => onReorder(file.id, files[index - 1].id, "before")
+                : undefined
+            }
+            later={
+              index < files.length - 1
+                ? () => onReorder(file.id, files[index + 1].id, "after")
+                : undefined
+            }
             dragging={file.id === draggingId}
             dragActive={draggingId !== null}
             dropPosition={target?.id === file.id ? target.position : undefined}
@@ -85,7 +95,9 @@ export function DraftAttachments({
         ))}
       </ul>
       <span role="status" className="sr-only">
-        {targetName && target ? `Drop ${target.position} ${targetName}` : ""}
+        {targetName && target
+          ? `Вставить ${target.position === "before" ? "перед" : "после"} ${targetName}`
+          : ""}
       </span>
     </>
   );

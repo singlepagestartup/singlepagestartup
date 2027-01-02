@@ -1,13 +1,9 @@
-import type { Workflow, WorkflowPerson } from "../../../shared/workflows";
-
-export const variant = "workflow-editor";
-
-export interface IComponentProps {
+import type { IComponentProps as ViewProps } from "../../../funnel";
+export const variant = "workflow-editor" as const;
+export interface IComponentProps extends Omit<
+  Extract<ViewProps, { variant: typeof variant }>,
+  "variant"
+> {
   variant?: typeof variant;
-  initialWorkflow: Workflow;
-  people: WorkflowPerson[];
-  language?: string;
-  onSave?: (draft: Workflow) => void;
 }
-
 export interface IComponentPropsExtended extends IComponentProps {}

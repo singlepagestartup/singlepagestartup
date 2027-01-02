@@ -62,7 +62,9 @@ test("desktop files activate the drop zone, survive nested drag events and attac
     // Browsers hide the file list until drop; the Files type must be enough.
     expect((await drag(zone, "dragenter")).defaultPrevented).toBe(true);
     expect(active()).not.toBeNull();
-    expect(host.textContent).toContain("Drop files to attach to this message");
+    expect(host.textContent).toContain(
+      "Отпустите файлы, чтобы прикрепить их к сообщению",
+    );
     await drag(input, "dragenter");
     await drag(input, "dragleave");
     expect(active()).not.toBeNull();

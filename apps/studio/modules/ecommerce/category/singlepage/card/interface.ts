@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 export const variant = "card";
 export interface CategoryCardProps {
   id: string;
+  language?: "ru" | "en";
   slug: string;
   title: string;
   subtitle: string;

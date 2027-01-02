@@ -22,6 +22,8 @@ function Discussion() {
   return (
     <SocialModuleWidget
       variant="chat-overview-default"
+      embedded
+      language="ru"
       chat={{
         id: "order",
         name: "Маркетинговая стратегия",
@@ -38,11 +40,12 @@ function Discussion() {
           unread: 0,
         },
         messages,
-        onSend: (body, attachments) =>
+        onSend: (body, attachments, discussion) =>
           setMessages((previous) => [
             ...previous,
             {
               id: crypto.randomUUID(),
+              discussion,
               author: "Вы",
               role: "Покупатель",
               body,
@@ -57,7 +60,7 @@ function Discussion() {
 }
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-customer-order",
-  title: "Modules/RBAC/Widget/Singlepage/subject-me-customer-order",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Customer/Order Overview",
   component: Widget,
   parameters: { layout: "fullscreen" },
   args: {

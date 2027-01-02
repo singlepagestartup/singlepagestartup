@@ -2,6 +2,42 @@ import { useEffect, useState } from "react";
 import { twMerge } from "tailwind-merge";
 import { Button, Icon, kit, Specimen } from "./primitives";
 
+function Notice({
+  success = false,
+  title,
+  description,
+  onDismiss,
+}: {
+  success?: boolean;
+  title: string;
+  description: string;
+  onDismiss?: () => void;
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-[var(--workspace-brand-line)] p-4 text-sm">
+      <span
+        className={`grid size-6 shrink-0 place-items-center rounded-full ${success ? "bg-[var(--workspace-brand-success-surface)] text-[var(--workspace-brand-success)]" : `bg-[var(--workspace-brand-background)] ${kit.muted}`}`}
+      >
+        <Icon name={success ? "check-circle" : "question"} size={16} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold leading-6">{title}</p>
+        <p className={`mt-1 ${kit.muted}`}>{description}</p>
+      </div>
+      {onDismiss && (
+        <Button
+          variant="icon"
+          className="-mr-2 -mt-2"
+          aria-label="Скрыть сведения о файлах"
+          onClick={onDismiss}
+        >
+          <Icon name="x" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export default function Feedback() {
   const [alertVisible, setAlertVisible] = useState(true);
   const [toast, setToast] = useState<"saved" | "undone" | null>(null);
@@ -39,48 +75,28 @@ export default function Feedback() {
       <Specimen
         id="alerts"
         title="Сообщения"
-        description="Пояснение находится рядом с решением, к которому относится."
+        description="Вопрос обозначает подсказку, галочка подтверждает действие. Оба значка занимают одинаковое место рядом с заголовком."
         states={["Informational", "Готово", "Dismissed"]}
         usage="Если контекст нужен до действия, оставьте постоянное сообщение в странице. Не полагайтесь только на цвет."
-        recipe={`rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-4 text-sm ${kit.focus}`}
+        recipe={`rounded-xl border border-[var(--workspace-brand-line)] p-4 text-sm / size-6 rounded-full / Icon size={16}`}
       >
         <div className="grid gap-3">
           {alertVisible ? (
-            <div className="flex items-start gap-3 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-4 text-sm">
-              <Icon name="question" />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">
-                  Файлы остаются на этом устройстве
-                </p>
-                <p className={`mt-1 ${kit.muted}`}>
-                  Пример компонента не отправляет файлы на сервер.
-                </p>
-              </div>
-              <Button
-                variant="plain"
-                className="min-h-11 shrink-0 px-3"
-                aria-label="Скрыть сведения о файлах"
-                onClick={() => setAlertVisible(false)}
-              >
-                <Icon name="x" />
-              </Button>
-            </div>
+            <Notice
+              title="Файлы остаются на устройстве"
+              description="Их видите только вы. После перезагрузки список очистится."
+              onDismiss={() => setAlertVisible(false)}
+            />
           ) : (
             <Button variant="secondary" onClick={() => setAlertVisible(true)}>
               Показать сведения снова
             </Button>
           )}
-          <div className="flex items-start gap-3 rounded-xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] p-4 text-sm">
-            <span className="rounded-full bg-[var(--workspace-brand-accent)] p-1 text-[var(--workspace-brand-on-accent)]">
-              <Icon name="check" />
-            </span>
-            <div>
-              <p className="font-semibold">Можно проверять</p>
-              <p className={`mt-1 ${kit.muted}`}>
-                Сообщение об успехе называет завершённое действие.
-              </p>
-            </div>
-          </div>
+          <Notice
+            success
+            title="Черновик сохранён"
+            description="Можно закрыть редактор и вернуться к работе позже."
+          />
         </div>
       </Specimen>
 
@@ -117,7 +133,7 @@ export default function Feedback() {
                 }
               }}
             >
-              <Icon name="check" />
+              <Icon name="check" size={16} />
               <p className="min-w-0 flex-1 text-sm font-medium">
                 {toast === "saved"
                   ? "Черновик сохранён внутри примера."
@@ -129,8 +145,7 @@ export default function Feedback() {
                 </Button>
               ) : null}
               <Button
-                variant="plain"
-                className="px-3"
+                variant="icon"
                 aria-label="Закрыть уведомление"
                 onClick={() => {
                   setToast(null);
@@ -220,8 +235,8 @@ export default function Feedback() {
         title="Пустые состояния и ошибки"
         description="Объясните событие и предложите следующее полезное действие."
         states={["Пусто", "Ошибка", "Retrying", "Recovered"]}
-        usage="Пустой коллекции нужно приглашение. Ошибке запроса — объяснение и повтор с сохранением работы."
-        recipe={`${kit.card} grid justify-items-center gap-3 py-8 text-center; error: border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)]`}
+        usage="Для пустого списка достаточно приглушённой подписи и подсказки. При ошибке объясните причину и предложите повторить запрос."
+        recipe={`${kit.empty} py-8 · error: border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)]`}
       >
         <div className="mb-4 flex flex-wrap gap-3">
           <Button variant="secondary" onClick={() => setEmptyState("empty")}>
@@ -233,10 +248,10 @@ export default function Feedback() {
         </div>
         <div
           className={twMerge(
-            kit.card,
-            "grid justify-items-center gap-3 py-8 text-center",
+            kit.empty,
+            "rounded-2xl bg-[var(--workspace-brand-background)] px-5 py-8",
             emptyState !== "empty" &&
-              "border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)]",
+              "border border-[var(--workspace-brand-danger-line)] bg-[var(--workspace-brand-danger-surface)] text-[var(--workspace-brand-danger)] [&>svg]:opacity-100",
           )}
           role={emptyState === "error" ? "alert" : undefined}
           aria-busy={emptyState === "retrying"}
@@ -245,7 +260,9 @@ export default function Feedback() {
             name={emptyState === "empty" ? "folder-open" : "question"}
             size={24}
           />
-          <p className="font-semibold">
+          <p
+            className={emptyState === "empty" ? "font-medium" : "font-semibold"}
+          >
             {emptyState === "empty"
               ? "В примере нет файлов"
               : emptyState === "error"
@@ -257,7 +274,7 @@ export default function Feedback() {
             className={`max-w-md text-sm ${emptyState === "empty" ? kit.muted : "text-[var(--workspace-brand-danger)]"}`}
           >
             {emptyState === "empty"
-              ? "Добавьте локальный файл в примере загрузки ниже."
+              ? "Добавьте файл в разделе «Файлы»."
               : "Это имитация ошибки. Локальные файлы не изменились."}
           </p>
           {emptyState !== "empty" ? (

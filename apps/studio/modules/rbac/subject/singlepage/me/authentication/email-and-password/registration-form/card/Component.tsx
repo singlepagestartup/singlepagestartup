@@ -1,11 +1,13 @@
 import { Component as SharedIcon } from "../../../../../../../../shared/icon";
 import { RegistrationForm } from "../default/Component";
+import englishCopy from "./content.en.json";
 import type { IComponentProps } from "./interface";
 import defaultCopy from "./content.json";
 
 export function Component({
   variant = "me-authentication-email-and-password-registration-form-card",
-  copy = defaultCopy,
+  language,
+  copy = language === "en" ? englishCopy : defaultCopy,
   preview,
 }: IComponentProps = {}) {
   const labels = { ...defaultCopy.labels, ...copy.labels };

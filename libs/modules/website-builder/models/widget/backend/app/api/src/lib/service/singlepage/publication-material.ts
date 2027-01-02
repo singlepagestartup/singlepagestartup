@@ -339,11 +339,16 @@ export class PublicationMaterial {
       const groups = await this.readButtons(buttons);
       material = { kind: "buttons", items: groups.get(array.childId) ?? [] };
     } else if (files.length) {
-      const file = one(files);
-      this.fileIds.add(file.childId);
       material = {
         kind: "media",
-        items: [{ fileStorageModuleFileId: file.childId }],
+        items: files.map(({ id, childId, description }) => {
+          this.fileIds.add(childId);
+          return {
+            relationId: id,
+            fileStorageModuleFileId: childId,
+            ...(description && { description }),
+          };
+        }),
       };
     } else if (logotypes.length) {
       const logotype = one(
@@ -381,24 +386,23 @@ export class PublicationMaterial {
 
   private assertMaterial(material: IPublicationMaterial) {
     this.assertBounds(material);
-    if (material.kind === "media" || material.kind === "logotype") {
-      const { title, description, url, buttons, fileStorageModuleFileId } = one(
-        material.items,
-      );
+    if (material.kind === "logotype") {
+      const item = one(material.items);
       if (
-        description ||
-        buttons?.length ||
-        (material.kind === "media" &&
-          (title || url || !fileStorageModuleFileId)) ||
-        (material.kind === "logotype" &&
-          !localized(title) &&
-          !fileStorageModuleFileId)
+        item.description ||
+        item.buttons?.length ||
+        (!localized(item.title) && !item.fileStorageModuleFileId)
       ) {
         return unavailable();
       }
     }
     for (const item of material.items) {
       if (
+        (material.kind === "media" &&
+          (!item.fileStorageModuleFileId ||
+            item.title ||
+            item.url ||
+            item.buttons?.length)) ||
         (material.kind === "features" && item.url) ||
         (material.kind === "buttons" &&
           (item.description || item.buttons?.length))
@@ -532,9 +536,14 @@ export class PublicationMaterial {
         break;
       }
       case "media": {
-        await this.insertFiles("widgetsToFileStorageModuleFiles", [
-          { id: widgetId, item: one(items) },
-        ]);
+        await this.services.widgetsToFileStorageModuleFiles.createPublicationLinks(
+          items.map((item, orderIndex) => ({
+            parentId: widgetId,
+            childId: item.fileStorageModuleFileId!,
+            orderIndex,
+            description: item.description,
+          })),
+        );
         break;
       }
       case "logotype": {

@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-website-builder-models-slider-singlepage-default",
-  title: "Modules/Website-Builder/Slider/Singlepage/default",
+  title: "Modules/Website-Builder/Slider/Singlepage/Default",
   component: Model,
   decorators: [
     (Story) => (

@@ -1,0 +1,21 @@
+{
+  "componentName": "billing.wallet",
+  "pageName": "billing",
+  "variantName": "money-create-revenue",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "billing.wallet.money-create-revenue",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "billing/wallet/singlepage/money-create-revenue",
+    "sps.figma.component": "billing.wallet",
+    "sps.figma.variant": "money-create-revenue",
+    "sps.source.module": "billing",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "wallet",
+    "sps.source.variant": "money-create-revenue",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/billing/wallet/singlepage/money-create-revenue/Component.tsx",
+    "sps.code.story": "apps/studio/modules/billing/wallet/singlepage/money-create-revenue/Component.stories.tsx"
+  }
+}

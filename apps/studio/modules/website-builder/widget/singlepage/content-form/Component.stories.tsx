@@ -3,7 +3,7 @@ import { Component as Widget } from "../..";
 import type { ComponentProps } from "react";
 const meta = {
   id: "modules-website-builder-models-widget-singlepage-content-form",
-  title: "Modules/Website-Builder/Widget/Singlepage/content-form",
+  title: "Modules/Website-Builder/Widget/Singlepage/Content/Form",
   component: Widget,
   args: {
     variant: "content-form",

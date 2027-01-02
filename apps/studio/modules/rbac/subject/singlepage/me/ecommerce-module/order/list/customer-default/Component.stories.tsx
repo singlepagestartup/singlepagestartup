@@ -3,8 +3,7 @@ import { Component as Subject } from "../../../../../..";
 import { orders } from "./fixture";
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-ecommerce-module-order-list-customer-default",
-  title:
-    "Modules/RBAC/Subject/Singlepage/me-ecommerce-module-order-list-customer-default",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Ecommerce/Order/List/Customer",
   component: Subject,
   args: {
     variant: "me-ecommerce-module-order-list-customer-default",

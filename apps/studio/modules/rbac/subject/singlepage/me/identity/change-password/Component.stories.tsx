@@ -18,7 +18,7 @@ function Component() {
 }
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-identity-change-password",
-  title: "Modules/RBAC/Subject/Singlepage/me/identity/change-password",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Identity/Change Password",
   component: Component,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Component>;

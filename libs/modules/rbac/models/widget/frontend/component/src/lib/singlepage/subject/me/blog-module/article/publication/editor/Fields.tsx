@@ -39,7 +39,6 @@ import {
   Minus,
   LockKeyhole,
   LockKeyholeOpen,
-  LoaderCircle,
   PanelsTopLeft,
   Plus,
   Trash2,
@@ -179,11 +178,28 @@ export function ContentFields({
           onChange("subtitle", empty ? "" : value)
         }
       />
+      <TipTapEditor
+        appearance="inline"
+        allowCopyButton={false}
+        autoFocus={false}
+        key={locale + "-teaser"}
+        value={content.description[locale] ?? ""}
+        label={text.teaser}
+        placeholder={text.teaser}
+        language={language}
+        disabled={locked}
+        onValueChange={(value, empty) =>
+          onChange("description", empty ? "" : value)
+        }
+      />
     </>
   );
 }
 
-export interface ISectionDraft extends IPublicationWidgetInput {
+export interface ISectionDraft extends Omit<
+  IPublicationWidgetInput,
+  "visibility"
+> {
   placementId?: string;
   draftId: string;
   fileKind?: TFileBlock;
@@ -206,7 +222,6 @@ interface IBlockFieldsProps {
   locked: boolean;
   widgets: ISectionDraft[];
   onToggleAccess: (sectionId: string) => void;
-  changingId?: string;
   paid: boolean;
   saved: IPublicationFile[];
   selected: ISelectedFile[];
@@ -214,7 +229,7 @@ interface IBlockFieldsProps {
   onChange: (
     sectionId: TSectionId,
     locale: TPublicationLocale,
-    field: "title" | "description" | "caption",
+    field: "title" | "description",
     value: string,
   ) => void;
   onMaterialChange: (
@@ -326,7 +341,6 @@ const SectionFields = memo(function SectionFields({
   onAdd,
   onToggleRemoval,
   onToggleAccess,
-  changingId,
   paid,
   onLocaleChange,
   onMove,
@@ -352,8 +366,17 @@ const SectionFields = memo(function SectionFields({
       widget.fileKind === "photo" ||
       (widget.material.kind !== "media" &&
         !isPublicationGallery(widget.material)));
-  const translation =
-    widget.fileKind === "photo" ? widget.caption : widget.description;
+  const otherLocale = locale === "ru" ? "en" : "ru";
+  const missingTranslation = (value?: TLocalizedText) =>
+    !value?.[locale] && Boolean(value?.[otherLocale]);
+  const needsTranslation =
+    missingTranslation(widget.description) ||
+    (widget.fileKind === "photo" &&
+      widget.material?.items.some((item, index) =>
+        missingTranslation(
+          item.description ?? (index === 0 ? widget.caption : undefined),
+        ),
+      ));
   const block = kinds.find(
     ({ id }) =>
       id === (divider ? "divider" : (widget.fileKind ?? widget.material?.kind)),
@@ -364,12 +387,6 @@ const SectionFields = memo(function SectionFields({
       : text.blockText + " " + position;
   const accessLabel =
     (widget.protected ? text.openBlock : text.lockBlock) + " " + position;
-  const canChange =
-    !showTitle &&
-    (!widget.material ||
-      (!showDescription &&
-        (widget.material.kind === "media" ||
-          isPublicationGallery(widget.material))));
   const sectionId = widget.draftId;
   const toggle = useCallback(
     () => onToggleRemoval(sectionId),
@@ -430,7 +447,7 @@ const SectionFields = memo(function SectionFields({
           variant="ghost"
           aria-label={accessLabel}
           aria-pressed={Boolean(widget.protected)}
-          disabled={locked || Boolean(changingId) || !canChange}
+          disabled={locked}
           onClick={() => onToggleAccess(sectionId)}
           title={
             widget.protected
@@ -441,9 +458,7 @@ const SectionFields = memo(function SectionFields({
           }
           className="sticky top-3 size-8 shrink-0 rounded-full bg-background"
         >
-          {changingId === sectionId ? (
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
-          ) : widget.protected ? (
+          {widget.protected ? (
             <LockKeyhole aria-hidden className="size-4" />
           ) : (
             <LockKeyholeOpen aria-hidden className="size-4" />
@@ -460,12 +475,11 @@ const SectionFields = memo(function SectionFields({
               onChange={(value) => onLocaleChange(sectionId, value)}
               disabled={locked}
             />
-            {!translation?.[locale] &&
-              translation?.[locale === "ru" ? "en" : "ru"] && (
-                <span className="text-xs text-muted-foreground">
-                  {text.translationMissing}
-                </span>
-              )}
+            {needsTranslation && (
+              <span className="text-xs text-muted-foreground">
+                {text.translationMissing}
+              </span>
+            )}
           </>
         )}
         <div className="ms-auto flex shrink-0 items-center gap-1 text-muted-foreground lg:opacity-0 lg:transition-opacity lg:focus-within:opacity-100 lg:group-hover:opacity-100 lg:[&_button]:size-8 [@media(hover:none)]:opacity-100">
@@ -497,9 +511,9 @@ const SectionFields = memo(function SectionFields({
             <AlertDialogTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
+                variant="destructive-ghost"
                 size="icon"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                className="size-11 shrink-0 rounded-xl"
                 disabled={locked}
                 aria-label={text.removeBlock + " " + position}
               >
@@ -583,6 +597,7 @@ const SectionFields = memo(function SectionFields({
           locale={locale}
           locked={locked}
           material={widget.material}
+          caption={widget.caption}
           onRemove={() => setConfirming(true)}
           downloadName={widget.downloadName}
           fileKind={widget.fileKind}
@@ -590,20 +605,6 @@ const SectionFields = memo(function SectionFields({
           selected={selected}
           onChange={changeMaterial}
           onSelect={onSelectFiles}
-        />
-      )}
-      {widget.material && widget.fileKind === "photo" && (
-        <input
-          aria-label={text.photoDescription}
-          placeholder={text.photoDescription}
-          lang={locale}
-          value={widget.caption?.[locale] ?? ""}
-          maxLength={300}
-          disabled={locked}
-          onChange={(event) =>
-            onChange(sectionId, locale, "caption", event.currentTarget.value)
-          }
-          className="min-w-0 border-0 bg-transparent text-sm text-muted-foreground outline-none focus-visible:underline"
         />
       )}
     </fieldset>
@@ -625,7 +626,6 @@ export function BlockFields({
   onMaterialChange,
   onToggleRemoval,
   onToggleAccess,
-  changingId,
   paid,
   onLocaleChange,
 }: IBlockFieldsProps) {
@@ -647,7 +647,7 @@ export function BlockFields({
       const input = picker.current;
       if (!input) return;
       target.current = { kind, after };
-      input.multiple = kind === "slider";
+      input.multiple = kind === "slider" || kind === "photo";
       input.accept = blockAccept[kind === "slider" ? "photo" : kind];
       input.click();
     },
@@ -697,7 +697,6 @@ export function BlockFields({
             widget={widget}
             position={index + 1}
             paid={paid}
-            changingId={changingId}
             onToggleAccess={onToggleAccess}
             onLocaleChange={onLocaleChange}
             canMoveUp={widget !== active[0]}

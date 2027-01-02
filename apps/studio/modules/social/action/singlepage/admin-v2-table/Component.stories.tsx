@@ -3,7 +3,7 @@ import { Component as Action } from "../../index";
 
 const meta = {
   id: "modules-social-models-action-singlepage-admin-v2-table",
-  title: "Modules/Social/Action/Singlepage/admin-v2-table",
+  title: "Modules/Social/Action/Singlepage/Admin/V2/Table",
   component: Action,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

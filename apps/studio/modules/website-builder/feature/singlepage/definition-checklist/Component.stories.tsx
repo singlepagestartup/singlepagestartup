@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { Component as Model } from "../..";
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-definition-checklist",
-  title: "Modules/Website-Builder/Feature/Singlepage/definition-checklist",
+  title: "Modules/Website-Builder/Feature/Singlepage/Definition/Checklist",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

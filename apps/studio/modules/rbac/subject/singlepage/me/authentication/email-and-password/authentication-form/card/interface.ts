@@ -10,6 +10,8 @@ export interface ILoginCopy {
 
 export interface ILoginProps {
   variant?: "me-authentication-email-and-password-authentication-form-card";
+  language?: "en" | "ru";
+  alternatives?: React.ReactNode;
   copy?: ILoginCopy;
   onSuccess?: (email: string) => void;
 }

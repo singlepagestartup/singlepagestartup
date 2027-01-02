@@ -1,6 +1,6 @@
 export const variant = "content-rich";
 
-export type ContentRichProps = { content: string };
+export type ContentRichProps = { content: string; recordId?: string };
 
 type IVariantInputs = NonNullable<
   Partial<ContentRichProps> & { variant?: "content-rich" }

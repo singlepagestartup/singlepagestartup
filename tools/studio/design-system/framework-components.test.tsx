@@ -23,8 +23,8 @@ test("site navigation connects Framework and agent services through public entri
     />,
   );
   expect(nav).toContain("singlepage-framework--default");
-  expect(nav).toContain("singlepage-framework-module-find--default");
-  expect(nav).toContain("singlepage-framework-service-list--default");
+  expect(nav).toContain("singlepage-blog-module-article-find--default");
+  expect(nav).toContain("singlepage-ecommerce-module-product-find--default");
   expect(nav).not.toContain('aria-disabled="true"');
   expect(nav).toContain('aria-current="page"');
   const logo = renderToStaticMarkup(
@@ -42,8 +42,8 @@ test("footer exposes real destinations and preserves supplied link records", () 
     "Build",
     "Prepare",
     "Learn",
-    "AI agent services",
-    "Modules",
+    "Services",
+    "ecommerce-module-product-slug--deposit",
     "Blog",
     "MIT License",
   ])

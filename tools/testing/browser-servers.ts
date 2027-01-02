@@ -61,7 +61,8 @@ async function freePort(port: number) {
 
 export async function startBrowserServers({
   mcpUrl,
-}: { mcpUrl?: string } = {}) {
+  liveMcp = false,
+}: { mcpUrl?: string; liveMcp?: boolean } = {}) {
   if (
     !["localhost", "127.0.0.1"].includes(process.env.DATABASE_HOST ?? "") ||
     !process.env.RBAC_SECRET_KEY
@@ -81,6 +82,14 @@ export async function startBrowserServers({
     );
   }
   await Promise.all([freePort(hostPort), freePort(apiPort)]);
+  const mcpPort = Number(process.env.BROWSER_MCP_PORT ?? 4101);
+  const mcpBase = "http://127.0.0.1:" + mcpPort;
+  if (liveMcp) {
+    if (mcpUrl || mcpPort === hostPort || mcpPort === apiPort)
+      throw new Error("Choose a dedicated MCP port");
+    await freePort(mcpPort);
+    mcpUrl = mcpBase + "/mcp";
+  }
   const messages: ICapturedEmail[] = [];
   const ses = inbox(messages);
   const host = `http://127.0.0.1:${hostPort}`;
@@ -118,6 +127,22 @@ export async function startBrowserServers({
     await ses.stop(true);
   }
   try {
+    if (liveMcp) {
+      servers.push(
+        Bun.spawn([process.execPath, "http.ts"], {
+          cwd: "apps/mcp",
+          env: {
+            ...env,
+            MCP_SERVICE_HTTP_HOST: "127.0.0.1",
+            MCP_SERVICE_HTTP_PORT: String(mcpPort),
+            MCP_SERVICE_PUBLIC_BASE_URL: mcpBase,
+            MCP_SERVICE_PUBLIC_URL: mcpUrl,
+          },
+          stdout: "ignore",
+          stderr: "inherit",
+        }),
+      );
+    }
     servers.push(
       Bun.spawn([process.execPath, "server.ts"], {
         cwd: "apps/api",

@@ -150,7 +150,7 @@ export function AccountPolicy({
             <input
               required
               maxLength={120}
-              className="h-11 w-full min-w-0 rounded-lg border bg-background px-3 font-normal"
+              className="min-h-12 w-full min-w-0 rounded-xl border border-input focus-visible:outline-2 focus-visible:outline-offset-2 bg-background px-3 font-normal"
               placeholder={ru ? "Введите название" : "Enter an account name"}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -158,7 +158,7 @@ export function AccountPolicy({
           </label>
           <Button
             type="submit"
-            className="min-h-11 w-fit"
+            className="min-h-11 w-fit rounded-xl"
             disabled={busy || !title.trim() || title.trim() === wallet.title}
           >
             {ru ? "Сохранить название" : "Save name"}
@@ -193,6 +193,7 @@ export function AccountPolicy({
             {ru ? "Обслуживающий банк" : "Servicing bank"}
             <Select
               ui="shadcn"
+              className="min-h-12 rounded-xl"
               aria-label={ru ? "Обслуживающий банк" : "Servicing bank"}
               placeholder={ru ? "Выберите банк" : "Choose a bank"}
               value={bank}
@@ -205,7 +206,7 @@ export function AccountPolicy({
           </label>
           <Button
             type="submit"
-            className="min-h-11 w-fit"
+            className="min-h-11 w-fit rounded-xl"
             disabled={busy || !bank.trim() || bank.trim() === wallet.bank?.id}
           >
             {wallet.bank
@@ -262,7 +263,7 @@ export function AccountPolicy({
             <input
               required
               maxLength={120}
-              className="mt-1 h-11 w-full rounded-md border px-3"
+              className="mt-2 min-h-12 w-full rounded-xl border border-input bg-background px-3 focus-visible:outline-2 focus-visible:outline-offset-2"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -299,7 +300,11 @@ export function AccountPolicy({
             />
           </div>
         </fieldset>
-        <Button type="submit" className="w-fit" disabled={busy || !ids.length}>
+        <Button
+          type="submit"
+          className="min-h-11 w-fit rounded-xl"
+          disabled={busy || !ids.length}
+        >
           {creating
             ? ru
               ? "Создать счёт"

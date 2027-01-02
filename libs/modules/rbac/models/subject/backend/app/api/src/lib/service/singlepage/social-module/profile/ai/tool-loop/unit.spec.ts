@@ -7,7 +7,6 @@
  */
 
 import {
-  SOCIAL_PROFILE_AI_TOOL_LOOP_DEFAULTS,
   Service as SocialProfileAiToolLoop,
   type ISocialProfileAiTool,
   type TSocialProfileAiToolLoopEvent,
@@ -69,15 +68,41 @@ it("finishes successfully when a tool stages a working draft", async () => {
 describe("Given: a bounded social.profile AI tool loop", () => {
   /**
    * BDD Scenario
-   * Given: an social.profile task needs a longer sequence of tool-assisted reasoning.
-   * When: the loop starts without request-specific limit overrides.
-   * Then: it allows up to 50 model iterations within five minutes.
+   * Given: a profile needs repeated checks while waiting for an update.
+   * When: the model requests more than 50 checks over several minutes.
+   * Then: it gets to finish as soon as the update arrives.
    */
-  it("When: defaults are used Then: longer tool-assisted tasks remain bounded", () => {
-    expect(SOCIAL_PROFILE_AI_TOOL_LOOP_DEFAULTS).toMatchObject({
-      maxIterations: 50,
-      totalTimeoutMs: 300_000,
+  it("allows the model to finish a long task without a default wall-clock deadline", async () => {
+    const tool = createTool();
+    let elapsed = 0;
+    const generate = jest.fn().mockImplementation(async () => {
+      elapsed += 10_000;
+      if (elapsed > 510_000) return { text: "Ready", billing: null };
+      return {
+        text: "",
+        toolCalls: [
+          {
+            id: "check-" + elapsed,
+            type: "function",
+            function: {
+              name: tool.definition.function.name,
+              arguments: '{"id":"item"}',
+            },
+          },
+        ],
+        billing: null,
+      };
     });
+    const result = await new SocialProfileAiToolLoop().run({
+      context: [{ role: "user", content: "Check for updates" }],
+      modelCandidateIds: ["primary"],
+      tools: [tool],
+      now: () => elapsed,
+      generate,
+    });
+    expect(result.finalText).toBe("Ready");
+    expect(tool.execute).toHaveBeenCalledTimes(51);
+    expect(generate).toHaveBeenCalledTimes(52);
   });
 
   /**
@@ -332,6 +357,7 @@ describe("Given: a bounded social.profile AI tool loop", () => {
       });
       const task = new SocialProfileAiToolLoop().run({
         context: [{ role: "user", content: "Wait" }],
+        limits: { totalTimeoutMs: 300_000 },
         modelCandidateIds: ["primary"],
         tools: [tool],
         generate: jest.fn(async () => ({

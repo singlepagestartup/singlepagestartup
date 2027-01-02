@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 const meta = {
   id: "modules-website-builder-models-button-singlepage-control",
-  title: "Modules/Website-Builder/Button/Singlepage/control",
+  title: "Modules/Website-Builder/Button/Singlepage/Control",
   component: Button,
   args: {
     children: "Continue",

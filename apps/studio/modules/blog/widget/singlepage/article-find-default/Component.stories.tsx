@@ -5,7 +5,7 @@ import { defaultArticleFindDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-blog-models-widget-singlepage-article-find-default",
-  title: "Modules/Blog/Widget/Singlepage/article-find-default",
+  title: "Modules/Blog/Widget/Singlepage/Article/Find/Default",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -22,6 +22,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

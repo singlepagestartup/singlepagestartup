@@ -24,18 +24,16 @@ export class Service {
     );
     if (!Object.keys(data).length)
       throw new Error("Validation error. Supply at least one change");
-    return this.subject.ecommerceCatalog.updateRecord(
-      "products-to-attributes",
-      {
-        subjectId: input.subjectId,
-        scope: {
-          storeId: input.storeId,
-          productId: input.productId,
-          parentColumn: "productId",
-        },
-        id: input.linkId,
-        data: { ...data, productId: input.productId },
+    const catalog = this.subject.ecommerceCatalog;
+    return catalog.updateRecord(catalog.productAttributeAccess, {
+      subjectId: input.subjectId,
+      scope: {
+        storeId: input.storeId,
+        productId: input.productId,
+        parentColumn: "productId",
       },
-    );
+      id: input.linkId,
+      data: { ...data, productId: input.productId },
+    });
   }
 }

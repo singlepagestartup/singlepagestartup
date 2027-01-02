@@ -11,6 +11,7 @@ export function CartDrawerDefault(props?: IComponentProps) {
   return (
     <ClientComponent
       variant={viewProps.variant}
+      emptyLanguage={viewProps.emptyLanguage}
       items={viewProps.items}
       isOpen={viewProps.isOpen}
       checkoutHref={viewProps.checkoutHref}

@@ -34,15 +34,12 @@ export function Component({
         {...category}
         count={collection.length}
         variant="overview-default"
-        backHref={
-          category?.backHref ??
-          "/?path=/story/modules-blog-models-widget-singlepage-category-find-card--default"
-        }
         description={description}
       >
         <ArticleWidget
           variant="article-find-card-default"
           embedded
+          categorySlug={selected.slug}
           title="Articles in this category"
           categories={[]}
           articles={collection}

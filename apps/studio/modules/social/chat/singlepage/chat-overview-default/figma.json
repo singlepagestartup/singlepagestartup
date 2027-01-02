@@ -1,0 +1,21 @@
+{
+  "componentName": "social.chat",
+  "pageName": "social",
+  "variantName": "chat-overview-default",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "social.chat.chat-overview-default",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "social/chat/singlepage/chat-overview-default",
+    "sps.figma.component": "social.chat",
+    "sps.figma.variant": "chat-overview-default",
+    "sps.source.module": "social",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "chat",
+    "sps.source.variant": "chat-overview-default",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/social/chat/singlepage/chat-overview-default/Component.tsx",
+    "sps.code.story": "apps/studio/modules/social/chat/singlepage/chat-overview-default/Component.stories.tsx"
+  }
+}

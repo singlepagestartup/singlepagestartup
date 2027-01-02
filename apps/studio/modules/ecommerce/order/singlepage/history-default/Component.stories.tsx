@@ -30,7 +30,7 @@ const subscriptionOrders: IOrderHistoryItem[] = periods.map(
 
 const meta = {
   id: "modules-ecommerce-models-order-singlepage-order-history-default",
-  title: "Modules/Ecommerce/Order/Singlepage/order-history-default",
+  title: "Modules/Ecommerce/Order/Singlepage/History",
   component: Order,
   parameters: { layout: "padded" },
   args: { ...defaultOrderHistoryDefaultProps, variant: "history-default" },

@@ -98,7 +98,7 @@ function payoutRegion(page) {
 }
 
 export async function submitPayoutAccount(page) {
-  await button(payoutRegion(page), "Создать USD-счёт исполнителя").click();
+  await button(payoutRegion(page), "Подключить счёт для выплат").click();
 }
 
 export async function readPayoutAccount(page) {
@@ -107,11 +107,14 @@ export async function readPayoutAccount(page) {
   return status.getAttribute("data-id");
 }
 
-export async function createEmployeePayoutAccount(page) {
-  await submitPayoutAccount(page);
-  const status = payoutRegion(page).getByText(/^Счёт для выплат — /);
-  await status.waitFor();
-  return status.innerText();
+export async function readAutomaticPayout(page) {
+  const id = await readPayoutAccount(page);
+  const region = payoutRegion(page);
+  return {
+    id,
+    actions: await region.getByRole("button").count(),
+    selectors: await region.getByRole("combobox").count(),
+  };
 }
 
 async function openEmployeeProfile(page, name) {

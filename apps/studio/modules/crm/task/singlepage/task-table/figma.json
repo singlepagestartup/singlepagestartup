@@ -1,0 +1,21 @@
+{
+  "componentName": "crm.task",
+  "pageName": "crm",
+  "variantName": "task-table",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "crm.task.task-table",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "crm/task/singlepage/task-table",
+    "sps.figma.component": "crm.task",
+    "sps.figma.variant": "task-table",
+    "sps.source.module": "crm",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "task",
+    "sps.source.variant": "task-table",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/crm/task/singlepage/task-table/Component.tsx",
+    "sps.code.story": "apps/studio/modules/crm/task/singlepage/task-table/Component.stories.tsx"
+  }
+}

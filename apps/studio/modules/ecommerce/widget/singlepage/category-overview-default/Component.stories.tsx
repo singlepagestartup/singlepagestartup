@@ -4,7 +4,7 @@ import { defaultCategoryCardProps } from "../../../category";
 
 const meta = {
   id: "modules-ecommerce-models-widget-singlepage-category-overview-default",
-  title: "Modules/Ecommerce/Widget/Singlepage/category-overview-default",
+  title: "Modules/Ecommerce/Widget/Singlepage/Category/Overview",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: { ...{}, variant: "category-overview-default" },
@@ -16,8 +16,7 @@ const meta = {
 >;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = {};
-export const MultipleMedia: Story = {
+export const Default: Story = {
   args: {
     category: {
       media: [

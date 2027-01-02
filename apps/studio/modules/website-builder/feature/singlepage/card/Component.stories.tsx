@@ -5,7 +5,7 @@ import { defaultFeatureCardProps } from "./Component";
 
 const meta = {
   id: "modules-website-builder-models-feature-singlepage-card",
-  title: "Modules/Website-Builder/Feature/Singlepage/card",
+  title: "Modules/Website-Builder/Feature/Singlepage/Card",
   component: Feature,
   parameters: { layout: "centered" },
   args: { ...defaultFeatureCardProps, variant: "card" },
@@ -17,6 +17,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

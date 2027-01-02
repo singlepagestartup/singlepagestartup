@@ -33,9 +33,9 @@ export const Component = memo(function CustomerOrderLine({
     <>
       <ProductCover coverUrl={coverUrl} />
       <div className="min-w-0">
-        <h4 className="wrap-anywhere text-base font-semibold leading-snug group-hover:underline group-focus-visible:underline">
+        <h3 className="wrap-anywhere text-base font-semibold leading-snug group-hover:underline group-focus-visible:underline">
           {title}
-        </h4>
+        </h3>
         {!href && (
           <p className="mt-1 text-sm text-muted-foreground">
             {ru ? "Товар недоступен" : "Product unavailable"}

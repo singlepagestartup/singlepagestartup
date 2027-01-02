@@ -1,0 +1,54 @@
+{
+  "id": "rbac-module-subject-me-crm-module-store-workspace",
+  "title": "Компании",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Компании и разделы магазина. Список компаний, обзор, каталог, заказы, клиенты, сотрудники, задачи, воронки, счета и настройки.",
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "blocks": [
+    {
+      "id": "host.layout.website",
+      "path": "../../../layout/singlepage/website"
+    },
+    {
+      "id": "rbac.widget.subject-me-crm-module-store-workspace",
+      "path": "../../../../rbac/widget/singlepage/subject-me-crm-module-store-workspace"
+    },
+    {
+      "id": "website-builder.widget.content-ecommerce-default",
+      "path": "../../../../website-builder/widget/singlepage/content-ecommerce-default"
+    },
+    {
+      "id": "crm.widget.workflow-workspace",
+      "path": "../../../../crm/widget/singlepage/workflow-workspace"
+    },
+    {
+      "id": "crm.widget.task-detail",
+      "path": "../../../../crm/widget/singlepage/task-detail"
+    },
+    {
+      "id": "crm.widget.workflow-editor",
+      "path": "../../../../crm/widget/singlepage/workflow-editor"
+    },
+    {
+      "id": "rbac.widget.subject-me-wallet-accounts",
+      "path": "../../../../rbac/widget/singlepage/subject-me-wallet-accounts"
+    },
+    {
+      "id": "social.widget.chat-overview-default",
+      "path": "../../../../social/widget/singlepage/chat-overview-default"
+    }
+  ],
+  "figma": {
+    "componentName": "host.page",
+    "pageName": "host",
+    "variantName": "rbac-module-subject-me-crm-module-store-workspace",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

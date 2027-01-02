@@ -9,12 +9,14 @@ import { createHash } from "node:crypto";
 import { Service as WidgetPlacements } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/app/api/src/lib/service";
 
 import {
-  publicationCreateSchema,
-  publicationUpdateSchema,
+  authorArticleCreateSchema,
+  publicationWidgetOrderSchema,
+  publicationWidgetUpdateSchema,
+  articleUpdateSchema,
   publicationWidgetSchema,
-  type IPublicationCreateInput,
+  type IAuthorArticleCreateInput,
   type IPublicationWidgetInput,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
+} from "@sps/rbac/models/subject/sdk/model";
 import type { IPublicationMaterial } from "@sps/website-builder/models/widget/sdk/model";
 import { Service } from "./index";
 import { Service as Attachments } from "../private-files";
@@ -45,12 +47,10 @@ const body = {
     ],
   }),
 };
-const initial: IPublicationCreateInput = {
+const initial: IAuthorArticleCreateInput = {
   requestId: "58b7e5cd-e66c-43f5-b34e-55548fef5b9c",
   title: { en: "Publication" },
   description,
-  visibility: "private",
-  productId: "one",
 };
 
 function widgetPaths(placementId: string) {
@@ -135,6 +135,11 @@ function fixture() {
   ]);
   const articles = {
     ...repository("article"),
+    async findPublicationRequest(requestId: string) {
+      return this.rows.find(
+        (row) => row.metadata?.publicationRequestId === requestId,
+      );
+    },
     withArticleWriteLock: jest.fn((_id, run) => run()),
   };
   const widgetOwners = repository("widget-owner");
@@ -164,13 +169,17 @@ function fixture() {
   };
   const widgets = {
     ...repository("widget"),
-    privatePlacements: jest.fn(async (articleId) =>
+    publicationPlacements: jest.fn(async (articleId) =>
       widgets.rows
         .filter((row) => row.articleId === articleId)
         .sort(
           (a, b) => a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
         ),
     ),
+    privatePlacements: async (articleId: string) =>
+      (await widgets.publicationPlacements(articleId)).filter(
+        (row) => row.variant === "private",
+      ),
     isExclusivePlacement: async (id: string) =>
       (await widgets.placementsForWidget(id)).length === 1,
     placementsForWidget: jest.fn(async (id) =>
@@ -179,17 +188,23 @@ function fixture() {
           websiteBuilderModuleWidgetId === id,
       ),
     ),
-    privateWidgets: jest.fn(async (placements: IRow[]) =>
-      placements.map((placement) => ({ placement, widget: placement })),
+    publicationWidgets: jest.fn(async (placements: IRow[]) =>
+      placements.map((placement) => ({
+        placement,
+        widget: { ...placement, id: placement.websiteBuilderModuleWidgetId },
+      })),
     ),
-    createPrivateTextWidget: jest.fn(async (data) => {
+    createPublicationWidget: jest.fn(async (data) => {
       const placement = await widgets.create({
-        data: { ...data, variant: "private" },
+        data: {
+          ...data,
+          variant: data.visibility === "public" ? "default" : "private",
+        },
       });
       placement.websiteBuilderModuleWidgetId = `content-${placement.id}`;
       return { placement, widget: placement };
     }),
-    updatePrivateTextWidget: jest.fn(
+    updatePublicationWidget: jest.fn(
       async ({ articleId, placementId, ...data }) => {
         if (
           !widgets.rows.some(
@@ -202,7 +217,7 @@ function fixture() {
         return { placement, widget: placement };
       },
     ),
-    removePrivatePlacements: jest.fn(
+    removePublicationPlacements: jest.fn(
       async (articleId: string, placementIds: string[]) => {
         const placements = await widgets.privatePlacements(articleId);
         for (const { id } of placements) {
@@ -212,13 +227,20 @@ function fixture() {
         }
       },
     ),
-    reorderPrivatePlacements(articleId: string, ids: string[]) {
-      return WidgetPlacements.prototype.reorderPrivatePlacements.call(
+    reorderPublicationPlacements(
+      articleId: string,
+      ids: string[],
+      placements: Parameters<
+        WidgetPlacements["reorderPublicationPlacements"]
+      >[2],
+    ) {
+      return WidgetPlacements.prototype.reorderPublicationPlacements.call(
         {
+          publicationPlacements: widgets.publicationPlacements,
           repository: {
             inTransaction: (run: () => Promise<void>) => run(),
             privatePlacements: widgets.privatePlacements,
-            updatePrivatePlacement: ({
+            updatePublicationPlacement: ({
               id,
               articleId,
               orderIndex,
@@ -240,6 +262,7 @@ function fixture() {
         } as unknown as WidgetPlacements,
         articleId,
         ids,
+        placements,
       );
     },
   };
@@ -305,11 +328,21 @@ function fixture() {
     },
   );
   const findGrants = jest.fn(async (paths: string[], methods: string[]) => ({
-    permissions: paths.map((path) => ({ id: path, path, method: "GET" })),
+    permissions: paths.flatMap((path) =>
+      methods
+        .filter(
+          (method) =>
+            method === "GET" ||
+            [...grants].some((entry) =>
+              entry.startsWith(method + " " + path + " "),
+            ),
+        )
+        .map((method) => ({ id: method + " " + path, path, method })),
+    ),
     links: [...grants].flatMap((entry) => {
       const [method, path, roleId] = entry.split(" ");
       if (methods.includes(method) && paths.includes(path)) {
-        return [{ roleId, permissionId: path }];
+        return [{ roleId, permissionId: method + " " + path }];
       }
       return [];
     }),
@@ -367,6 +400,7 @@ function fixture() {
       },
       websiteBuilder: {
         widget: {
+          update: async ({ id }: { id: string }) => ({ id }),
           lockForPublication: async (id: string) => ({ id }),
           publicationMaterial,
           replacePublicationMaterial,
@@ -446,8 +480,7 @@ it("lists multiple owned author profiles and limits every edit to both ownership
   const first = await f.service.create(owner, initial);
   const ownSecond = await f.service.create(second, {
     ...initial,
-    visibility: "public",
-    productId: null,
+
     requestId: "8a564d49-1683-4201-a3e2-763881e66683",
   });
   const workspace = await f.service.workspace(owner);
@@ -483,45 +516,59 @@ it("lists multiple owned author profiles and limits every edit to both ownership
 });
 
 it("accepts unfinished translations only while saving a draft and still validates rich text", () => {
-  const request = {
-    ...initial,
-    productId: null,
-    hidden: true,
-    description: {},
-  };
-  expect(publicationCreateSchema.parse(request)).toMatchObject({
-    hidden: true,
+  const request = { ...initial, description: {} };
+  expect(authorArticleCreateSchema.parse(request)).toMatchObject({
     description: {},
   });
-  const update = {
-    title: initial.title,
-    visibility: "public",
-    description: {},
-    hidden: true,
-  };
-  expect(publicationUpdateSchema.parse(update)).toMatchObject(update);
+  const update = { title: initial.title, description: {} };
+  expect(articleUpdateSchema.parse(update)).toMatchObject(update);
   expect(
-    publicationUpdateSchema.safeParse({ ...update, hidden: false }).success,
+    articleUpdateSchema.safeParse({ ...update, hidden: false }).success,
   ).toBe(false);
   expect(
-    publicationCreateSchema.safeParse({ ...request, title: {} }).success,
+    authorArticleCreateSchema.safeParse({ ...request, title: {} }).success,
   ).toBe(false);
   expect(
-    publicationCreateSchema.safeParse({
+    authorArticleCreateSchema.safeParse({
       ...request,
       description: { en: "bad json" },
     }).success,
   ).toBe(false);
 });
 
+it("validates the resulting article before applying a combined change of address and status", async () => {
+  const f = fixture();
+  const draft = await f.service.create(owner, { ...initial, description: {} });
+  const scope = { ...owner, articleId: draft.id };
+  await expect(
+    f.service.update(scope, { slug: "incomplete", status: "published" }),
+  ).rejects.toThrow("A translation needs a title and body");
+  expect((await f.service.workspace(scope)).article).toEqual(draft);
+  const published = await f.service.update(scope, {
+    description,
+    slug: "complete",
+    status: "published",
+  });
+  expect(published).toMatchObject({
+    slug: "complete",
+    variant: "default",
+    description,
+  });
+  await expect(f.service.update(scope, { description: {} })).rejects.toThrow(
+    "A translation needs a title and body",
+  );
+  expect((await f.service.workspace(scope)).article).toEqual(published);
+});
+
 it("retains a draft's paid audience but grants access to the article and protected records only on publication", async () => {
   const f = fixture();
-  const draft = { ...initial, hidden: true };
+  const draft = initial;
   const saved = await f.service.create(owner, draft);
   const scope = { ...owner, articleId: saved.id };
   const articlePath = "/api/blog/articles/" + saved.id;
   expect(f.grants).toContain("GET " + articlePath + " personal-owner");
   expect(await f.service.create(owner, draft)).toEqual(saved);
+  await f.service.updateProducts(scope, { productIds: ["one"] });
   expect((await f.service.workspace(scope)).articles).toMatchObject([
     { variant: "hidden", visibility: "private", productIds: ["one"] },
   ]);
@@ -530,6 +577,7 @@ it("retains a draft's paid audience but grants access to the article and protect
   ).rejects.toThrow("Publication is unavailable");
   await f.service.createWidget(scope, {
     orderIndex: 0,
+    visibility: "private",
     title: { en: "Paid" },
     description: body,
   });
@@ -538,7 +586,7 @@ it("retains a draft's paid audience but grants access to the article and protect
     orderIndex: 0,
   });
   const paths = [
-    ...widgetPaths(withFile.privateWidgets[0].placementId),
+    ...widgetPaths(withFile.widgets[0].placementId),
     "/api/file-storage/files/" + withFile.privateFiles[0].id,
   ];
   const checkReader = (allowed: boolean) => {
@@ -553,17 +601,14 @@ it("retains a draft's paid audience but grants access to the article and protect
   expect(await f.service.update(scope, initial)).toMatchObject({
     variant: "hidden",
   });
-  const published = await f.service.update(scope, {
-    ...initial,
-    hidden: false,
-  });
+  const published = await f.service.update(scope, { status: "published" });
   expect(published).toMatchObject({
     variant: "publication-with-private-content",
     productIds: ["one"],
   });
   expect(f.grants).not.toContain("GET " + articlePath + " personal-owner");
   checkReader(true);
-  await f.service.update(scope, draft);
+  await f.service.update(scope, { status: "draft" });
   checkReader(false);
   expect((await f.service.workspace(scope)).article).toMatchObject({
     variant: "hidden",
@@ -571,161 +616,88 @@ it("retains a draft's paid audience but grants access to the article and protect
   });
   await f.setRole(articlePath, ["GET"], "manual", true);
   await expect(
-    f.service.update(scope, { ...initial, hidden: false }),
+    f.service.update(scope, { status: "published" }),
   ).rejects.toThrow("Article access has changed");
 });
 
-it("reopens the same custom URL on retry and keeps search settings separate from the article card", async () => {
+it("changes the URL and search settings together, preserving the public teaser and unrelated metadata", async () => {
   const f = fixture();
-  const input = {
-    ...initial,
-    slug: "summer-in-town",
-    seo: {
-      title: { en: "Search title" },
-      description: { en: "Search summary" },
-    },
-  };
-  const article = await f.service.create(owner, input);
+  const article = await f.service.create(owner, initial);
   const scope = { ...owner, articleId: article.id };
-  expect(article).toMatchObject({
-    slug: input.slug,
-    title: initial.title,
-    seo: input.seo,
-  });
-  expect(await f.service.create(owner, input)).toEqual(article);
-  await expect(
-    f.service.create(owner, {
-      ...input,
-      requestId: "d65c5582-d379-41b8-8bc0-4081014e8096",
-    }),
-  ).rejects.toThrow("slug");
-  const renamed = await f.service.update(scope, { ...initial, slug: "summer" });
-  expect(renamed).toMatchObject({
-    id: article.id,
+  const seo = {
+    title: { en: "Search title" },
+    description: { en: "Search result" },
+  };
+  await f.service.update(scope, { seo, slug: "summer" });
+  expect((await f.service.create(owner, initial)).id).toBe(scope.articleId);
+  const reloaded = await f.service.findWidgets(scope);
+  expect(reloaded).toEqual([]);
+  expect((await f.service.workspace(scope)).article).toMatchObject({
     slug: "summer",
-    seo: input.seo,
+    seo,
+    title: initial.title,
+    description,
+    variant: "hidden",
   });
-  expect(
-    (await f.service.update(scope, { ...initial, seo: {} })).seo,
-  ).toBeUndefined();
-});
-
-it("replays the same audience set, preserves omitted edits and requires explicit replacements of multiple products", async () => {
-  const f = fixture();
-  const input = {
+  const other = await f.service.create(owner, {
     ...initial,
-    productId: undefined,
-    productIds: ["two", "one"],
-  };
-  const saved = await f.service.create(owner, input);
-  const scope = { ...owner, articleId: saved.id };
-  expect(saved).toMatchObject({ productIds: ["one", "two"], productId: null });
-  expect(
-    await f.service.create(owner, { ...input, productIds: ["one", "two"] }),
-  ).toEqual(saved);
-  await expect(
-    f.service.create(owner, { ...input, productIds: ["one"] }),
-  ).rejects.toThrow("cannot be replayed");
-  expect(f.articles.rows).toHaveLength(1);
-  expect(f.products.rows).toHaveLength(2);
-  expect((await f.service.workspace(scope)).articles).toMatchObject([
-    { id: scope.articleId, productId: null, productIds: ["one", "two"] },
-  ]);
-  const savedLinks = f.products.rows.map((row) => ({ ...row }));
-  for (const productId of [null, "one"]) {
-    await expect(
-      f.service.update(scope, { ...initial, productId }),
-    ).rejects.toThrow("Use productIds");
-  }
-  await expect(
-    f.service.update(scope, { ...input, productIds: ["one", "foreign"] }),
-  ).rejects.toThrow("Publication product is unavailable");
-  expect(f.products.rows).toEqual(savedLinks);
-  expect((await f.service.workspace(scope)).article).toEqual(saved);
-
-  f.availableProducts.delete("two");
-  expect(
-    await f.service.update(scope, {
-      ...initial,
-      title: { en: "Updated title" },
-      productId: undefined,
-    }),
-  ).toMatchObject({
-    title: { en: "Updated title" },
-    productIds: ["one", "two"],
+    requestId: "0b05747d-c226-4878-b04a-80c98697a49c",
   });
-  expect(f.products.rows).toEqual(savedLinks);
-  expect(await f.service.privateWidgetProductRoles(scope.articleId)).toEqual(
-    new Set(["role-one"]),
-  );
-
-  // An old duplicate association has no independent audience or grant.
-  await f.products.create({ data: { ...f.products.rows[0], id: "duplicate" } });
-  expect(
-    await f.service.update(scope, { ...input, productIds: ["one"] }),
-  ).toMatchObject({ productIds: ["one"], productId: "one" });
-  expect(
-    f.products.rows.map(
-      ({ ecommerceModuleProductId }) => ecommerceModuleProductId,
+  await expect(
+    f.service.update(
+      { ...owner, articleId: other.id },
+      { slug: "summer", seo, status: "published" },
     ),
-  ).toEqual(["one"]);
-  expect((await f.service.workspace(scope)).article).toMatchObject({
-    productIds: ["one"],
-    productId: "one",
-  });
+  ).rejects.toThrow("already in use");
   expect(
-    await f.service.update(scope, { ...input, productIds: [] }),
-  ).toMatchObject({ productIds: [], productId: null });
-  expect(f.products.rows).toEqual([]);
-  expect((await f.service.workspace(scope)).article).toMatchObject({
-    productIds: [],
-    productId: null,
-  });
+    (await f.service.workspace({ ...owner, articleId: other.id })).article,
+  ).toEqual(other);
+  expect((await f.service.update(scope, { seo: {} })).seo).toBeUndefined();
+  expect(f.articles.rows[0].metadata.publicationRequestId).toBe(
+    initial.requestId,
+  );
 });
 
-it("checks all previous grants before removing a section and an unlisted product together", async () => {
+it("checks the previous roles before replacing an unlisted product and never grants buyer rights to a public section", async () => {
   const f = fixture();
-  const saved = await f.service.create(owner, {
-    ...initial,
-    productId: undefined,
-    productIds: ["one", "two"],
-  });
+  const saved = await f.service.create(owner, initial);
   const scope = { ...owner, articleId: saved.id };
-  const section = {
-    orderIndex: 0,
-    title: { en: "Section" },
-    description: body,
-  };
-  await f.service.createWidget(scope, section);
-  const { privateWidgets } = await f.service.createWidget(scope, {
+  const products = { productIds: ["two", "one"] };
+  const first = await f.service.updateProducts(scope, products);
+  expect(first.productIds).toEqual(["one", "two"]);
+  expect((await f.service.updateProducts(scope, products)).productIds).toEqual(
+    first.productIds,
+  );
+  const section = { title: {}, description: body, orderIndex: 0 };
+  await f.service.createWidget(scope, { ...section, visibility: "public" });
+  await f.service.createWidget(scope, {
     ...section,
+    visibility: "private",
     orderIndex: 1,
   });
-  const [removed, retained] = privateWidgets;
-  const edit = {
-    ...initial,
-    productId: undefined,
-    productIds: ["one"],
-    removedPlacementIds: [removed.placementId],
-  };
+  const { widgets } = await f.service.update(scope, { status: "published" });
+  const [open, paid] = widgets;
+  const [path] = widgetPaths(paid.placementId);
+  for (const id of ["one", "two"]) {
+    expect(f.grants.has("GET " + path + " role-" + id)).toBe(true);
+    for (const record of widgetPaths(open.placementId))
+      expect(f.grants.has("GET " + record + " role-" + id)).toBe(false);
+  }
   f.availableProducts.delete("two");
-  const [path] = widgetPaths(retained.placementId);
   await f.setRole(path, ["GET"], "manual", true);
   const before = (await f.service.workspace(scope)).article;
-  await expect(f.service.update(scope, edit)).rejects.toThrow(
-    "Publication role does not match the existing grants",
-  );
+  await expect(
+    f.service.updateProducts(scope, { productIds: ["one"] }),
+  ).rejects.toThrow("existing grants");
   expect((await f.service.workspace(scope)).article).toEqual(before);
-
   await f.setRole(path, ["GET"], "manual", false);
-  expect(await f.service.update(scope, edit)).toMatchObject({
-    productIds: ["one"],
-    privateWidgets: [retained],
-  });
-  expect((await f.service.workspace(scope)).article).toMatchObject({
-    productIds: ["one"],
-    privateWidgets: [retained],
-  });
+  expect(
+    await f.service.updateProducts(scope, { productIds: ["one"] }),
+  ).toMatchObject({ productIds: ["one"], widgets });
+  expect(f.grants.has("GET " + path + " role-two")).toBe(false);
+  await f.service.updateProducts(scope, { productIds: [] });
+  expect(f.grants.has("GET " + path + " role-one")).toBe(false);
+  expect(f.grants.has("GET " + path + " personal-owner")).toBe(true);
 });
 
 it("checks the profile owning the widget independently of the read audience", async () => {
@@ -734,27 +706,25 @@ it("checks the profile owning the widget independently of the read audience", as
   const scope = { ...owner, articleId: article.id };
   const input = {
     orderIndex: 0,
+    visibility: "private" as const,
     title: { en: "Other owner" },
     description: body,
   };
   const saved = await f.service.createWidget(scope, input);
-  const [{ placementId }] = saved.privateWidgets;
+  const [{ placementId }] = saved.widgets;
   const [, widget] = widgetPaths(placementId);
   await f.setRole(widget, ["GET"], "personal-owner", false);
   const updated = await f.service.updateWidget(
     { ...scope, placementId },
     { ...input, title: { en: "Own block" } },
   );
-  expect(updated.privateWidgets[0].title).toMatchObject({ en: "Own block" });
+  expect(updated.widgets[0].title).toMatchObject({ en: "Own block" });
   await f.setRole(widget, ["GET"], "personal-owner", true);
   const link = f.widgetOwners.rows[0];
   const profileId = link.profileId;
   link.profileId = "foreign";
   await expect(
-    f.service.update(scope, {
-      title: initial.title,
-      description,
-      visibility: "private",
+    f.service.reorderWidgets(scope, {
       orderedPlacementIds: [placementId],
     }),
   ).rejects.toThrow("Publication is unavailable");
@@ -768,10 +738,7 @@ it("checks the profile owning the widget independently of the read audience", as
     ),
   ).rejects.toThrow("Publication is unavailable");
   await expect(
-    f.service.update(scope, {
-      ...initial,
-      removedPlacementIds: [placementId],
-    }),
+    f.service.deleteWidget({ ...scope, placementId }),
   ).rejects.toThrow("Publication is unavailable");
   await expect(f.service.delete({ ...scope, cascade: true })).rejects.toThrow(
     "Publication is unavailable",
@@ -780,170 +747,137 @@ it("checks the profile owning the widget independently of the read audience", as
   expect((await f.service.workspace(scope)).article).toEqual(updated);
 });
 
-it("opens the last private blocks together and refuses to discard a concurrent addition", async () => {
+it("retains concurrent additions and standalone files when changing access, reordering and removing individual widgets", async () => {
   const f = fixture();
   const saved = await f.service.create(owner, initial);
   const scope = { ...owner, articleId: saved.id };
-  const draft = { orderIndex: 0, title: {}, description: body };
-  const first = await f.service.createWidget(scope, draft);
-  const second = await f.service.createWidget(scope, {
-    ...draft,
-    orderIndex: 1,
-  });
-  const open = {
-    title: initial.title,
-    description: body,
-    visibility: "public" as const,
-    productIds: [],
-    removedPlacementIds: [first.privateWidgets[0].placementId],
-  };
-  await expect(f.service.update(scope, open)).rejects.toThrow(
-    "must remain private",
-  );
-  expect((await f.service.workspace(scope)).article).toEqual(second);
-  const result = await f.service.update(scope, {
-    ...open,
-    removedPlacementIds: second.privateWidgets.map(
-      ({ placementId }) => placementId,
-    ),
-  });
-  expect(result).toMatchObject({
-    visibility: "public",
-    productIds: [],
-    description: body,
-    privateWidgets: [],
-  });
-});
-
-it("never opens a standalone private attachment when the article becomes public", async () => {
-  const f = fixture();
-  const saved = await f.service.create(owner, initial);
-  const scope = { ...owner, articleId: saved.id };
-  const before = await f.service.file(scope, {
-    file: new File(["bytes"], "secret.txt"),
-    orderIndex: 0,
-  });
-  await expect(
-    f.service.update(scope, {
-      title: initial.title,
-      description,
-      visibility: "public",
-      productIds: [],
-    }),
-  ).rejects.toThrow("must remain private");
-  expect((await f.service.workspace(scope)).article).toEqual(before);
-});
-
-it("keeps the existing audience, files and other sections when removing a private continuation", async () => {
-  const f = fixture();
-  const saved = await f.service.create(owner, {
-    ...initial,
-    productId: undefined,
-    productIds: ["one", "two"],
-  });
-  const scope = { ...owner, articleId: saved.id };
-  const widget = {
-    orderIndex: 0,
-    title: { en: "First section" },
-    description: body,
-  };
-  const firstSection = await f.service.createWidget(scope, widget);
-  const [{ placementId }] = firstSection.privateWidgets;
-  const withSecondSection = await f.service.createWidget(scope, {
-    ...widget,
-    orderIndex: 1,
-    title: { en: "Second section" },
-  });
-  const [, secondSection] = withSecondSection.privateWidgets;
-  const before = await f.service.file(scope, {
-    file: new File(["private bytes"], "notes.txt"),
-    orderIndex: 0,
-  });
-  const update = {
-    title: initial.title,
-    description,
+  const input = {
     visibility: "private" as const,
-    removedPlacementIds: [placementId],
+    title: {},
+    description: body,
+    orderIndex: 0,
   };
-
-  await expect(
-    f.service.update({ ...second, articleId: saved.id }, update),
-  ).rejects.toThrow("Publication is unavailable");
-  expect((await f.service.workspace(scope)).article).toEqual(before);
-  const updated = await f.service.update(scope, update);
-  expect(updated).toMatchObject({
-    privateWidgets: [secondSection],
-    privateFiles: before.privateFiles,
-    productIds: ["one", "two"],
+  const first = await f.service.createWidget(scope, input);
+  const placementId = first.widgets[0].placementId;
+  const savedSecond = await f.service.createWidget(scope, {
+    ...input,
+    orderIndex: 1,
   });
-  expect((await f.service.workspace(scope)).article).toEqual(updated);
-  expect(await f.service.update(scope, update)).toEqual(updated);
-  expect((await f.service.workspace(scope)).article).toEqual(updated);
+  const secondId = savedSecond.widgets[1].placementId;
+  await f.service.file(scope, {
+    orderIndex: 0,
+    file: new File(["Private"], "private.txt"),
+  });
+  await f.service.update(scope, { status: "published" });
+  for (const ids of [
+    [placementId],
+    [secondId, secondId],
+    [placementId, "foreign"],
+  ])
+    await expect(
+      f.service.reorderWidgets(scope, { orderedPlacementIds: ids }),
+    ).rejects.toThrow("sections changed");
+  const ordered = { orderedPlacementIds: [secondId, placementId] };
+  await f.service.reorderWidgets(scope, ordered);
+  expect(
+    (await f.service.reorderWidgets(scope, ordered)).widgets.map(
+      (w) => w.placementId,
+    ),
+  ).toEqual(ordered.orderedPlacementIds);
+  await expect(
+    f.service.deleteWidget({ ...second, articleId: saved.id, placementId }),
+  ).rejects.toThrow("Publication is unavailable");
+  await f.service.updateWidgetVisibility(
+    { ...scope, placementId },
+    { visibility: "public" },
+  );
+  const result = await f.service.deleteWidget({
+    ...scope,
+    placementId: secondId,
+  });
+  expect(result.widgets).toMatchObject([{ placementId, visibility: "public" }]);
+  expect(result.visibility).toBe("private");
+  expect(result.privateFiles).toHaveLength(1);
+  expect(
+    f.grants.has(
+      "GET /api/file-storage/files/" +
+        result.privateFiles[0].id +
+        " personal-owner",
+    ),
+  ).toBe(true);
 });
 
-it("saves a complete private section order after inserting and removing placements", async () => {
+it("adds and removes a single image in the same bilingual text section without changing its links or audience", async () => {
   const f = fixture();
   const article = await f.service.create(owner, initial);
   const scope = { ...owner, articleId: article.id };
-  const input = {
-    title: { en: "Section" },
-    description: body,
+  const text = {
+    title: { en: "Faster builds and everyday development", ru: "Сборка" },
+    description: {
+      ru: body.en,
+      en: JSON.stringify({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "Request Insights",
+                marks: [
+                  { type: "link", attrs: { href: "https://nextjs.org/" } },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    },
   };
-  const first = await f.service.createWidget(scope, {
-    ...input,
+  const {
+    widgets: [section],
+  } = await f.service.createWidget(scope, {
+    ...text,
     orderIndex: 0,
+    visibility: "public",
   });
-  const firstId = first.privateWidgets[0].placementId;
-  const second = await f.service.createWidget(scope, {
-    ...input,
-    orderIndex: 1,
+  const target = { ...scope, placementId: section.placementId };
+  const uploaded = await f.service.file(scope, {
+    orderIndex: 0,
+    file: new File(["photo"], "screen.avif", { type: "image/avif" }),
+    purpose: "material",
   });
-  const secondId = second.privateWidgets[1].placementId;
-  const third = await f.service.createWidget(scope, {
-    ...input,
-    orderIndex: 2,
-  });
-  const thirdId = third.privateWidgets[2].placementId;
-  const metadata = {
-    title: initial.title,
-    description,
-    visibility: "private" as const,
+  const fileId = uploaded.privateFiles[0].id;
+  const material: IPublicationMaterial = {
+    kind: "media",
+    items: [{ fileStorageModuleFileId: fileId }],
   };
-  const placementIds = [thirdId, firstId];
   await expect(
-    f.service.update(scope, { ...metadata, orderedPlacementIds: placementIds }),
-  ).rejects.toThrow("sections changed");
+    f.service.updateWidget({ ...target, ...other }, { material }),
+  ).rejects.toThrow("unavailable");
   await expect(
-    f.service.update(scope, {
-      ...metadata,
-      orderedPlacementIds: [firstId, secondId, "another-article"],
+    f.service.updateWidget(target, {
+      material: {
+        kind: "media",
+        items: [{ fileStorageModuleFileId: "foreign" }],
+      },
     }),
-  ).rejects.toThrow("sections changed");
-  expect((await f.service.workspace(scope)).article?.privateWidgets).toEqual(
-    third.privateWidgets,
+  ).rejects.toThrow("material file is unavailable");
+  expect((await f.service.workspace(scope)).article).toEqual(uploaded);
+  const saved = await f.service.updateWidget(target, { ...text, material });
+  expect(saved.widgets).toEqual([{ ...section, ...text, material }]);
+  await expect(
+    f.service.updateWidget(target, {
+      material: { kind: "slider", items: material.items },
+    }),
+  ).rejects.toThrow("separate publication block for slider");
+  expect(await f.service.updateWidget(target, { material })).toEqual(saved);
+  expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(1);
+  const detached = await f.service.updateWidget(target, { material: null });
+  expect(detached.widgets).toEqual([section]);
+  expect((await f.service.updateWidget(target, { material })).widgets).toEqual(
+    saved.widgets,
   );
-
-  const reordered = await f.service.update(scope, {
-    ...metadata,
-    removedPlacementIds: [secondId],
-    orderedPlacementIds: placementIds,
-  });
-  expect(
-    reordered.privateWidgets.map(({ placementId, orderIndex }) => ({
-      placementId,
-      orderIndex,
-    })),
-  ).toEqual([
-    { placementId: thirdId, orderIndex: 0 },
-    { placementId: firstId, orderIndex: 1 },
-  ]);
-  expect((await f.service.workspace(scope)).article).toEqual(reordered);
-  expect(
-    await f.service.update(scope, {
-      ...metadata,
-      orderedPlacementIds: placementIds,
-    }),
-  ).toEqual(reordered);
 });
 
 it("links only files from the author publication and preserves material across legacy edits and retries", async () => {
@@ -991,6 +925,7 @@ it("links only files from the author publication and preserves material across l
     buttons: [button],
   };
   const input: IPublicationWidgetInput = {
+    visibility: "private",
     orderIndex: 0,
     title: {},
     description: {},
@@ -1024,7 +959,7 @@ it("links only files from the author publication and preserves material across l
   ).rejects.toThrow("separate publication block");
   expect((await f.service.workspace(scope)).article).toEqual(before);
   const added = await f.service.createWidget(scope, input);
-  expect(added.privateWidgets[0].material).toEqual(input.material);
+  expect(added.widgets[0].material).toEqual(input.material);
   expect(added.privateFiles[0]).toMatchObject({
     id: fileId,
     purpose: "material",
@@ -1033,7 +968,7 @@ it("links only files from the author publication and preserves material across l
   expect(await f.service.createWidget(scope, input)).toEqual(added);
   expect((await f.service.workspace(scope)).article).toEqual(added);
   const savedWidgetId = f.widgets.rows.find(
-    (row) => row.id === added.privateWidgets[0].placementId,
+    (row) => row.id === added.widgets[0].placementId,
   )!.websiteBuilderModuleWidgetId;
   const materialWithRelations: IPublicationMaterial = {
     kind: "slider",
@@ -1047,14 +982,12 @@ it("links only files from the author publication and preserves material across l
   };
   f.materials.set(savedWidgetId, materialWithRelations);
   const replayed = await f.service.createWidget(scope, input);
-  expect(replayed.privateWidgets[0].placementId).toBe(
-    added.privateWidgets[0].placementId,
-  );
-  expect(replayed.privateWidgets[0].material).toEqual(materialWithRelations);
+  expect(replayed.widgets[0].placementId).toBe(added.widgets[0].placementId);
+  expect(replayed.widgets[0].material).toEqual(materialWithRelations);
   expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(1);
   f.materials.set(savedWidgetId, input.material!);
 
-  const placementId = added.privateWidgets[0].placementId;
+  const placementId = added.widgets[0].placementId;
   const edit = {
     orderIndex: 0,
     title: {},
@@ -1083,9 +1016,7 @@ it("links only files from the author publication and preserves material across l
   const edited = await f.service.updateWidget({ ...scope, placementId }, edit);
   expect(edited).toEqual({
     ...added,
-    privateWidgets: [
-      { ...added.privateWidgets[0], description: { ...body, ru: "" } },
-    ],
+    widgets: [{ ...added.widgets[0], description: { ...body, ru: "" } }],
   });
   expect(await f.service.updateWidget({ ...scope, placementId }, edit)).toEqual(
     edited,
@@ -1095,7 +1026,7 @@ it("links only files from the author publication and preserves material across l
     { ...scope, placementId },
     { ...edit, material: null },
   );
-  expect(removed.privateWidgets[0].material).toBeUndefined();
+  expect(removed.widgets[0].material).toBeUndefined();
   expect(removed.privateFiles).toEqual(added.privateFiles);
   expect(
     f.filePlacements.rows.find((row) => row.fileStorageModuleFileId === fileId)
@@ -1109,60 +1040,54 @@ it("links only files from the author publication and preserves material across l
   expect((await f.service.workspace(scope)).article).toEqual(removed);
 });
 
-it("accepts distinct placement UUIDs only on publication updates", () => {
-  const { requestId, ...fields } = initial;
-  const placementIds = [requestId, "d65c5582-d379-41b8-8bc0-4081014e8096"];
+it("rejects mixed commands and duplicate placement IDs before any write", () => {
+  const id = initial.requestId;
+  const text = { title: initial.title, description };
+  for (const foreign of [
+    { hidden: true },
+    { variant: "default" },
+    { status: "default" },
+    { metadata: {} },
+    { slug: "bad/slug" },
+    { productIds: [] },
+    { orderedPlacementIds: [id] },
+    { removedPlacementIds: [id] },
+  ]) {
+    expect(articleUpdateSchema.safeParse({ ...text, ...foreign }).success).toBe(
+      false,
+    );
+  }
   expect(
-    publicationUpdateSchema.parse({
-      ...fields,
-      productId: null,
-      removedPlacementIds: placementIds.map((id) => id.toUpperCase()),
-    }).removedPlacementIds,
-  ).toEqual(placementIds);
-  expect(
-    publicationUpdateSchema.safeParse({
-      ...fields,
-      productId: null,
-      removedPlacementIds: [requestId, requestId.toUpperCase()],
-    }).success,
+    publicationWidgetUpdateSchema.safeParse({ ...text, visibility: "public" })
+      .success,
   ).toBe(false);
   expect(
-    publicationUpdateSchema.safeParse({
-      ...fields,
-      productId: null,
-      removedPlacementIds: ["*"],
-    }).success,
+    publicationWidgetUpdateSchema.safeParse({ ...text, orderIndex: 0 }).success,
   ).toBe(false);
   expect(
-    publicationCreateSchema.safeParse({
-      ...initial,
-      productId: null,
-      removedPlacementIds: placementIds,
-    }).success,
-  ).toBe(false);
-  expect(
-    publicationUpdateSchema.parse({
-      ...fields,
-      productId: null,
-      orderedPlacementIds: placementIds.map((id) => id.toUpperCase()),
-    }).orderedPlacementIds,
-  ).toEqual(placementIds);
-  expect(
-    publicationUpdateSchema.safeParse({
-      ...fields,
-      productId: null,
-      orderedPlacementIds: [requestId, requestId.toUpperCase()],
-    }).success,
-  ).toBe(false);
+    publicationWidgetOrderSchema.parse({
+      orderedPlacementIds: [id.toUpperCase()],
+    }),
+  ).toEqual({ orderedPlacementIds: [id] });
+  for (const ids of [[id, id.toUpperCase()], ["*"]])
+    expect(
+      publicationWidgetOrderSchema.safeParse({ orderedPlacementIds: ids })
+        .success,
+    ).toBe(false);
 });
 
 it("rejects foreign audiences, reused file placements and disguised publication inputs", async () => {
   const f = fixture();
-  await expect(f.service.create(second, initial)).rejects.toThrow(
-    "Publication product is unavailable",
-  );
-  expect(f.articles.rows).toEqual([]);
-
+  const peer = await f.service.create(second, {
+    ...initial,
+    requestId: "8a564d49-1683-4201-a3e2-763881e66683",
+  });
+  await expect(
+    f.service.updateProducts(
+      { ...second, articleId: peer.id },
+      { productIds: ["one"] },
+    ),
+  ).rejects.toThrow("Publication product is unavailable");
   const saved = await f.service.create(owner, initial);
   const scope = { ...owner, articleId: saved.id };
   const file = await f.service.file(scope, {
@@ -1178,7 +1103,7 @@ it("rejects foreign audiences, reused file placements and disguised publication 
   const placements = f.filePlacements.rows.map((row) => ({ ...row }));
   const grants = new Set(f.grants);
   await expect(
-    f.service.update(scope, { ...initial, productId: null }),
+    f.service.updateProducts(scope, { productIds: [] }),
   ).rejects.toThrow("file ownership changed");
   await expect(f.service.delete(scope)).rejects.toThrow(
     "file ownership changed",
@@ -1188,7 +1113,7 @@ it("rejects foreign audiences, reused file placements and disguised publication 
   await f.filePlacements.delete({ id: "shared" });
   expect((await f.service.workspace(scope)).article).toEqual(file);
   expect(
-    publicationCreateSchema.safeParse({
+    authorArticleCreateSchema.safeParse({
       ...initial,
       productId: null,
       roleId: initial.requestId,
@@ -1212,22 +1137,24 @@ it("keeps a divider as its own section across a save and reload without acceptin
     ru: JSON.stringify({ type: "doc", content: [{ type: "horizontalRule" }] }),
   };
   const parsed = publicationWidgetSchema.parse({
+    visibility: "public",
     orderIndex: 0,
     description: divider,
   });
   await f.service.createWidget(scope, parsed);
   await f.service.createWidget(scope, {
+    visibility: "private",
     orderIndex: 1,
     title: {},
     description: body,
   });
   const result = (await f.service.workspace(scope)).article;
-  expect(result?.privateWidgets).toMatchObject([
+  expect(result?.widgets).toMatchObject([
     { description: divider },
     { description: body },
   ]);
   expect(
-    publicationCreateSchema.safeParse({
+    authorArticleCreateSchema.safeParse({
       ...initial,
       description: { en: divider.ru },
     }).success,

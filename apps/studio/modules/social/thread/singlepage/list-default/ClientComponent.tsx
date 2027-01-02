@@ -7,7 +7,6 @@ import {
 import type {
   IComponentProps,
   SocialThreadListDefaultProps,
-  SocialPreviewProfile,
 } from "./interface";
 export type {
   SocialThreadListDefaultProps,
@@ -31,7 +30,7 @@ import { Component as SocialChatSettings } from "../chat-settings/index";
 import {
   createPreviewAttachmentStore,
   type SocialPreviewAttachment,
-} from "../../../widget/singlepage/chat-overview-default/utils";
+} from "../../../chat/singlepage/chat-overview-default/utils";
 interface IModuleIconProps extends SVGProps<SVGSVGElement> {
   size?: number;
 }
@@ -139,7 +138,7 @@ export function SocialThreadListDefault(props?: IComponentProps) {
           ref={settingsTrigger}
           aria-label="Chat settings"
           type="button"
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-card hover:text-foreground active:bg-border focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
         >
           <Settings className="h-5 w-5" />
         </button>
@@ -230,12 +229,14 @@ const ThreadRow = memo(function ThreadRow({
       data-model="thread"
       data-id={thread.id}
       data-variant="list-default"
-      className={`w-full rounded-2xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${active ? "border-border bg-card" : "border-transparent hover:bg-card"}`}
+      className={`w-full rounded-2xl border p-4 text-left transition-colors active:border-muted-foreground/45 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${active ? "border-border bg-card" : "border-transparent hover:bg-card focus-visible:bg-card"}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            {thread.pinned ? <Pin className="h-5 w-5 shrink-0" /> : null}
+            {thread.pinned ? (
+              <Pin className="size-4 shrink-0 text-muted-foreground" />
+            ) : null}
             <span className="truncate text-sm font-semibold">
               {thread.title}
             </span>

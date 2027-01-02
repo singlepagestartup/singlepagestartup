@@ -3,7 +3,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-blog-models-article-singlepage-private-content-default",
-  title: "Modules/Blog/Article/Singlepage/private-content-default",
+  title: "Modules/Blog/Article/Singlepage/Private Content",
   component: Model,
   decorators: [
     (Story) => (

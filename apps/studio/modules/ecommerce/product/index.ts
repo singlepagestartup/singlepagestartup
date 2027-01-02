@@ -29,3 +29,12 @@ export type {
 export { defaultProductCardProps } from "./singlepage/card/Component";
 
 export type { GalleryImage } from "./singlepage/gallery/interface";
+export {
+  serviceOverview,
+  depositOverview,
+} from "./singlepage/overview-default/fixtures";
+export {
+  orderProducts,
+  orderProductOverview,
+} from "./singlepage/overview-default/orderProducts";
+export { accessProducts } from "./shared/access";

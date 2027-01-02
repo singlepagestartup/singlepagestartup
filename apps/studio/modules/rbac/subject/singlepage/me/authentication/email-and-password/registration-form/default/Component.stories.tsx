@@ -12,7 +12,7 @@ function Component(props: IComponentProps) {
 const meta = {
   id: "modules-rbac-models-subject-singlepage-authentication-email-and-password-registration-form-default",
   title:
-    "Modules/RBAC/Subject/Singlepage/authentication/email-and-password/registration-form/default",
+    "Modules/RBAC/Subject/Singlepage/Authentication/Email and Password/Registration Form/Default",
   component: Component,
   args: defaultSubjectRegistrationFormDefaultProps,
 } satisfies Meta<typeof Component>;
@@ -21,9 +21,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};
 export const SendingCode: Story = {
   args: { preview: { responseTimeMs: 5000 } },
   play: async ({ canvasElement }) => {

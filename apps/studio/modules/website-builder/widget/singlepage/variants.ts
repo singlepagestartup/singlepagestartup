@@ -1,6 +1,5 @@
+import { Component as StoreEditor } from "./store-editor";
 import { Component as ContentWalletAccounts } from "./content-wallet-accounts";
-import { Component as ContentServiceList } from "./content-service-list";
-import { Component as ContentServiceDetail } from "./content-service-detail";
 import { Component as ContentEcommerceDefault } from "./content-ecommerce-default";
 import { Component as ContentShowcase } from "./content-showcase";
 import { Component as ContentCollection } from "./content-collection";
@@ -41,9 +40,8 @@ import { Component as List } from "./list/index";
 import { Component as NavbarDefault } from "./navbar-default/index";
 
 export const variants = {
+  "store-editor": StoreEditor,
   "content-wallet-accounts": ContentWalletAccounts,
-  "content-service-list": ContentServiceList,
-  "content-service-detail": ContentServiceDetail,
   "content-ecommerce-default": ContentEcommerceDefault,
   "content-showcase": ContentShowcase,
   "content-feature-split": ContentFeatureSplit,

@@ -5,7 +5,7 @@ import fixture from "../admin-v2-table/data.json";
 
 const meta = {
   id: "modules-rbac-models-permission-singlepage-admin-v2-card",
-  title: "Modules/RBAC/Permission/Singlepage/admin-v2-card",
+  title: "Modules/RBAC/Permission/Singlepage/Admin/V2/Card",
   component: Permission,
   args: { variant: "admin-v2-card", id: fixture.records[0].id },
   argTypes: { id: { control: "text" } },

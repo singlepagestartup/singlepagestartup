@@ -1,8 +1,13 @@
 "use client";
+import { cn } from "@sps/shared-frontend-client-utils/cn";
 import { AGENT_PROFILE_DESCRIPTION_MAX_LENGTH } from "@sps/shared-utils";
 import { internationalization } from "@sps/shared-configuration";
 import { memo, useEffect, useId, useRef, useState } from "react";
 import {
+  Dialog,
+  DialogTrigger,
+  DialogTitle,
+  DialogContent,
   SettingsDialogHeader,
   settingsFormStyles,
 } from "@sps/shared-ui-shadcn";
@@ -32,6 +37,13 @@ export const Component = memo(function Component(
   const [slug, setSlug] = useState<string>();
   const [error, setError] = useState("");
   const descriptionId = useId();
+  const slugHelpId = useId();
+  const personal = !props.dialogDescription && props.mode !== "agent";
+  const fieldClass = cn(settingsFormStyles.field, personal && "text-base");
+  const labelClass = personal
+    ? "grid min-w-0 gap-2 text-sm font-medium"
+    : settingsFormStyles.label;
+
   const descriptionLength = (description ?? savedDescription).length;
   const invalidDescription =
     props.mode === "agent" &&
@@ -105,44 +117,85 @@ export const Component = memo(function Component(
           description={props.dialogDescription}
         />
       ) : (
-        <header>
+        <header
+          className={
+            personal
+              ? "flex flex-wrap items-center justify-between gap-4"
+              : undefined
+          }
+        >
           <h2 className={settingsFormStyles.title}>
             {ru ? "Профиль" : "Profile"}
           </h2>
-          <p className={settingsFormStyles.description}>
-            {ru
-              ? "Измените имя, заголовок и информацию в своём публичном профиле."
-              : "Edit the name, headline and information on your public profile."}
-          </p>
+          {personal ? (
+            <Dialog>
+              <DialogTrigger asChild>
+                <button type="button" className={settingsFormStyles.secondary}>
+                  {ru ? "Открыть профиль" : "Open profile"}
+                </button>
+              </DialogTrigger>
+              <DialogContent
+                aria-describedby={undefined}
+                closeLabel={ru ? "Закрыть" : "Close"}
+                className="w-[calc(100%-2rem)] max-w-lg rounded-2xl border-border bg-card p-5 text-foreground sm:rounded-2xl"
+              >
+                <DialogTitle className="pe-8 text-xl font-semibold [overflow-wrap:anywhere]">
+                  {savedName || (ru ? "Профиль" : "Profile")}
+                </DialogTitle>
+                {savedHeadline && (
+                  <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                    {savedHeadline}
+                  </p>
+                )}
+                {savedDescription && (
+                  <p className="max-h-[50dvh] overflow-y-auto whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">
+                    {savedDescription}
+                  </p>
+                )}
+              </DialogContent>
+            </Dialog>
+          ) : (
+            <p className={settingsFormStyles.description}>
+              {ru
+                ? "Измените имя, заголовок и информацию в своём публичном профиле."
+                : "Edit the name, headline and information on your public profile."}
+            </p>
+          )}
         </header>
       )}
       {props.children}
-      <div className="mt-6 grid gap-5 sm:grid-cols-2">
-        <label className={settingsFormStyles.label}>
+      <div
+        className={
+          personal
+            ? "mt-6 grid min-w-0 gap-4 sm:grid-cols-2"
+            : "mt-6 grid gap-5 sm:grid-cols-2"
+        }
+      >
+        <label className={labelClass}>
           {ru ? "Имя" : "Name"}
           <input
-            className={settingsFormStyles.field}
+            className={fieldClass}
             value={name ?? savedName}
             onChange={(event) => setName(event.target.value)}
             required
           />
         </label>
-        <label className={settingsFormStyles.label}>
+        <label className={labelClass}>
           {ru ? "Заголовок" : "Headline"}
           <input
-            className={settingsFormStyles.field}
+            className={fieldClass}
             value={headline ?? savedHeadline}
             onChange={(event) => setHeadline(event.target.value)}
           />
         </label>
-        <label className={`${settingsFormStyles.label} sm:col-span-2`}>
+        <label className={`${labelClass} sm:col-span-2`}>
           {ru ? "Описание" : "Description"}
           <textarea
             aria-describedby={
               props.mode === "agent" ? descriptionId : undefined
             }
             aria-invalid={invalidDescription || undefined}
-            className={settingsFormStyles.textarea}
+            className={cn(settingsFormStyles.textarea, personal && "text-base")}
             value={description ?? savedDescription}
             onChange={(event) => setDescription(event.target.value)}
           />
@@ -162,10 +215,11 @@ export const Component = memo(function Component(
           </p>
         )}
         {props.mode !== "agent" && (
-          <label className={`${settingsFormStyles.label} sm:col-span-2`}>
+          <label className={`${labelClass} sm:col-span-2`}>
             {ru ? "Адрес профиля" : "Slug"}
             <input
-              className={settingsFormStyles.field}
+              className={fieldClass}
+              aria-describedby={slugHelpId}
               value={slug ?? profile.slug}
               onChange={(event) => setSlug(event.target.value)}
               pattern="[a-z0-9]+(-[a-z0-9]+)*"
@@ -175,7 +229,10 @@ export const Component = memo(function Component(
         )}
       </div>
       {props.mode !== "agent" && (
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p
+          id={slugHelpId}
+          className="mt-2 text-xs leading-5 text-muted-foreground"
+        >
           {ru
             ? "Строчные латинские буквы, цифры и одиночные дефисы. Доступность проверяется при сохранении."
             : "Lowercase letters, numbers and single hyphens. Availability is checked when you save."}

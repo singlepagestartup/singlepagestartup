@@ -11,6 +11,21 @@ mock.module("./Preview", () => ({
   ),
 }));
 mock.module("../primitives", () => ({
+  Button: ({
+    children,
+    disabled,
+    onClick,
+    "aria-label": label,
+  }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={label}
+    >
+      {children}
+    </button>
+  ),
   Icon: () => <svg />,
   kit: { focus: "", muted: "" },
 }));
@@ -101,14 +116,22 @@ test("drop markers identify the committed insertion edge and clear on drop, leav
     for (const element of host.querySelectorAll<HTMLElement>("[data-file-id]"))
       element.getBoundingClientRect = () =>
         ({ left: 100, width: 160 }) as DOMRect;
-    expect(host.querySelector('[aria-label^="Move "]')).toBeNull();
+    const move = (id: string, direction: string) =>
+      card(id).querySelector<HTMLButtonElement>(
+        `[aria-label$="${direction}"]`,
+      )!;
+    expect(move("A", "раньше").disabled).toBe(true);
+    await act(async () => move("A", "позже").click());
+    expect(order()).toEqual(["B", "A", "C", "D"]);
+    await act(async () => move("A", "раньше").click());
+    expect(order()).toEqual(["A", "B", "C", "D"]);
 
     await drag(card("A"), "dragstart");
     await drag(card("C"), "dragover", 120);
     expect(card("C").dataset.dropPosition).toBe("before");
     expect(host.querySelector('[data-drop-indicator="before"]')).not.toBeNull();
     expect(host.querySelector('[role="status"]')?.textContent).toBe(
-      "Drop before C.txt",
+      "Вставить перед C.txt",
     );
     expect(card("A").className).toContain("opacity-40");
     await drag(card("C"), "dragover", 240);

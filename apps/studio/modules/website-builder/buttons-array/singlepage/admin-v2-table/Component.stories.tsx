@@ -3,7 +3,7 @@ import { Component as ButtonsArray } from "../../index";
 
 const meta = {
   id: "modules-website-builder-models-buttons-array-singlepage-admin-v2-table",
-  title: "Modules/Website-Builder/Buttons-Array/Singlepage/admin-v2-table",
+  title: "Modules/Website-Builder/Buttons-Array/Singlepage/Admin/V2/Table",
   component: ButtonsArray,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

@@ -11,6 +11,7 @@ export function Component(props: IComponentPropsExtended) {
       product={props.ecommerceModuleProduct}
       storeId={props.ecommerceModuleStore?.id}
       language={props.language}
+      offerDetailsLabel={props.offerDetailsLabel}
       topSlot={
         <CardHeader className="p-0">
           <Subject

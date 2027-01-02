@@ -9,6 +9,7 @@ import { Table } from "@sps/website-builder/relations/widgets-to-file-storage-mo
 export class Service extends PublicationLinkService<
   (typeof Table)["$inferSelect"]
 > {
+  protected override readonly publicationDescription = "description";
   protected readonly publicationParent = "widgetId";
   protected readonly publicationChild = "fileStorageModuleFileId";
 

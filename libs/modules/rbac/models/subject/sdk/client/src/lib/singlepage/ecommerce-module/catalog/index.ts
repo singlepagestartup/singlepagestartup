@@ -12,12 +12,7 @@ import {
   type IProps as IServerProps,
   type IResult as IServerResult,
 } from "@sps/rbac/models/subject/sdk/server";
-import {
-  clientHost,
-  route,
-  type ICatalogRecord,
-} from "@sps/rbac/models/subject/sdk/model";
-import { route as attributeRoute } from "@sps/ecommerce/models/attribute/sdk/model";
+import { clientHost, route } from "@sps/rbac/models/subject/sdk/model";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 import {
   queryClient,
@@ -30,15 +25,6 @@ import {
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
 import { createId } from "@paralleldrive/cuid2";
 
-type IAttributeVariables =
-  IServerProps["IEcommerceModuleCatalogAttributeSetProps"];
-type IAttributeResult =
-  IServerResult["IEcommerceModuleCatalogAttributeSetResult"];
-export interface IAttributeSetProps {
-  reactQueryOptions?: Partial<
-    UseMutationOptions<IAttributeResult, DefaultError, IAttributeVariables>
-  >;
-}
 type IServerContextProps = IServerProps["IEcommerceModuleCatalogContextProps"];
 export interface IContextProps extends IServerContextProps {
   reactQueryOptions?: Partial<
@@ -83,67 +69,28 @@ export function context(props: IContextProps) {
   });
 }
 
-export function attributeSet(props: IAttributeSetProps = {}) {
-  const { onSuccess, ...options } = props.reactQueryOptions ?? {};
-  return useMutation<IAttributeResult, DefaultError, IAttributeVariables>({
-    ...options,
-    mutationKey: [`${route}/:id/ecommerce-module/catalogue-attributes`],
-    mutationFn: (variables) =>
-      api.ecommerceModuleCatalogAttributeSet({
-        ...variables,
-        host: variables.host ?? clientHost,
-        options: {
-          ...variables.options,
-          headers: saturateHeaders(variables.options?.headers),
-        },
-      }),
-    async onSuccess(...args) {
-      const [data, variables] = args;
-      patchInListQueries(queryClient, attributeRoute, data.id, data);
-      appendToListQueries(queryClient, attributeRoute, data);
-      for (const query of queryClient
-        .getQueryCache()
-        .findAll({ queryKey: [`${attributeRoute}/${data.id}`] })) {
-        queryClient.setQueryData(query.queryKey, (old: unknown) =>
-          old && typeof old === "object" ? { ...old, ...data } : old,
-        );
-      }
-      globalActionsStore.getState().addAction({
-        type: "mutation",
-        name: `${route}/${variables.id}/ecommerce-module/catalogue-attributes`,
-        props: variables,
-        result: data,
-        timestamp: Date.now(),
-        requestId: createId(),
-      });
-      await onSuccess?.(...args);
-    },
-  });
+interface ICatalogHookOptions<T, R extends { id: string }> {
+  reactQueryOptions?: Partial<UseMutationOptions<R, DefaultError, T>>;
 }
-
-interface ICatalogHookOptions<T extends { id: string }> {
-  reactQueryOptions?: Partial<
-    UseMutationOptions<ICatalogRecord, DefaultError, T>
-  >;
-}
-interface ICatalogOperation<T extends { id: string }> {
+interface ICatalogOperation<T, R extends { id: string }> {
   method: "POST" | "PATCH" | "DELETE";
   path: string;
   entity: string;
-  execute: (props: T) => Promise<ICatalogRecord>;
+  execute: (props: T) => Promise<R>;
 }
 
 function useCatalogWrite<
   T extends {
     id: string;
     host?: string;
-    options?: IAttributeVariables["options"];
+    options?: IServerContextProps["options"];
   },
->(operation: ICatalogOperation<T>, props: ICatalogHookOptions<T>) {
+  R extends { id: string },
+>(operation: ICatalogOperation<T, R>, props: ICatalogHookOptions<T, R>) {
   const { onSuccess, ...options } = props.reactQueryOptions ?? {};
   const { method, entity, path } = operation;
   const entityRoute = "/api/ecommerce/" + entity;
-  return useMutation<ICatalogRecord, DefaultError, T>({
+  return useMutation<R, DefaultError, T>({
     ...options,
     mutationKey: [`${route}/:id/ecommerce-module/${path}`, method],
     mutationFn: (variables) =>
@@ -203,8 +150,57 @@ function useCatalogWrite<
   });
 }
 
+export type IStoreAttributeSetProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeSetProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeSetResult"]
+>;
+export function storeAttributeSet(props: IStoreAttributeSetProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores/:ecommerceModuleStoreId/attributes",
+      entity: "attributes",
+      execute: api.ecommerceModuleStoreFindByIdAttributeSet,
+    },
+    props,
+  );
+}
+
+export type IProductAttributeSetProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleProductFindByIdAttributeSetProps"],
+  IServerResult["IEcommerceModuleProductFindByIdAttributeSetResult"]
+>;
+export function productAttributeSet(props: IProductAttributeSetProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "products/:ecommerceModuleProductId/attributes",
+      entity: "attributes",
+      execute: api.ecommerceModuleProductFindByIdAttributeSet,
+    },
+    props,
+  );
+}
+
+export type IOfferAttributeSetProps = ICatalogHookOptions<
+  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetResult"]
+>;
+export function offerAttributeSet(props: IOfferAttributeSetProps = {}) {
+  return useCatalogWrite(
+    {
+      method: "POST",
+      path: "stores/:ecommerceModuleStoreId/offers/:ecommerceModuleOfferId/attributes",
+      entity: "attributes",
+      execute: api.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet,
+    },
+    props,
+  );
+}
+
 export type IStoreCreateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreCreateProps"]
+  IServerProps["IEcommerceModuleStoreCreateProps"],
+  IServerResult["IEcommerceModuleStoreCreateResult"]
 >;
 export function storeCreate(props: IStoreCreateProps = {}) {
   return useCatalogWrite(
@@ -219,7 +215,8 @@ export function storeCreate(props: IStoreCreateProps = {}) {
 }
 
 export type IStoreUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdUpdateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdUpdateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdUpdateResult"]
 >;
 export function storeUpdate(props: IStoreUpdateProps = {}) {
   return useCatalogWrite(
@@ -234,7 +231,8 @@ export function storeUpdate(props: IStoreUpdateProps = {}) {
 }
 
 export type IStoreDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdDeleteProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdDeleteProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdDeleteResult"]
 >;
 export function storeDelete(props: IStoreDeleteProps = {}) {
   return useCatalogWrite(
@@ -249,7 +247,8 @@ export function storeDelete(props: IStoreDeleteProps = {}) {
 }
 
 export type IProductUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleCatalogProductUpdateProps"]
+  IServerProps["IEcommerceModuleCatalogProductUpdateProps"],
+  IServerResult["IEcommerceModuleCatalogProductUpdateResult"]
 >;
 export function productUpdate(props: IProductUpdateProps = {}) {
   return useCatalogWrite(
@@ -264,7 +263,8 @@ export function productUpdate(props: IProductUpdateProps = {}) {
 }
 
 export type IProductDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleCatalogProductDeleteProps"]
+  IServerProps["IEcommerceModuleCatalogProductDeleteProps"],
+  IServerResult["IEcommerceModuleCatalogProductDeleteResult"]
 >;
 export function productDelete(props: IProductDeleteProps = {}) {
   return useCatalogWrite(
@@ -279,7 +279,8 @@ export function productDelete(props: IProductDeleteProps = {}) {
 }
 
 export type ICreateStoreOfferRecordProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdOfferCreateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdOfferCreateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferCreateResult"]
 >;
 export function createStoreOfferRecord(
   props: ICreateStoreOfferRecordProps = {},
@@ -296,7 +297,8 @@ export function createStoreOfferRecord(
 }
 
 export type IOfferUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdUpdateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdUpdateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdUpdateResult"]
 >;
 export function offerUpdate(props: IOfferUpdateProps = {}) {
   return useCatalogWrite(
@@ -311,7 +313,8 @@ export function offerUpdate(props: IOfferUpdateProps = {}) {
 }
 
 export type IOfferDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdDeleteProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdDeleteProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdDeleteResult"]
 >;
 export function offerDelete(props: IOfferDeleteProps = {}) {
   return useCatalogWrite(
@@ -326,7 +329,8 @@ export function offerDelete(props: IOfferDeleteProps = {}) {
 }
 
 export type IOfferLinkCreateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateResult"]
 >;
 export function offerLinkCreate(props: IOfferLinkCreateProps = {}) {
   return useCatalogWrite(
@@ -341,7 +345,8 @@ export function offerLinkCreate(props: IOfferLinkCreateProps = {}) {
 }
 
 export type IOfferLinkUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateResult"]
 >;
 export function offerLinkUpdate(props: IOfferLinkUpdateProps = {}) {
   return useCatalogWrite(
@@ -356,7 +361,8 @@ export function offerLinkUpdate(props: IOfferLinkUpdateProps = {}) {
 }
 
 export type IOfferLinkDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteResult"]
 >;
 export function offerLinkDelete(props: IOfferLinkDeleteProps = {}) {
   return useCatalogWrite(
@@ -371,7 +377,8 @@ export function offerLinkDelete(props: IOfferLinkDeleteProps = {}) {
 }
 
 export type IAttributeUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateResult"]
 >;
 export function attributeUpdate(props: IAttributeUpdateProps = {}) {
   return useCatalogWrite(
@@ -386,7 +393,8 @@ export function attributeUpdate(props: IAttributeUpdateProps = {}) {
 }
 
 export type IAttributeDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteResult"]
 >;
 export function attributeDelete(props: IAttributeDeleteProps = {}) {
   return useCatalogWrite(
@@ -401,7 +409,8 @@ export function attributeDelete(props: IAttributeDeleteProps = {}) {
 }
 
 export type IStoreAttributeCreateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeLinkCreateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeLinkCreateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeLinkCreateResult"]
 >;
 export function storeAttributeCreate(props: IStoreAttributeCreateProps = {}) {
   return useCatalogWrite(
@@ -416,7 +425,8 @@ export function storeAttributeCreate(props: IStoreAttributeCreateProps = {}) {
 }
 
 export type IStoreAttributeUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateResult"]
 >;
 export function storeAttributeUpdate(props: IStoreAttributeUpdateProps = {}) {
   return useCatalogWrite(
@@ -431,7 +441,8 @@ export function storeAttributeUpdate(props: IStoreAttributeUpdateProps = {}) {
 }
 
 export type IStoreAttributeDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteResult"]
 >;
 export function storeAttributeDelete(props: IStoreAttributeDeleteProps = {}) {
   return useCatalogWrite(
@@ -446,7 +457,8 @@ export function storeAttributeDelete(props: IStoreAttributeDeleteProps = {}) {
 }
 
 export type IProductAttributeCreateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateResult"]
 >;
 export function productAttributeCreate(
   props: IProductAttributeCreateProps = {},
@@ -464,7 +476,8 @@ export function productAttributeCreate(
 }
 
 export type IProductAttributeUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateResult"]
 >;
 export function productAttributeUpdate(
   props: IProductAttributeUpdateProps = {},
@@ -482,7 +495,8 @@ export function productAttributeUpdate(
 }
 
 export type IProductAttributeDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteResult"]
 >;
 export function productAttributeDelete(
   props: IProductAttributeDeleteProps = {},
@@ -500,7 +514,8 @@ export function productAttributeDelete(
 }
 
 export type IOfferAttributeCreateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateResult"]
 >;
 export function offerAttributeCreate(props: IOfferAttributeCreateProps = {}) {
   return useCatalogWrite(
@@ -515,7 +530,8 @@ export function offerAttributeCreate(props: IOfferAttributeCreateProps = {}) {
 }
 
 export type IOfferAttributeUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateResult"]
 >;
 export function offerAttributeUpdate(props: IOfferAttributeUpdateProps = {}) {
   return useCatalogWrite(
@@ -531,7 +547,8 @@ export function offerAttributeUpdate(props: IOfferAttributeUpdateProps = {}) {
 }
 
 export type IOfferAttributeDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteResult"]
 >;
 export function offerAttributeDelete(props: IOfferAttributeDeleteProps = {}) {
   return useCatalogWrite(
@@ -547,7 +564,8 @@ export function offerAttributeDelete(props: IOfferAttributeDeleteProps = {}) {
 }
 
 export type IAttributeKeyLinkCreateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateResult"]
 >;
 export function attributeKeyLinkCreate(
   props: IAttributeKeyLinkCreateProps = {},
@@ -564,7 +582,8 @@ export function attributeKeyLinkCreate(
 }
 
 export type IAttributeKeyLinkUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateResult"]
 >;
 export function attributeKeyLinkUpdate(
   props: IAttributeKeyLinkUpdateProps = {},
@@ -582,7 +601,8 @@ export function attributeKeyLinkUpdate(
 }
 
 export type IAttributeKeyLinkDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteResult"]
 >;
 export function attributeKeyLinkDelete(
   props: IAttributeKeyLinkDeleteProps = {},
@@ -600,7 +620,8 @@ export function attributeKeyLinkDelete(
 }
 
 export type IAttributeCurrencyCreateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateResult"]
 >;
 export function attributeCurrencyCreate(
   props: IAttributeCurrencyCreateProps = {},
@@ -617,7 +638,8 @@ export function attributeCurrencyCreate(
 }
 
 export type IAttributeCurrencyUpdateProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateResult"]
 >;
 export function attributeCurrencyUpdate(
   props: IAttributeCurrencyUpdateProps = {},
@@ -635,7 +657,8 @@ export function attributeCurrencyUpdate(
 }
 
 export type IAttributeCurrencyDeleteProps = ICatalogHookOptions<
-  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps"]
+  IServerProps["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps"],
+  IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteResult"]
 >;
 export function attributeCurrencyDelete(
   props: IAttributeCurrencyDeleteProps = {},

@@ -361,7 +361,10 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   constructor(
     @inject(DI.IRepository) repository: Repository,
     @inject(OfferDI.ICatalogService)
-    readonly catalog: Pick<Catalog, "catalog" | "addressSuggestionsOffer">,
+    readonly catalog: Pick<
+      Catalog,
+      "catalog" | "addressSuggestionsOffer" | "storeAttributes"
+    >,
     @inject(OfferDI.IReservationsService)
     readonly reservations: Pick<ReservationsService, "reservedQuantities">,
   ) {
@@ -452,6 +455,21 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   async workPricing(offerId: string) {
     return this.readWorkOffer(offerId, (quote, offer) =>
       quote.workPricing(offer),
+    );
+  }
+
+  async storeWorkReserveUsd(
+    storeId: string,
+    currencyId: string,
+    precision: number,
+    fallback: string,
+  ) {
+    const attributes = await this.catalog.storeAttributes(storeId);
+    return Quote.storeWorkReserveUsd(
+      attributes,
+      currencyId,
+      precision,
+      fallback,
     );
   }
 

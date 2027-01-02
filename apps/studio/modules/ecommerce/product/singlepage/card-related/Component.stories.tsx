@@ -5,7 +5,7 @@ import { defaultProductCardRelatedProps } from "./Component";
 
 const meta = {
   id: "modules-ecommerce-models-product-singlepage-card-related",
-  title: "Modules/Ecommerce/Product/Singlepage/card-related",
+  title: "Modules/Ecommerce/Product/Singlepage/Related Card",
   component: Product,
   parameters: {
     layout: "padded",
@@ -19,6 +19,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

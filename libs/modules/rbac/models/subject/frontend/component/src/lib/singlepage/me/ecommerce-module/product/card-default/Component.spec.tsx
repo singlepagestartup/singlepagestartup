@@ -103,3 +103,26 @@ describe("Given: RBAC ecommerce product default component", () => {
     );
   });
 });
+
+it("keeps the active deposit form above the expandable bank offer and preserves the price slot", () => {
+  const view = render(
+    <Component
+      isServer={false}
+      variant="me-ecommerce-module-product-card-default"
+      data={{ id: "subject-1" } as any}
+      ecommerceModuleProduct={{ id: "deposit" } as any}
+      language="en"
+      offerDetailsLabel="Bank offer details"
+    />,
+  );
+  const form = view.getByTestId("me-ecommerce-module-product-cart-default");
+  const details = view.getByText("Bank offer details").closest("details")!;
+  expect(details.open).toBe(false);
+  expect(form.closest("details")).toBeNull();
+  expect(details.contains(view.getByTestId("ecommerce-product"))).toBe(true);
+  expect(storePriceSpy).toHaveBeenCalledWith(
+    expect.objectContaining({
+      product: expect.objectContaining({ id: "deposit" }),
+    }),
+  );
+});

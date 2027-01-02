@@ -13,6 +13,8 @@ export function ContentPageHeader(props?: IComponentProps) {
     title,
     description,
     compact = false,
+    actions,
+    anchor,
   } = {
     ...defaultContentPageHeaderProps,
     ...props,
@@ -20,6 +22,7 @@ export function ContentPageHeader(props?: IComponentProps) {
 
   return (
     <section
+      id={anchor}
       className={`bg-muted ${compact ? "pb-6 pt-8 sm:pb-8 sm:pt-12" : "py-10 sm:py-16"}`}
       data-ds-block="website-builder.widget.content-page-header"
       data-ds-layer="singlepage"
@@ -34,9 +37,16 @@ export function ContentPageHeader(props?: IComponentProps) {
         <h1 className="max-w-4xl text-[2.5rem] font-semibold leading-[1.1] tracking-normal text-foreground sm:text-5xl lg:text-[4rem]">
           {title}
         </h1>
-        <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
+        <p
+          className={
+            actions
+              ? "mt-6 max-w-2xl whitespace-pre-line text-base leading-6 text-muted-foreground"
+              : "mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8"
+          }
+        >
           {description}
         </p>
+        {actions}
       </div>
     </section>
   );

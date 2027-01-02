@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { internationalization } from "@sps/shared-configuration";
 import { memo, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -19,7 +20,7 @@ export const Component = memo(function Component(
       data-model="identity"
       data-id={props.identity.id}
       data-variant={props.variant}
-      className="mb-4 rounded-xl border border-border p-4"
+      className="min-w-0 border-t border-border py-5"
     >
       <h3 className="text-sm font-semibold">
         {props.identity.provider === "email_and_password"
@@ -55,7 +56,7 @@ export const Component = memo(function Component(
         <button
           type="button"
           disabled={!props.canRemove || remove.isPending}
-          className="min-h-10 rounded-lg px-3 text-sm font-semibold text-muted-foreground disabled:opacity-50"
+          className={settingsFormStyles.danger}
           onClick={() => setConfirm(true)}
         >
           {ru ? "Удалить способ входа" : "Remove identity"}
@@ -72,18 +73,18 @@ export const Component = memo(function Component(
               ? "Удалить этот способ входа из аккаунта?"
               : "Remove this sign-in method from your account?"}
           </p>
-          <div className="mt-3 flex gap-3">
+          <div className="mt-3 flex flex-wrap gap-3">
             <button
               type="button"
               onClick={() => setConfirm(false)}
-              className="min-h-10 rounded-lg border border-border px-4"
+              className={settingsFormStyles.secondary}
             >
               {ru ? "Отмена" : "Cancel"}
             </button>
             <button
               type="button"
               disabled={remove.isPending}
-              className="min-h-10 rounded-lg bg-destructive-surface px-4 text-destructive"
+              className={settingsFormStyles.danger}
               onClick={async () => {
                 try {
                   await remove.mutateAsync({

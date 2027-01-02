@@ -16,15 +16,12 @@ import {
   Specimen,
   Surface,
   SquareImage,
+  StatusPill,
 } from "./primitives";
 import { PaginationControls } from "./Navigation";
 
 type MaterialStatus =
-  | "Draft"
-  | "In review"
-  | "In progress"
-  | "Ready"
-  | "Archived";
+  "Draft" | "In review" | "In progress" | "Ready" | "Archived";
 
 const materialLabels: Record<string, string> = {
   Draft: "Черновик",
@@ -114,20 +111,17 @@ const sampleMaterials: IMaterial[] = [
   },
 ];
 
+const statusTones = {
+  Draft: "neutral",
+  "In review": "review",
+  "In progress": "neutral",
+  Ready: "success",
+  Archived: "archived",
+} as const;
+
 export function StatusBadge({ status }: { status: MaterialStatus }) {
   return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${status === "Ready" ? "border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)] text-[var(--workspace-brand-foreground)]" : status === "In review" ? "bg-[var(--workspace-brand-background)] text-[var(--workspace-brand-foreground)] ring-1 ring-inset ring-[var(--workspace-brand-line)]" : `border border-[var(--workspace-brand-line)] ${kit.muted}`}`}
-    >
-      {status === "Ready" ? (
-        <span className="grid size-5 place-items-center rounded-full bg-[var(--workspace-brand-accent)] text-[var(--workspace-brand-on-accent)]">
-          <Icon name="check" className="h-3.5 w-3.5" />
-        </span>
-      ) : status === "In review" ? (
-        <Icon name="eye" />
-      ) : null}
-      {materialLabels[status] ?? status}
-    </span>
+    <StatusPill tone={statusTones[status]}>{materialLabels[status]}</StatusPill>
   );
 }
 
@@ -179,7 +173,7 @@ const DataTableRow = memo(function DataTableRow({
       <td className="px-1 py-2">
         <label className="mx-auto grid size-11 cursor-pointer place-items-center has-[:disabled]:cursor-not-allowed">
           <Checkbox
-            aria-label={`Select ${item.name}`}
+            aria-label={`Выбрать «${item.name}»`}
             checked={selected}
             disabled={item.status === "Archived"}
             onChange={() => onSelect(item.id)}
@@ -281,7 +275,7 @@ export function DataTable() {
           <span className={kit.label}>Статус</span>
           <Select
             id={`${id}-status`}
-            value={materialLabels[status] ?? status}
+            value={status}
             onValueChange={(value) => {
               setStatus(value as MaterialStatus | "All");
               setPage(0);
@@ -294,12 +288,10 @@ export function DataTable() {
       </div>
       <div className="my-4 flex flex-wrap items-center justify-between gap-2">
         <p className={`text-sm ${kit.muted}`} role="status">
-          {filtered.length} результатов · {selected.size} выбрано на всех
-          страницах
+          Найдено {filtered.length} · выбрано на всех страницах {selected.size}
         </p>
         <Button
           variant="plain"
-          className="px-3"
           disabled={selected.size === 0}
           onClick={() => setSelected(new Set())}
         >
@@ -310,7 +302,7 @@ export function DataTable() {
         role="region"
         aria-label="Таблица материалов, на узких экранах прокручивается по горизонтали"
         tabIndex={0}
-        className={`relative overflow-x-auto rounded-xl border border-[var(--workspace-brand-line)] ${kit.focus}`}
+        className={`relative overflow-x-auto rounded-2xl border border-[var(--workspace-brand-line)] ${kit.focus}`}
       >
         <table className="w-full min-w-[560px] border-collapse text-sm">
           <caption className="sr-only">
@@ -356,12 +348,13 @@ export function DataTable() {
               >
                 <button
                   type="button"
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-md ${kit.focus}`}
+                  className={`inline-flex min-h-6 cursor-pointer items-center gap-1.5 pointer-coarse:min-h-11 ${kit.textAction} ${kit.focus}`}
                   onClick={() => sortBy("name")}
                 >
                   Имя{" "}
                   <Icon
                     name="arrow-down"
+                    size={14}
                     className={
                       sort.key !== "name"
                         ? "opacity-40"
@@ -389,12 +382,13 @@ export function DataTable() {
               >
                 <button
                   type="button"
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-md ${kit.focus}`}
+                  className={`inline-flex min-h-6 cursor-pointer items-center gap-1.5 pointer-coarse:min-h-11 ${kit.textAction} ${kit.focus}`}
                   onClick={() => sortBy("updated")}
                 >
                   Обновлено{" "}
                   <Icon
                     name="arrow-down"
+                    size={14}
                     className={
                       sort.key !== "updated"
                         ? "opacity-40"
@@ -422,7 +416,9 @@ export function DataTable() {
             {visible.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-5 py-10 text-center">
-                  <p className="font-semibold">Материалы не найдены</p>
+                  <p className={`text-sm font-medium ${kit.muted}`}>
+                    Материалы не найдены
+                  </p>
                   <p className={`mt-2 ${kit.muted}`}>
                     Попробуйте другое имя или очистите фильтры.
                   </p>
@@ -465,18 +461,22 @@ const StructuredListRow = memo(function StructuredListRow({
   return (
     <li className="flex flex-wrap items-center gap-3 border-b border-[var(--workspace-brand-line)] py-4 last:border-0">
       <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--workspace-brand-background)]">
-        <Icon name={item.kind === "Collection" ? "folder-open" : "file-text"} />
+        <Icon
+          name={item.kind === "Collection" ? "folder-open" : "file-text"}
+          className={kit.muted}
+        />
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{item.name}</p>
         <p className={`mt-1 text-xs ${kit.muted}`}>
-          {materialLabels[item.kind] ?? item.kind} · {item.status}
+          {materialLabels[item.kind] ?? item.kind} ·{" "}
+          {materialLabels[item.status]}
         </p>
       </div>
       <Button
         variant="plain"
         disabled={item.status === "Archived"}
-        aria-label={`Open ${item.name}`}
+        aria-label={`Открыть «${item.name}»`}
         onClick={() => onOpen(item.id)}
       >
         Открыть <Icon name="arrow-right" />
@@ -506,18 +506,10 @@ function StructuredList() {
         </Button>
       </div>
       {empty ? (
-        <div className="py-8 text-center">
-          <Icon
-            name="folder-open"
-            size={24}
-            className={`mx-auto ${kit.muted}`}
-          />
-          <p className="mt-3 text-sm font-semibold">
-            Нет сохранённых материалов
-          </p>
-          <p className={`mt-2 text-sm ${kit.muted}`}>
-            Добавьте первый материал в список.
-          </p>
+        <div className={`${kit.empty} py-8`} role="status">
+          <Icon name="folder-open" size={24} />
+          <p className="font-medium">Нет сохранённых материалов</p>
+          <p>Добавьте первый материал в список.</p>
         </div>
       ) : (
         <ul className="mt-3">
@@ -551,7 +543,8 @@ export function DataDisplaySpecimens() {
           "приглушённая вставка",
           "квадратное медиа",
           "длинный текст",
-          "divider",
+          "разделитель",
+          "глубина",
         ]}
         usage="Surface задаёт границу и фон, дочерние элементы — отступы. SquareImage использует проверенный квадрат с содержательным описанием. hr разделяет темы, border служит декору. Карточка интерактивна только с подписанной ссылкой или кнопкой."
         recipe="Surface: min-w-0 overflow-hidden rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-surface)]. SquareImage: block aspect-square w-full object-cover. Body: p-5. Divider: border-[var(--workspace-brand-line)]."
@@ -581,12 +574,38 @@ export function DataDisplaySpecimens() {
             </div>
           </Surface>
         </div>
+        <div className="@container/depth mt-6">
+          <h4 className="font-semibold">Глубина и тени</h4>
+          <p className={`mt-2 max-w-prose text-sm leading-[22px] ${kit.muted}`}>
+            Тень показывает, что элемент открыт поверх страницы. Для обычной
+            карточки достаточно границы.
+          </p>
+          <dl className="mt-4 grid gap-5 rounded-2xl bg-[var(--workspace-brand-background)] p-5 @[38rem]/depth:grid-cols-3">
+            {[
+              [
+                "Карточка",
+                "На странице",
+                "border border-[var(--workspace-brand-line)]",
+              ],
+              ["Меню", "Над кнопкой", "shadow-md"],
+              ["Диалог", "Поверх страницы", "shadow-xl"],
+            ].map(([label, hint, elevation]) => (
+              <div
+                key={label}
+                className={`rounded-xl bg-[var(--workspace-brand-surface)] p-4 ${elevation}`}
+              >
+                <dt className="text-sm font-semibold">{label}</dt>
+                <dd className={`mt-1 text-xs ${kit.muted}`}>{hint}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </Specimen>
 
       <Specimen
         id="status"
         title="Статус и прогресс"
-        description="Текст называет состояние. Маленькая лаймовая галочка отмечает готовность; проверка и ожидание — графит и холодный серый. Прогресс показывает известный объём или явно неопределённую задачу."
+        description="У всех статусов одна форма и высота. Подпись называет состояние, а цвет помогает быстро найти нужные записи."
         states={[
           "draft",
           "на проверке",
@@ -597,7 +616,7 @@ export function DataDisplaySpecimens() {
           "complete",
         ]}
         usage="Не полагайтесь только на цвет. Кнопка проверки продвигает локальный пример из пяти элементов. При неизвестном объёме остатка используйте неопределённую полосу."
-        recipe="inline-flex rounded-full px-2.5 py-1 text-xs font-medium; review: bg-[var(--workspace-brand-background)] ring-1 ring-inset ring-[var(--workspace-brand-line)]; ready indicator: size-5 with a centred 14px Phosphor check, rounded-full bg-[var(--workspace-brand-accent)] text-[var(--workspace-brand-on-accent)]"
+        recipe={`Статус · inline-flex rounded-full px-2.5 py-1 text-xs font-medium\nНа проверке · ${kit.review}\nТочка · size-1.5 rounded-full bg-current`}
       >
         <div className="flex flex-wrap gap-2">
           {(["Draft", "In review", "Ready", "Archived"] as const).map(
@@ -704,16 +723,16 @@ export function DataDisplaySpecimens() {
         title="Таблица данных"
         description="Компактная таблица позволяет просматривать, фильтровать, сортировать и выбирать записи, сохраняя окружающий контекст."
         states={[
-          "default",
-          "filtered",
+          "все записи",
+          "с фильтром",
           "пустые результаты",
           "сортировка по возрастанию / убыванию",
           "строка выбрана",
           "частичный выбор страницы",
           "недоступный выбор строки",
-          "paginated",
+          "разбиение на страницы",
         ]}
-        usage="Search and status filters combine. Select-all applies to the current page; selection persists across pages and filters. Sortable columns expose aria-sort. The table scrolls horizontally on small screens."
+        usage="Поиск учитывает статус. Верхний флажок выбирает доступные строки текущей страницы. При смене страницы и фильтра выбор сохраняется. Заголовок сообщает направление сортировки. На узком экране прокручивается только таблица."
         recipe="table: w-full min-w-[560px] border-collapse text-sm; cells: px-4 py-3; row: border-t border-[var(--workspace-brand-line)]; selected: bg-[var(--workspace-brand-background)]; wrapper: relative overflow-x-auto"
       >
         <DataTable />

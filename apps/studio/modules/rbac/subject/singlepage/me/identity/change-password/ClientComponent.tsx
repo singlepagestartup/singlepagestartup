@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import type { IComponentProps, IIdentityChangeProps } from "./interface";
 export type { IIdentityChangeProps } from "./interface";
 
@@ -60,10 +61,6 @@ function Button({
   ...props
 }: IButtonProps) {
   return (
-    <button
-      {...props}
-      type={type}
-      className={`inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2 text-sm font-semibold focus-visible:outline-2 disabled:opacity-50 ${appearance === "secondary" ? "border border-border bg-card" : appearance === "danger" ? "border border-destructive-border bg-destructive-surface text-destructive" : "text-muted-foreground"}`}
-    />
+    <button {...props} type={type} className={settingsFormStyles[appearance]} />
   );
 }

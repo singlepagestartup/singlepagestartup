@@ -20,7 +20,7 @@ RBAC widgets provide reusable content blocks for access and account flows.
 ## Ecommerce scenarios
 
 - `subject-me-ecommerce-module-product-list-default`: catalog with current-Subject purchase actions.
-- `subject-me-ecommerce-module-token-find` renders the deposit offer linked through the widget’s Ecommerce Widget. The customer chooses a priced currency, enters the amount, selects a personal account at the selling bank and chooses a payment method. Currency exchange is a separate wallet operation.
+- `subject-me-ecommerce-module-deposit-find` renders the deposit offer linked through the widget’s Ecommerce Widget. The customer chooses a priced currency, enters the amount, selects a personal account at the selling bank and chooses a payment method. Currency exchange is a separate wallet operation.
 - `subject-me-ecommerce-module-product-overview-default`: one Product selected by `ecommerceModuleProductSlug`.
 - `subject-me-ecommerce-module-category-overview-default`: Category products and their Store-specific purchase actions, selected by `ecommerceModuleCategorySlug`.
 - `subject-me-ecommerce-module-store-overview-default` shows product, order and task totals on the store management home page. Each card links to its section even if the request fails. Retry reloads only the failed total. The task total covers all store funnels and excludes employee training.

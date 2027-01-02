@@ -1,0 +1,27 @@
+{
+  "id": "rbac.subject.ecommerce-module-order-create-default",
+  "title": "Create",
+  "description": "Configure a deposit order from a bank offer and the current subject’s personal accounts.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "rbac",
+    "entityType": "model",
+    "entity": "subject",
+    "variant": "ecommerce-module-order-create-default"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "rbac.subject",
+    "pageName": "rbac",
+    "variantName": "ecommerce-module-order-create-default",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

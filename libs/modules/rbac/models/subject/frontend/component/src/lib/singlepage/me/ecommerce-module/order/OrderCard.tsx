@@ -1,36 +1,20 @@
-import Link from "next/link";
 import { memo, type ReactNode } from "react";
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
-import {
-  orderDisplayStatus,
-  orderStatusLabel,
-} from "@sps/ecommerce/models/order/sdk/model";
+import { orderSummary } from "./orderSummary";
 import type { IResult } from "@sps/rbac/models/subject/sdk/server";
 interface IOrderCardProps {
   ecommerceModuleOrder: IResult["IEcommerceModuleOrderListResult"][number];
   language: string;
-  href?: string;
   children?: ReactNode;
 }
 export const OrderCard = memo(function OrderCard({
   ecommerceModuleOrder: order,
   language,
-  href,
   children,
 }: IOrderCardProps) {
   const ru = language === "ru";
-  const title = (ru ? "Заказ №" : "Order #") + order.id.slice(0, 8);
-  const date = new Intl.DateTimeFormat(language, {
-    dateStyle: "long",
-    timeZone: "UTC",
-  }).format(new Date(order.createdAt));
-  const displayStatus = orderDisplayStatus(
-    order.status,
-    order.customerDetails?.workState,
-    order,
-  );
-  const status = orderStatusLabel(displayStatus, language);
+  const { title, date, displayStatus, status } = orderSummary(order, language);
   const lines = order.customerDetails?.lines ?? [];
   return (
     <article
@@ -38,22 +22,16 @@ export const OrderCard = memo(function OrderCard({
       data-model="order"
       data-id={order.id}
       data-variant={order.variant}
-      className="min-w-0 rounded-2xl border border-border bg-card p-5 text-card-foreground sm:p-6"
+      className="min-w-0 rounded-2xl border border-border bg-card p-5 text-card-foreground"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="font-semibold">
-            {href ? (
-              <Link className="underline underline-offset-4" href={href}>
-                {title}
-              </Link>
-            ) : (
-              title
-            )}
-          </h3>
-          <p className="mt-1 text-sm text-muted-foreground">{date}</p>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold leading-6 tracking-tight">
+            {title}
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">{date}</p>
         </div>
-        <span className="rounded-full bg-muted px-3 py-1 text-sm font-medium">
+        <span className="max-w-full rounded-full bg-muted px-3 py-1 text-xs font-medium [overflow-wrap:anywhere]">
           {status}
         </span>
       </header>

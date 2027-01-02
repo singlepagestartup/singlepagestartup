@@ -1,27 +1,28 @@
-import type { IComponentProps, IComponentVariantProps } from "./interface";
-export type { IComponentVariantProps } from "./interface";
-import { Component as Layout } from "../../../layout/index";
-import { Component as RbacModuleWidget } from "../../../../rbac/widget/index";
+import { Component as RbacModuleWidget } from "../../../../rbac/widget";
+import { WorkspacePage } from "../shared/WorkspacePage";
+import { settingsPaths } from "../framework/profile";
+import { variant, type IComponentProps } from "./interface";
 
-export function ProfileDefault({
-  variant = "rbac-module-subject-me-settings",
+export function Component({
+  language = "ru",
+  state,
+  isAdmin,
+  initialSection,
 }: IComponentProps = {}) {
   return (
-    <div data-module="host" data-model="page" data-variant={variant}>
-      <Layout
-        variant="website"
-        activeHref="/rbac/subject/settings"
-        signedIn
-        footer="compact"
-      >
-        <div
-          className="min-w-0"
-          data-ds-page="host.page.rbac-module-subject-me-settings"
-          data-ds-route="/rbac/subject/settings"
-        >
-          <RbacModuleWidget variant="subject-me-profile-settings" />
-        </div>
-      </Layout>
-    </div>
+    <WorkspacePage
+      variant={variant}
+      path={settingsPaths[initialSection ?? "profile"]}
+      title={language === "en" ? "Account" : "Аккаунт"}
+      language={language}
+      state={state}
+      isAdmin={isAdmin}
+    >
+      <RbacModuleWidget
+        variant="subject-me-profile-settings"
+        language={language}
+        initialSection={initialSection}
+      />
+    </WorkspacePage>
   );
 }

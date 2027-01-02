@@ -1,0 +1,10 @@
+{
+  "id": "af092b72-a954-4596-80eb-c181974e44c7",
+  "createdAt": "2026-12-31T00:22:23.345Z",
+  "updatedAt": "2027-01-01T18:21:00.905Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/blog-module/articles/[blog.articles.id]/cover",
+  "deletedAt": null
+}

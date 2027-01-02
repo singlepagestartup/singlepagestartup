@@ -43,13 +43,18 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     "@sps/rbac/models/subject/sdk/client/src/lib/singlepage/private-media",
   ).privateMediaPath,
   api: {
-    publicationWorkspace: jest.fn(),
-    publicationProducts: jest.fn(),
-    createPublication: jest.fn(),
-    updatePublication: jest.fn(),
-    updatePublicationWidget: jest.fn(),
-    createPublicationWidget: jest.fn(),
-    uploadPublicationFile: jest.fn(),
+    articleWorkspace: jest.fn(),
+    socialModuleProfileFindByIdBlogModuleArticleAccessProductFind: jest.fn(),
+    createArticle: jest.fn(),
+    reorderArticleWidgets: jest.fn(),
+    deleteArticleWidget: jest.fn(),
+    updateArticleWidgetVisibility: jest.fn(),
+    updateArticleAccessProducts: jest.fn(),
+    updateArticleCover: jest.fn(),
+    updateArticle: jest.fn(),
+    updateArticleWidget: jest.fn(),
+    createArticleWidget: jest.fn(),
+    uploadArticleFile: jest.fn(),
   },
 }));
 
@@ -131,7 +136,7 @@ const publication: IPublicationDetail = {
   productIds: [],
   productId: null,
   updatedAt: "2026-12-14T00:00:00.000Z",
-  privateWidgets: [],
+  widgets: [],
   privateFiles: [],
 };
 
@@ -147,17 +152,24 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  jest.mocked(subjectApi.updateArticle).mockResolvedValue(publication);
   jest.clearAllMocks();
-  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+  jest.mocked(subjectApi.articleWorkspace).mockReturnValue({
     data: {
       profiles: [{ id: profileId, title: { en: "Test author", ru: "" } }],
       articles: [],
       article: null,
     },
-  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
+  } as unknown as ReturnType<typeof subjectApi.articleWorkspace>);
   jest
-    .mocked(subjectApi.publicationProducts)
-    .mockReturnValue({} as ReturnType<typeof subjectApi.publicationProducts>);
+    .mocked(
+      subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind,
+    )
+    .mockReturnValue(
+      {} as ReturnType<
+        typeof subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind
+      >,
+    );
 });
 
 it("previews saved private videos through the authorized stream without a download action", () => {
@@ -175,6 +187,75 @@ it("previews saved private videos through the authorized stream without a downlo
   expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
 });
 
+const richText = (text: string) =>
+  JSON.stringify({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+  });
+const opening = {
+  placementId: "ae189720-a631-491f-87fd-68d9cbe09542",
+  websiteBuilderModuleWidgetId: crypto.randomUUID(),
+  visibility: "public" as const,
+  orderIndex: 0,
+  title: { ru: "", en: "" },
+  description: { en: richText("Public opening"), ru: "" },
+};
+function introduction() {
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Public introduction" }),
+    { target: { value: "Public teaser" } },
+  );
+}
+function mockPhotoDraft() {
+  let saved: IPublicationDetail = {
+    ...publication,
+    variant: "hidden",
+    visibility: "public",
+    description: { ru: "", en: richText("Public teaser") },
+  };
+  jest.mocked(subjectApi.createArticle).mockResolvedValue(saved);
+  jest
+    .mocked(subjectApi.uploadArticleFile)
+    .mockImplementation(async ({ data }) => {
+      saved = {
+        ...saved,
+        privateFiles: [
+          ...saved.privateFiles,
+          {
+            id: crypto.randomUUID(),
+            name: data.file.name,
+            mimeType: data.file.type,
+            orderIndex: data.orderIndex,
+            purpose: "material",
+          },
+        ],
+      };
+      return saved;
+    });
+  jest
+    .mocked(subjectApi.createArticleWidget)
+    .mockImplementation(async ({ data }) => {
+      saved = {
+        ...saved,
+        widgets: [
+          ...saved.widgets,
+          {
+            ...opening,
+            description: { ru: "", en: "" },
+            orderIndex: data.orderIndex,
+            visibility: data.visibility,
+            placementId: crypto.randomUUID(),
+            websiteBuilderModuleWidgetId: crypto.randomUUID(),
+            material: data.material ?? undefined,
+          },
+        ],
+      };
+      return saved;
+    });
+  jest
+    .mocked(subjectApi.updateArticle)
+    .mockImplementation(async () => ({ ...saved, variant: "default" }));
+}
 it("keeps the protected body out of public article data and retries an interrupted attachment before saving the text", async () => {
   const savedFile = {
     purpose: "download" as const,
@@ -192,23 +273,26 @@ it("keeps the protected body out of public article data and retries an interrupt
   };
   let savedArticle = publication;
   jest
-    .mocked(subjectApi.createPublication)
-    .mockImplementation(async ({ data }) => {
-      savedArticle = {
-        ...publication,
-        description: { ...publication.description, ...data.description },
-      };
-      return savedArticle;
-    });
+    .mocked(subjectApi.updateArticle)
+    .mockImplementation(async () => savedArticle);
+  jest.mocked(subjectApi.createArticle).mockImplementation(async ({ data }) => {
+    savedArticle = {
+      ...publication,
+      description: { ...publication.description, ...data.description },
+    };
+    return savedArticle;
+  });
   jest
-    .mocked(subjectApi.createPublicationWidget)
+    .mocked(subjectApi.createArticleWidget)
     .mockImplementation(async ({ data }) => {
       savedArticle = {
         ...savedArticle,
-        privateWidgets: [
-          ...savedArticle.privateWidgets,
+        widgets: [
+          ...savedArticle.widgets,
           {
             placementId: crypto.randomUUID(),
+            websiteBuilderModuleWidgetId: crypto.randomUUID(),
+            visibility: data.visibility,
             material: data.material ?? undefined,
             orderIndex: data.orderIndex,
             title: { en: data.title.en ?? "", ru: data.title.ru ?? "" },
@@ -222,7 +306,7 @@ it("keeps the protected body out of public article data and retries an interrupt
       return savedArticle;
     });
   jest
-    .mocked(subjectApi.uploadPublicationFile)
+    .mocked(subjectApi.uploadArticleFile)
     .mockImplementationOnce(async () => {
       savedArticle = { ...savedArticle, privateFiles: [savedFile] };
       return savedArticle;
@@ -241,6 +325,7 @@ it("keeps the protected body out of public article data and retries an interrupt
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
     target: { value: "Test publication" },
   });
+  introduction();
   fireEvent.change(screen.getByRole("textbox", { name: "Article body" }), {
     target: { value: "Public opening" },
   });
@@ -264,18 +349,18 @@ it("keeps the protected body out of public article data and retries an interrupt
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The public section was saved.",
   );
-  const create = jest.mocked(subjectApi.createPublication);
-  expect(savedArticle.description.en).toContain("Public opening");
+  const create = jest.mocked(subjectApi.createArticle);
+  expect(savedArticle.description.en).toContain("Public teaser");
   expect(JSON.stringify(create.mock.calls[0]?.[0].data)).not.toContain(
     "Protected contents",
   );
-  expect(savedArticle.privateWidgets).toEqual([]);
+  expect(savedArticle.widgets).toEqual([]);
   expect(screen.getByText("notes.txt")).toBeVisible();
   expect(
     screen.queryByRole("button", { name: /Remove from upload.*notes.txt/ }),
   ).toBeNull();
   expect(screen.getByText("appendix.txt")).toBeVisible();
-  expect(subjectApi.createPublicationWidget).not.toHaveBeenCalled();
+  expect(subjectApi.createArticleWidget).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
   expect(await screen.findByText("Changes saved.")).toBeVisible();
@@ -288,28 +373,29 @@ it("keeps the protected body out of public article data and retries an interrupt
     expect.objectContaining({
       id: "subject",
       socialModuleProfileId: profileId,
-      data: expect.objectContaining({ visibility: "private", productIds: [] }),
+      data: expect.objectContaining({ requestId: expect.any(String) }),
     }),
   ]);
   const writes = jest
-    .mocked(subjectApi.createPublicationWidget)
+    .mocked(subjectApi.createArticleWidget)
     .mock.calls.map(([request]) => request.data);
-  expect(writes[0].description.en).toContain("Protected contents");
+  expect(writes[0].visibility).toBe("public");
+  expect(writes[0].description.en).toContain("Public opening");
+  expect(writes[1].visibility).toBe("private");
+  expect(writes[1].description.en).toContain("Protected contents");
   expect(
     writes
-      .slice(1)
+      .slice(2)
       .map((widget) => widget.material?.items[0].fileStorageModuleFileId),
   ).toEqual([savedFile.id, savedAppendix.id]);
   expect(JSON.stringify(create.mock.calls[0][0])).not.toContain("notes.txt");
   expect(JSON.stringify(create.mock.calls[0][0])).not.toContain("appendix.txt");
   expect(
-    jest
-      .mocked(subjectApi.uploadPublicationFile)
-      .mock.calls.map(([request]) => ({
-        articleId: request.articleId,
-        name: request.data.file.name,
-        orderIndex: request.data.orderIndex,
-      })),
+    jest.mocked(subjectApi.uploadArticleFile).mock.calls.map(([request]) => ({
+      articleId: request.articleId,
+      name: request.data.file.name,
+      orderIndex: request.data.orderIndex,
+    })),
   ).toEqual([
     { articleId, name: file.name, orderIndex: 0 },
     { articleId, name: appendix.name, orderIndex: 1 },
@@ -324,13 +410,21 @@ it("keeps the protected body out of public article data and retries an interrupt
 
 it("requires closed material before publishing a paid article", async () => {
   const productId = "2b6d59d5-f821-4aeb-98b2-ceedb48610b6";
-  jest.mocked(subjectApi.publicationProducts).mockReturnValue({
-    data: {
-      products: [{ productId, title: { en: "Series pass" }, type: "one_off" }],
-      stores: [],
-      currencies: [],
-    },
-  } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
+  jest
+    .mocked(
+      subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind,
+    )
+    .mockReturnValue({
+      data: {
+        products: [
+          { productId, title: { en: "Series pass" }, type: "one_off" },
+        ],
+        stores: [],
+        currencies: [],
+      },
+    } as unknown as ReturnType<
+      typeof subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind
+    >);
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
 
   fireEvent.click(screen.getByRole("radio", { name: /Paid blocks/ }));
@@ -353,17 +447,23 @@ it("requires closed material before publishing a paid article", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Use the lock on the right to restrict at least one block.",
   );
-  expect(subjectApi.createPublication).not.toHaveBeenCalled();
+  expect(subjectApi.createArticle).not.toHaveBeenCalled();
 });
 
 it("shows an empty store only inside the product picker, without store navigation", async () => {
   const user = userEvent.setup();
-  jest.mocked(subjectApi.publicationProducts).mockReturnValue({
-    data: {
-      stores: [{ id: "empty", title: { ru: "Студия" }, slug: "studio" }],
-      products: [],
-    },
-  } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
+  jest
+    .mocked(
+      subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind,
+    )
+    .mockReturnValue({
+      data: {
+        stores: [{ id: "empty", title: { ru: "Студия" }, slug: "studio" }],
+        products: [],
+      },
+    } as unknown as ReturnType<
+      typeof subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind
+    >);
   render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
   await user.click(screen.getByRole("radio", { name: "Платные блоки" }));
   const group = within(
@@ -383,32 +483,38 @@ it("keeps products from multiple stores selected and lists a shared product only
     title: { en: "Print edition" },
     type: "one_off",
   };
-  jest.mocked(subjectApi.publicationProducts).mockReturnValue({
-    data: {
-      stores: [
-        { id: "a", title: { en: "Bookshop" }, slug: "books" },
-        { id: "b", title: { en: "Studio" }, slug: "studio" },
-      ],
-      products: [
-        { ...book, storeId: "a", offerId: "first" },
-        { ...book, storeId: "b", offerId: "second" },
-        {
-          productId: "download",
-          storeId: "a",
-          offerId: "third",
-          title: { en: "Digital edition" },
-          type: "one_off",
-        },
-        {
-          productId: "pass",
-          storeId: "b",
-          offerId: "fourth",
-          title: { en: "Monthly pass" },
-          type: "subscription",
-        },
-      ],
-    },
-  } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
+  jest
+    .mocked(
+      subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind,
+    )
+    .mockReturnValue({
+      data: {
+        stores: [
+          { id: "a", title: { en: "Bookshop" }, slug: "books" },
+          { id: "b", title: { en: "Studio" }, slug: "studio" },
+        ],
+        products: [
+          { ...book, storeId: "a", offerId: "first" },
+          { ...book, storeId: "b", offerId: "second" },
+          {
+            productId: "download",
+            storeId: "a",
+            offerId: "third",
+            title: { en: "Digital edition" },
+            type: "one_off",
+          },
+          {
+            productId: "pass",
+            storeId: "b",
+            offerId: "fourth",
+            title: { en: "Monthly pass" },
+            type: "subscription",
+          },
+        ],
+      },
+    } as unknown as ReturnType<
+      typeof subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind
+    >);
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
   fireEvent.click(screen.getByRole("radio", { name: "Paid blocks" }));
   const open = () =>
@@ -444,24 +550,30 @@ it("keeps products from multiple stores selected and lists a shared product only
 
 it("filters access products in Russian and supports keyboard selection and removal", async () => {
   const user = userEvent.setup();
-  jest.mocked(subjectApi.publicationProducts).mockReturnValue({
-    data: {
-      products: [
-        {
-          productId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b6",
-          slug: "editing-guide",
-          title: { en: "Editing guide", ru: "Руководство по редактуре" },
-          type: "one_off",
-        },
-        {
-          productId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b7",
-          slug: "studio-pass",
-          title: { en: "Studio subscription", ru: "Абонемент студии" },
-          type: "subscription",
-        },
-      ],
-    },
-  } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
+  jest
+    .mocked(
+      subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind,
+    )
+    .mockReturnValue({
+      data: {
+        products: [
+          {
+            productId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b6",
+            slug: "editing-guide",
+            title: { en: "Editing guide", ru: "Руководство по редактуре" },
+            type: "one_off",
+          },
+          {
+            productId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b7",
+            slug: "studio-pass",
+            title: { en: "Studio subscription", ru: "Абонемент студии" },
+            type: "subscription",
+          },
+        ],
+      },
+    } as unknown as ReturnType<
+      typeof subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind
+    >);
   render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
 
   const sidebar = screen.getByRole("complementary", {
@@ -524,24 +636,27 @@ it("loads saved protected titles and edits their text without requiring the titl
   const old = {
     ...publication,
     description: { en: rich, ru: "" },
-    privateWidgets: [
+    widgets: [
+      opening,
       {
+        websiteBuilderModuleWidgetId: crypto.randomUUID(),
+        visibility: "private" as const,
         placementId,
-        orderIndex: 0,
+        orderIndex: 1,
         title: { en: "Saved heading", ru: "" },
         description: { en: rich, ru: "" },
       },
     ],
   };
-  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+  jest.mocked(subjectApi.articleWorkspace).mockReturnValue({
     data: {
       profiles: [{ id: profileId, title: { en: "Test author", ru: "" } }],
       articles: [old],
       article: old,
     },
-  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
-  jest.mocked(subjectApi.updatePublication).mockResolvedValue(old);
-  jest.mocked(subjectApi.updatePublicationWidget).mockResolvedValue(old);
+  } as unknown as ReturnType<typeof subjectApi.articleWorkspace>);
+  jest.mocked(subjectApi.updateArticle).mockResolvedValue(old);
+  jest.mocked(subjectApi.updateArticleWidget).mockResolvedValue(old);
   render(
     <ClientComponent
       language="ru"
@@ -576,7 +691,7 @@ it("loads saved protected titles and edits their text without requiring the titl
   fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
 
   await waitFor(() =>
-    expect(subjectApi.updatePublicationWidget).toHaveBeenCalledWith(
+    expect(subjectApi.updateArticleWidget).toHaveBeenCalledWith(
       expect.objectContaining({
         articleId,
         placementId,
@@ -595,7 +710,8 @@ function renderSavedEditor(
   options: {
     title?: string;
     hidden?: boolean;
-    material?: IPublicationDetail["privateWidgets"][number]["material"];
+    legacyPhotoCaption?: { en: string; ru: string };
+    material?: IPublicationDetail["widgets"][number]["material"];
   } = {},
 ) {
   const rich = JSON.stringify({
@@ -604,7 +720,7 @@ function renderSavedEditor(
       { type: "paragraph", content: [{ type: "text", text: "Section" }] },
     ],
   });
-  const videoId = "72b31919-637c-4a46-824c-c9f0873201d5";
+  const mediaId = "72b31919-637c-4a46-824c-c9f0873201d5";
   const firstPlacement = "2b6d59d5-f821-4aeb-98b2-ceedb48610b6";
   const secondPlacement = "8e18b55c-146a-4f07-841d-461b62f284af";
   const savedArticle: IPublicationDetail = {
@@ -613,35 +729,43 @@ function renderSavedEditor(
     visibility: "private",
     description: { en: rich, ru: "" },
     productIds: [],
-    privateWidgets: [
+    widgets: [
+      opening,
       {
+        websiteBuilderModuleWidgetId: crypto.randomUUID(),
+        visibility: "private" as const,
         placementId: firstPlacement,
-        orderIndex: 0,
+        orderIndex: 1,
         title: { en: options.title ?? "", ru: "" },
-        description: { en: "", ru: "" },
+        description: options.legacyPhotoCaption
+          ? { en: rich, ru: richText("Раздел") }
+          : { en: "", ru: "" },
+        caption: options.legacyPhotoCaption,
         material: options.material ?? {
           kind: "media",
           items: [
             {
               relationId: "99588c7a-0d39-4438-b667-ab20cbb3ef00",
-              fileStorageModuleFileId: videoId,
+              fileStorageModuleFileId: mediaId,
             },
           ],
         },
       },
       {
+        websiteBuilderModuleWidgetId: crypto.randomUUID(),
+        visibility: "private" as const,
         placementId: secondPlacement,
-        orderIndex: 1,
+        orderIndex: 2,
         title: { en: "", ru: "" },
         description: { en: rich, ru: "" },
       },
     ],
     privateFiles: [
       {
-        id: videoId,
+        id: mediaId,
         orderIndex: 0,
-        name: "section.mp4",
-        mimeType: "video/mp4",
+        name: options.legacyPhotoCaption ? "section.avif" : "section.mp4",
+        mimeType: options.legacyPhotoCaption ? "image/avif" : "video/mp4",
         purpose: "material",
       },
       {
@@ -652,17 +776,23 @@ function renderSavedEditor(
       },
     ],
   };
-  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+  jest.mocked(subjectApi.articleWorkspace).mockReturnValue({
     data: {
       profiles: [{ id: profileId, title: { en: "Editor", ru: "" } }],
       articles: [savedArticle],
       article: savedArticle,
     },
-  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
-  jest.mocked(subjectApi.updatePublication).mockResolvedValue(savedArticle);
+  } as unknown as ReturnType<typeof subjectApi.articleWorkspace>);
+  jest.mocked(subjectApi.updateArticle).mockResolvedValue(savedArticle);
   jest
-    .mocked(subjectApi.updatePublicationWidget)
-    .mockResolvedValue(savedArticle);
+    .mocked(subjectApi.deleteArticleWidget)
+    .mockImplementation(async ({ placementId }) => ({
+      ...savedArticle,
+      widgets: savedArticle.widgets
+        .filter((row) => row.placementId !== placementId)
+        .map((row, orderIndex) => ({ ...row, orderIndex })),
+    }));
+  jest.mocked(subjectApi.updateArticleWidget).mockResolvedValue(savedArticle);
   render(
     <ClientComponent
       language="en"
@@ -677,11 +807,11 @@ it("keeps a draft private during a failed protected edit and publishes only afte
   const user = userEvent.setup();
   const { savedArticle } = renderSavedEditor({ hidden: true });
   const update = jest
-    .mocked(subjectApi.updatePublication)
-    .mockResolvedValueOnce(savedArticle)
+    .mocked(subjectApi.updateArticle)
+
     .mockResolvedValueOnce({ ...savedArticle, variant: publication.variant });
   jest
-    .mocked(subjectApi.updatePublicationWidget)
+    .mocked(subjectApi.updateArticleWidget)
     .mockRejectedValueOnce(new Error("Interrupted"));
   fireEvent.change(screen.getByRole("textbox", { name: "Text 3" }), {
     target: { value: "Edited section" },
@@ -690,17 +820,42 @@ it("keeps a draft private during a failed protected edit and publishes only afte
   await user.click(screen.getByRole("button", { name: "Publish article" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("still a draft");
   expect(screen.queryByRole("link", { name: "Open article" })).toBeNull();
-  expect(update.mock.calls.map(([request]) => request.data.hidden)).toEqual([
-    true,
-  ]);
+  expect(update).not.toHaveBeenCalled();
+
   await user.click(screen.getByRole("button", { name: "Retry" }));
   expect(
     await screen.findByRole("link", { name: "Open article" }),
   ).toBeVisible();
-  expect(update.mock.calls.map(([request]) => request.data.hidden)).toEqual([
-    true,
-    false,
-  ]);
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledWith(
+    expect.objectContaining({ data: { status: "published" } }),
+  );
+});
+
+it("moves a bilingual caption from a legacy text block onto its AVIF link when edited", async () => {
+  const { savedArticle, firstPlacement } = renderSavedEditor({
+    legacyPhotoCaption: { en: "Preview", ru: "Превью" },
+  });
+  fireEvent.change(screen.getByDisplayValue("Preview"), {
+    target: { value: "Request Insights" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("Changes saved.");
+  const [edit] = jest.mocked(subjectApi.updateArticleWidget).mock.calls[0];
+  expect(edit.placementId).toBe(firstPlacement);
+  expect(edit.data.description).toEqual(savedArticle.widgets[1].description);
+  expect(edit.data.caption).toEqual({});
+  expect(edit.data.material).toEqual({
+    kind: "media",
+    items: [
+      {
+        fileStorageModuleFileId: savedArticle.privateFiles[0].id,
+        description: { en: "Request Insights", ru: "Превью" },
+      },
+    ],
+  });
+  expect(subjectApi.uploadArticleFile).not.toHaveBeenCalled();
+  expect(subjectApi.updateArticleWidgetVisibility).not.toHaveBeenCalled();
 });
 
 it("uploads only the final selection to the existing media block", async () => {
@@ -710,21 +865,19 @@ it("uploads only the final selection to the existing media block", async () => {
   const replacement = new File(["new video"], "final.mp4", {
     type: "video/mp4",
   });
-  const upload = jest
-    .mocked(subjectApi.uploadPublicationFile)
-    .mockResolvedValue({
-      ...savedArticle,
-      privateFiles: [
-        ...savedArticle.privateFiles,
-        {
-          id: newId,
-          name: replacement.name,
-          mimeType: replacement.type,
-          orderIndex: 2,
-          purpose: "material",
-        },
-      ],
-    });
+  const upload = jest.mocked(subjectApi.uploadArticleFile).mockResolvedValue({
+    ...savedArticle,
+    privateFiles: [
+      ...savedArticle.privateFiles,
+      {
+        id: newId,
+        name: replacement.name,
+        mimeType: replacement.type,
+        orderIndex: 2,
+        purpose: "material",
+      },
+    ],
+  });
   await user.upload(
     screen.getByLabelText("Replace file"),
     new File(["first"], "discard.mp4", { type: "video/mp4" }),
@@ -744,7 +897,7 @@ it("uploads only the final selection to the existing media block", async () => {
     orderIndex: 2,
   });
   expect(
-    jest.mocked(subjectApi.updatePublicationWidget).mock.calls[0][0],
+    jest.mocked(subjectApi.updateArticleWidget).mock.calls[0][0],
   ).toMatchObject({
     placementId: firstPlacement,
     data: {
@@ -760,12 +913,12 @@ it("removes a cleared media-only section without uploading or replacing other fi
   );
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await screen.findByText("Changes saved.");
-  expect(
-    jest.mocked(subjectApi.updatePublication).mock.calls[0][0].data
-      .removedPlacementIds,
-  ).toEqual([firstPlacement]);
-  expect(subjectApi.uploadPublicationFile).not.toHaveBeenCalled();
-  expect(subjectApi.updatePublicationWidget).not.toHaveBeenCalled();
+  expect(subjectApi.deleteArticleWidget).toHaveBeenCalledWith(
+    expect.objectContaining({ placementId: firstPlacement }),
+  );
+
+  expect(subjectApi.uploadArticleFile).not.toHaveBeenCalled();
+  expect(subjectApi.updateArticleWidget).not.toHaveBeenCalled();
   expect(document.body).toHaveTextContent("notes.pdf");
 });
 
@@ -787,8 +940,10 @@ it("requires unavailable legacy products to be removed before saving several acc
     ...legacy,
     description: { en: rich, ru: "" },
     productId: staleProduct,
-    privateWidgets: [
+    widgets: [
       {
+        websiteBuilderModuleWidgetId: crypto.randomUUID(),
+        visibility: "private" as const,
         orderIndex: 0,
         title: { en: "Saved heading", ru: "" },
         description: { en: rich, ru: "" },
@@ -796,36 +951,44 @@ it("requires unavailable legacy products to be removed before saving several acc
       },
     ],
   };
-  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+  jest.mocked(subjectApi.articleWorkspace).mockReturnValue({
     data: {
       profiles: [{ id: profileId, title: { en: "Test author" } }],
       articles: [old],
       article: old,
     },
-  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
-  jest.mocked(subjectApi.publicationProducts).mockReturnValue({
-    data: {
-      products: [
-        {
-          productId: firstProduct,
-          title: { en: "Series pass" },
-          type: "one_off",
-        },
-        {
-          productId: secondProduct,
-          title: { en: "Studio subscription" },
-          type: "subscription",
-        },
-      ],
-      stores: [],
-      currencies: [],
-    },
-  } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
-  const update = jest.mocked(subjectApi.updatePublication).mockResolvedValue({
-    ...old,
-    productIds: [firstProduct, secondProduct],
-    productId: null,
-  });
+  } as unknown as ReturnType<typeof subjectApi.articleWorkspace>);
+  jest
+    .mocked(
+      subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind,
+    )
+    .mockReturnValue({
+      data: {
+        products: [
+          {
+            productId: firstProduct,
+            title: { en: "Series pass" },
+            type: "one_off",
+          },
+          {
+            productId: secondProduct,
+            title: { en: "Studio subscription" },
+            type: "subscription",
+          },
+        ],
+        stores: [],
+        currencies: [],
+      },
+    } as unknown as ReturnType<
+      typeof subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind
+    >);
+  const update = jest
+    .mocked(subjectApi.updateArticleAccessProducts)
+    .mockResolvedValue({
+      ...old,
+      productIds: [firstProduct, secondProduct],
+      productId: null,
+    });
   render(
     <ClientComponent
       language="en"
@@ -897,7 +1060,7 @@ it("previews the draft in the SEO language and falls back to the public title an
   fill("Метаописание", "");
   expect(preview).toHaveTextContent("Город — SinglePageStartup");
   expect(preview).toHaveTextContent("Летние прогулки");
-  expect(subjectApi.createPublication).not.toHaveBeenCalled();
+  expect(subjectApi.createArticle).not.toHaveBeenCalled();
 });
 
 it("limits new SEO text in each language without cutting a previously saved translation", async () => {
@@ -909,13 +1072,13 @@ it("limits new SEO text in each language without cutting a previously saved tran
       description: { en: "B".repeat(200) },
     },
   };
-  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+  jest.mocked(subjectApi.articleWorkspace).mockReturnValue({
     data: {
       profiles: [{ id: profileId, title: { en: "Writer" } }],
       articles: [old],
       article: old,
     },
-  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
+  } as unknown as ReturnType<typeof subjectApi.articleWorkspace>);
   render(
     <ClientComponent
       language="en"
@@ -946,37 +1109,39 @@ it("limits new SEO text in each language without cutting a previously saved tran
 
 it("points to the failing field in Russian and accepts the corrected single-language draft", async () => {
   jest
-    .mocked(subjectApi.createPublication)
+    .mocked(subjectApi.createArticle)
     .mockResolvedValue({ ...publication, visibility: "public" });
   render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
   const submit = screen.getByRole("button", { name: "Опубликовать статью" });
   fireEvent.change(screen.getByRole("textbox", { name: "Заголовок" }), {
     target: { value: "Новости" },
   });
-  fireEvent.change(screen.getByRole("textbox", { name: "Текст статьи" }), {
-    target: { value: "Новый текст" },
-  });
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Вступление для всех читателей" }),
+    {
+      target: { value: "Новый текст" },
+    },
+  );
   const summary = screen.getByRole("textbox", { name: "Краткое описание" });
   fireEvent.change(summary, { target: { value: "А".repeat(501) } });
   fireEvent.click(submit);
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Краткое описание. Сократите описание до 500 символов.",
   );
-  expect(subjectApi.createPublication).not.toHaveBeenCalled();
+  expect(subjectApi.createArticle).not.toHaveBeenCalled();
   fireEvent.change(summary, { target: { value: "Небольшое описание" } });
   fireEvent.click(submit);
   await waitFor(() =>
-    expect(subjectApi.createPublication).toHaveBeenCalledTimes(1),
+    expect(subjectApi.createArticle).toHaveBeenCalledTimes(1),
   );
   expect(
-    jest.mocked(subjectApi.createPublication).mock.calls[0][0].data,
+    jest.mocked(subjectApi.createArticle).mock.calls[0][0].data,
   ).toMatchObject({
     title: { ru: "Новости" },
-    productIds: [],
-    visibility: "public",
+    description: { ru: expect.stringContaining("Новый текст") },
   });
   expect(
-    jest.mocked(subjectApi.createPublication).mock.calls[0][0].data.title,
+    jest.mocked(subjectApi.createArticle).mock.calls[0][0].data.title,
   ).not.toHaveProperty("en");
 });
 
@@ -1017,8 +1182,8 @@ it("leaves the draft intact on cancellation and restores a confirmed removal bef
   fireEvent.click(screen.getByRole("button", { name: "Restore section 1" }));
   expect(fields()[0]).toHaveValue("First");
   expect(fields()[1]).toHaveValue("Second");
-  expect(subjectApi.updatePublication).not.toHaveBeenCalled();
-  expect(subjectApi.createPublication).not.toHaveBeenCalled();
+  expect(subjectApi.updateArticle).not.toHaveBeenCalled();
+  expect(subjectApi.createArticle).not.toHaveBeenCalled();
 });
 
 it("removes only the requested saved placement, even on a retry", async () => {
@@ -1029,6 +1194,8 @@ it("removes only the requested saved placement, even on a retry", async () => {
     ],
   });
   const first = {
+    websiteBuilderModuleWidgetId: crypto.randomUUID(),
+    visibility: "private" as const,
     orderIndex: 2,
     placementId: "8e18b55c-146a-4f07-841d-461b62f284af",
     title: { en: "First", ru: "" },
@@ -1043,19 +1210,22 @@ it("removes only the requested saved placement, even on a retry", async () => {
   const old = {
     ...publication,
     description: { en: rich, ru: "" },
-    privateWidgets: [first, last],
+    widgets: [opening, first, last],
   };
-  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+  jest.mocked(subjectApi.articleWorkspace).mockReturnValue({
     data: {
       profiles: [{ id: profileId, title: { en: "Writer" } }],
       articles: [old],
       article: old,
     },
-  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
+  } as unknown as ReturnType<typeof subjectApi.articleWorkspace>);
   jest
-    .mocked(subjectApi.updatePublication)
+    .mocked(subjectApi.deleteArticleWidget)
     .mockRejectedValueOnce(new Error("lost response"))
-    .mockResolvedValue({ ...old, privateWidgets: [last] });
+    .mockResolvedValue({
+      ...old,
+      widgets: [opening, { ...last, orderIndex: 1 }],
+    });
   render(
     <ClientComponent
       language="en"
@@ -1065,7 +1235,7 @@ it("removes only the requested saved placement, even on a retry", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Remove section 2" }));
   confirmRemoval(2);
-  expect(subjectApi.updatePublication).not.toHaveBeenCalled();
+  expect(subjectApi.updateArticle).not.toHaveBeenCalled();
   expect(screen.getByRole("radio", { name: "Public article" })).toBeDisabled();
   expect(screen.getByRole("textbox", { name: "Section title" })).toHaveValue(
     "Last",
@@ -1074,13 +1244,13 @@ it("removes only the requested saved placement, even on a retry", async () => {
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await screen.findByText("Changes saved.");
-  expect(subjectApi.updatePublication).toHaveBeenCalledTimes(2);
-  for (const [request] of jest.mocked(subjectApi.updatePublication).mock
+  expect(subjectApi.deleteArticleWidget).toHaveBeenCalledTimes(2);
+  for (const [request] of jest.mocked(subjectApi.deleteArticleWidget).mock
     .calls) {
-    expect(request.data.removedPlacementIds).toEqual([first.placementId]);
-    expect(request.data.visibility).toBe("private");
+    expect(request.placementId).toBe(first.placementId);
   }
-  expect(subjectApi.createPublicationWidget).not.toHaveBeenCalled();
+
+  expect(subjectApi.createArticleWidget).not.toHaveBeenCalled();
   expect(
     screen.queryByRole("button", { name: /Restore section/ }),
   ).not.toBeInTheDocument();
@@ -1104,15 +1274,17 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
     ],
   };
   const upload = jest
-    .mocked(subjectApi.uploadPublicationFile)
+    .mocked(subjectApi.uploadArticleFile)
     .mockResolvedValue(withFile);
   const save = jest
-    .mocked(subjectApi.createPublicationWidget)
+    .mocked(subjectApi.createArticleWidget)
     .mockRejectedValueOnce(new Error("lost widget response"))
     .mockImplementationOnce(async ({ data }) => ({
       ...withFile,
-      privateWidgets: [
+      widgets: [
         {
+          websiteBuilderModuleWidgetId: crypto.randomUUID(),
+          visibility: "private" as const,
           placementId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b6",
           orderIndex: data.orderIndex,
           title: { en: "", ru: "" },
@@ -1122,7 +1294,7 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
       ],
     }));
   const create = jest
-    .mocked(subjectApi.createPublication)
+    .mocked(subjectApi.createArticle)
     .mockResolvedValue(publication);
 
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
@@ -1130,23 +1302,22 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
     target: { value: "A private slide" },
   });
   await user.click(screen.getByRole("radio", { name: "Private blocks" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Article body" }), {
-    target: { value: "Public opening" },
-  });
+  introduction();
+
   await user.click(
     screen.getByRole("button", { name: "Insert Photo carousel" }),
   );
-  expect(subjectApi.createPublication).not.toHaveBeenCalled();
+  expect(subjectApi.createArticle).not.toHaveBeenCalled();
   const file = new File(["synthetic contents"], "slide.png", {
     type: "image/png",
   });
   await user.upload(screen.getByLabelText("Select block file"), file);
   await user.click(screen.getByRole("button", { name: "Remove carousel" }));
   expect(
-    screen.getByRole("alertdialog", { name: "Remove section 2?" }),
+    screen.getByRole("alertdialog", { name: "Remove section 1?" }),
   ).toBeVisible();
   await user.keyboard("{Escape}");
-  await user.click(screen.getByRole("button", { name: "Restrict block 2" }));
+  await user.click(screen.getByRole("button", { name: "Restrict block 1" }));
   expect(screen.queryByRole("textbox", { name: "Item title" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Publish article" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -1172,8 +1343,7 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
     expect.objectContaining({
       data: expect.objectContaining({
         title: { en: "A private slide" },
-        description: { en: expect.stringContaining("Public opening") },
-        visibility: "private",
+        description: { en: expect.stringContaining("Public teaser") },
       }),
     }),
   ]);
@@ -1236,38 +1406,55 @@ it("chooses one block per action, rejects mixed carousel uploads and keeps the d
   fireEvent.click(screen.getByRole("button", { name: "Move section up 2" }));
   expect(screen.getByRole("group", { name: "Divider 1" })).toBeVisible();
   expect(screen.getByRole("group", { name: "Photo carousel 2" })).toBeVisible();
-  expect(subjectApi.createPublication).not.toHaveBeenCalled();
+  expect(subjectApi.createArticle).not.toHaveBeenCalled();
+});
+
+it("adds multiple photos to one new block and removes the first photo with its caption before upload", async () => {
+  const user = userEvent.setup();
+  mockPhotoDraft();
+  render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  introduction();
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+    target: { value: "A photo essay" },
+  });
+  await user.click(screen.getByRole("button", { name: "Insert Photo" }));
+  const first = new File(["morning"], "early.png", { type: "image/png" });
+  const last = new File(["evening"], "late.avif", { type: "image/avif" });
+  await user.upload(screen.getByLabelText("Select block file"), [first, last]);
+  const captions = screen.getAllByRole("textbox", {
+    name: "Photo description",
+  });
+  expect(captions).toHaveLength(2);
+  await user.type(captions[0], "Sunrise");
+  await user.type(captions[1], "Sunset");
+  await user.click(screen.getAllByRole("button", { name: "Delete file" })[0]);
+  expect(
+    screen.getByRole("textbox", { name: "Photo description" }),
+  ).toHaveValue("Sunset");
+  await user.click(screen.getByRole("button", { name: "Publish article" }));
+  await screen.findByText("Changes saved.");
+  const upload = jest.mocked(subjectApi.uploadArticleFile);
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(upload.mock.calls[0][0].data.file).toBe(last);
+  expect(
+    jest.mocked(subjectApi.createArticleWidget).mock.calls[0][0].data.material
+      ?.items,
+  ).toEqual([
+    {
+      fileStorageModuleFileId: expect.any(String),
+      description: { en: "Sunset" },
+    },
+  ]);
 });
 
 it("publishes only photos still in the article and retries with the same draft identity", async () => {
-  const saved = {
-    ...publication,
-    visibility: "public" as const,
-    description: {
-      ...publication.description,
-      en: JSON.stringify({
-        type: "doc",
-        content: [
-          {
-            type: "image",
-            attrs: {
-              src:
-                "/public/file-storage/dynamic/publication-images/" +
-                articleId +
-                ".webp",
-              alt: "",
-            },
-          },
-        ],
-      }),
-    },
-  };
+  mockPhotoDraft();
   jest
-    .mocked(subjectApi.createPublication)
-    .mockRejectedValueOnce(new Error("Lost response"))
-    .mockResolvedValueOnce(saved);
-  jest.mocked(subjectApi.updatePublication).mockResolvedValueOnce(saved);
+    .mocked(subjectApi.createArticle)
+    .mockRejectedValueOnce(new Error("Lost response"));
+
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  introduction();
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
     target: { value: "A photo essay" },
   });
@@ -1281,24 +1468,15 @@ it("publishes only photos still in the article and retries with the same draft i
   fireEvent.change(screen.getByLabelText("Replace file"), {
     target: { files: [replacement] },
   });
-  expect(subjectApi.createPublication).not.toHaveBeenCalled();
+  expect(subjectApi.createArticle).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Publish article" }));
   const retry = await screen.findByRole("button", { name: "Retry" });
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
-  const first = jest.mocked(subjectApi.createPublication).mock.calls[0][0];
+  const first = jest.mocked(subjectApi.createArticle).mock.calls[0][0];
   expect(first.data.requestId).toEqual(expect.stringMatching(/\S/));
-  expect(first.inlineImages).toHaveLength(1);
-  expect(first.inlineImages?.[0].file).toBe(replacement);
-  expect(JSON.parse(first.data.description.en ?? "")).toEqual({
-    type: "doc",
-    content: [
-      {
-        type: "image",
-        attrs: { src: "draft:" + first.inlineImages?.[0].id, alt: "" },
-      },
-    ],
-  });
-  expect(JSON.stringify(first.data)).not.toContain("blob:");
+  expect(JSON.stringify(first.data)).not.toContain("draft:");
+  expect(first.data.description.en).toContain("Public teaser");
+
   fireEvent.click(retry);
   expect(await screen.findByText("Changes saved.")).toBeVisible();
   expect(screen.queryByText("removed.png")).toBeNull();
@@ -1307,18 +1485,18 @@ it("publishes only photos still in the article and retries with the same draft i
   );
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(await screen.findByText("Changes saved.")).toBeVisible();
-  expect(jest.mocked(subjectApi.createPublication).mock.calls).toEqual([
+  expect(jest.mocked(subjectApi.createArticle).mock.calls).toEqual([
     [first],
     [first],
   ]);
-  expect(subjectApi.uploadPublicationFile).not.toHaveBeenCalled();
-  const update = jest.mocked(subjectApi.updatePublication).mock.calls[0][0];
-  expect(update.articleId).toEqual(articleId);
-  expect(update.inlineImages).toBeUndefined();
-  expect(update.data.description.en).toEqual(saved.description.en);
+  expect(subjectApi.uploadArticleFile).toHaveBeenCalledTimes(1);
+  expect(
+    jest.mocked(subjectApi.uploadArticleFile).mock.calls[0][0].data.file,
+  ).toBe(replacement);
+  expect(subjectApi.createArticleWidget).toHaveBeenCalledTimes(1);
 });
 
-it("sends a public photo and a locked photo to their respective storage operations", async () => {
+it("uploads both photos and assigns access on each placement", async () => {
   const user = userEvent.setup();
   const publicPhoto = new File(["public photo"], "public.png", {
     type: "image/png",
@@ -1326,36 +1504,10 @@ it("sends a public photo and a locked photo to their respective storage operatio
   const protectedPhoto = new File(["protected photo"], "protected.png", {
     type: "image/png",
   });
-  const fileId = "72b31919-637c-4a46-824c-c9f0873201d5";
-  const withFile = {
-    ...publication,
-    privateFiles: [
-      {
-        id: fileId,
-        orderIndex: 0,
-        name: protectedPhoto.name,
-        mimeType: protectedPhoto.type,
-      },
-    ],
-  };
-  jest.mocked(subjectApi.createPublication).mockResolvedValue(publication);
-  jest.mocked(subjectApi.uploadPublicationFile).mockResolvedValue(withFile);
-  jest
-    .mocked(subjectApi.createPublicationWidget)
-    .mockImplementation(async ({ data }) => ({
-      ...withFile,
-      privateWidgets: [
-        {
-          placementId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b6",
-          orderIndex: data.orderIndex,
-          title: { en: "", ru: "" },
-          description: { en: "", ru: "" },
-          material: data.material ?? undefined,
-        },
-      ],
-    }));
+  mockPhotoDraft();
 
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  introduction();
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
     target: { value: "A private photo essay" },
   });
@@ -1372,83 +1524,83 @@ it("sends a public photo and a locked photo to their respective storage operatio
       name: /Section title|Article continuation/,
     }),
   ).toBeNull();
-  expect(subjectApi.createPublication).not.toHaveBeenCalled();
+  expect(subjectApi.createArticle).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Publish article" }));
 
   expect(await screen.findByText("Changes saved.")).toBeVisible();
-  const request = jest.mocked(subjectApi.createPublication).mock.calls[0][0];
-  expect(request.inlineImages).toHaveLength(1);
-  expect(request.inlineImages?.[0].file).toBe(publicPhoto);
-  expect(JSON.parse(request.data.description.en ?? "")).toEqual({
-    type: "doc",
-    content: [
-      {
-        type: "image",
-        attrs: { src: "draft:" + request.inlineImages?.[0].id, alt: "" },
-      },
-      { type: "protectedBlock", attrs: { orderIndex: 1 } },
-    ],
-  });
-  const uploads = jest.mocked(subjectApi.uploadPublicationFile).mock.calls;
-  expect(uploads).toHaveLength(1);
-  expect(uploads[0][0]).toMatchObject({ articleId, data: { orderIndex: 0 } });
-  expect(uploads[0][0].data.file).toBe(protectedPhoto);
-  expect(subjectApi.createPublicationWidget).toHaveBeenCalledWith(
-    expect.objectContaining({
-      articleId,
-      data: expect.objectContaining({
-        material: {
-          kind: "media",
-          items: [{ fileStorageModuleFileId: fileId }],
-        },
-      }),
-    }),
-  );
+  const request = jest.mocked(subjectApi.createArticle).mock.calls[0][0];
+  expect(request.data.description.en).toContain("Public teaser");
+  expect(JSON.stringify(request.data)).not.toContain("protectedBlock");
+  const uploads = jest
+    .mocked(subjectApi.uploadArticleFile)
+    .mock.calls.map(([r]) => r.data.file);
+  expect(uploads).toEqual([publicPhoto, protectedPhoto]);
+  const widgets = jest
+    .mocked(subjectApi.createArticleWidget)
+    .mock.calls.map(([r]) => r.data);
+  expect(widgets.map((w) => w.visibility)).toEqual(["public", "private"]);
+  expect(
+    new Set(widgets.map((w) => w.material?.items[0].fileStorageModuleFileId))
+      .size,
+  ).toBe(2);
 });
 
 it("shows the same public blocks in both languages and keeps a missing translation in its original position", async () => {
   const user = userEvent.setup();
-  const doc = (label: string) => ({
-    type: "paragraph",
-    content: [{ type: "text", text: label }],
-  });
-  const photo = (alt: string) => ({
-    type: "image",
-    attrs: {
-      src: "/public/file-storage/dynamic/publication-images/72b31919-637c-4a46-824c-c9f0873201d5.webp",
-      alt,
-    },
-  });
-  const article = {
+  const file = crypto.randomUUID();
+  const article: IPublicationDetail = {
     ...publication,
-    visibility: "public" as const,
-    title: { en: "Title", ru: "Статья" },
-    description: {
-      ru: JSON.stringify({
-        type: "doc",
-        attrs: { textBlockStarts: [1] },
-        content: [doc("Раз"), doc("Два"), photo("Подпись")],
-      }),
-      en: JSON.stringify({
-        type: "doc",
-        attrs: { missingTextBlocks: [0] },
-        content: [doc("Two"), photo("Caption")],
-      }),
-    },
+    visibility: "public",
+    title: { ru: "Статья", en: "Title" },
+    description: { ru: richText("Введение"), en: richText("Intro") },
+    privateFiles: [
+      {
+        id: file,
+        name: "photo.jpg",
+        mimeType: "image/jpeg",
+        purpose: "material",
+        orderIndex: 0,
+      },
+    ],
+    widgets: [
+      { ...opening, description: { en: "", ru: richText("Раз") } },
+      {
+        ...opening,
+        placementId: crypto.randomUUID(),
+        websiteBuilderModuleWidgetId: crypto.randomUUID(),
+        orderIndex: 1,
+        description: { en: richText("Two"), ru: richText("Два") },
+      },
+      {
+        ...opening,
+        placementId: crypto.randomUUID(),
+        websiteBuilderModuleWidgetId: crypto.randomUUID(),
+        orderIndex: 2,
+        description: { en: "", ru: "" },
+        caption: { en: "Caption", ru: "Подпись" },
+        material: { kind: "media", items: [{ fileStorageModuleFileId: file }] },
+      },
+    ],
   };
-  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+
+  jest.mocked(subjectApi.articleWorkspace).mockReturnValue({
     data: {
       profiles: [{ id: profileId, title: { en: "Author" } }],
       articles: [article],
       article,
     },
-  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
+  } as unknown as ReturnType<typeof subjectApi.articleWorkspace>);
   jest
-    .mocked(subjectApi.updatePublication)
-    .mockImplementation(async ({ data }) => ({
+    .mocked(subjectApi.updateArticleWidget)
+    .mockImplementation(async ({ data, placementId }) => ({
       ...article,
-      description: { ...article.description, ...data.description },
+      widgets: article.widgets.map((w) =>
+        w.placementId === placementId
+          ? { ...w, description: { ...w.description, ...data.description } }
+          : w,
+      ),
     }));
+
   render(
     <ClientComponent
       language="en"
@@ -1476,18 +1628,13 @@ it("shows the same public blocks in both languages and keeps a missing translati
   expect(body()).toHaveValue("Раз");
   expect(screen.getByRole("textbox", { name: "Text 2" })).toHaveValue("Two");
   expect(screen.getByDisplayValue("Подпись")).toBeVisible();
-  const data = jest.mocked(subjectApi.updatePublication).mock.calls[0][0].data
-    .description;
-  expect(JSON.parse(data.en!).content).toEqual([
-    doc("One"),
-    doc("Two"),
-    photo("Caption"),
-  ]);
-  expect(JSON.parse(data.ru!).content).toEqual([
-    doc("Раз"),
-    doc("Два"),
-    photo("Подпись"),
-  ]);
+  const edit = jest.mocked(subjectApi.updateArticleWidget).mock.calls[0][0];
+  expect(edit.placementId).toBe(opening.placementId);
+  expect(edit.data.description).toEqual({
+    en: richText("One"),
+    ru: richText("Раз"),
+  });
+  expect(subjectApi.updateArticle).not.toHaveBeenCalled();
 });
 
 it("inserts media after the text and keeps both translations when reordered", async () => {
@@ -1547,6 +1694,8 @@ it("persists contextual insertion and retries the final ordering without duplica
     ],
   });
   const added = {
+    websiteBuilderModuleWidgetId: crypto.randomUUID(),
+    visibility: "private" as const,
     placementId: addedPlacement,
     orderIndex: 3,
     title: { en: "", ru: "" },
@@ -1554,23 +1703,24 @@ it("persists contextual insertion and retries the final ordering without duplica
   };
   const appended = {
     ...savedArticle,
-    privateWidgets: [...savedArticle.privateWidgets, added],
+    widgets: [...savedArticle.widgets, added],
   };
   const ordered = {
     ...savedArticle,
-    privateWidgets: [
-      savedArticle.privateWidgets[0],
-      { ...added, orderIndex: 1 },
-      { ...savedArticle.privateWidgets[1], orderIndex: 2 },
+    widgets: [
+      opening,
+      savedArticle.widgets[1],
+      { ...added, orderIndex: 2 },
+      { ...savedArticle.widgets[2], orderIndex: 3 },
     ],
   };
   const update = jest
-    .mocked(subjectApi.updatePublication)
-    .mockResolvedValueOnce(savedArticle)
+    .mocked(subjectApi.reorderArticleWidgets)
+
     .mockRejectedValueOnce(new Error("Lost reorder response"))
     .mockResolvedValueOnce(ordered);
   const save = jest
-    .mocked(subjectApi.createPublicationWidget)
+    .mocked(subjectApi.createArticleWidget)
     .mockResolvedValue(appended);
   fireEvent.click(
     screen.getByRole("button", { name: "Add section after section 2" }),
@@ -1585,11 +1735,12 @@ it("persists contextual insertion and retries the final ordering without duplica
   await screen.findByText("Changes saved.");
   expect(save).toHaveBeenCalledTimes(1);
   expect(save.mock.calls[0][0].data).toMatchObject({ orderIndex: 3 });
-  expect(update).toHaveBeenCalledTimes(3);
-  const [firstOrder, retryOrder] = update.mock.calls
-    .slice(1)
-    .map(([request]) => request.data);
+  expect(update).toHaveBeenCalledTimes(2);
+  const [firstOrder, retryOrder] = update.mock.calls.map(
+    ([request]) => request.data,
+  );
   expect(firstOrder.orderedPlacementIds).toEqual([
+    opening.placementId,
     firstPlacement,
     addedPlacement,
     secondPlacement,
@@ -1604,24 +1755,25 @@ it("moves saved sections by identity without recreating their material", async (
   const { savedArticle, firstPlacement, secondPlacement } = renderSavedEditor();
   const ordered = {
     ...savedArticle,
-    privateWidgets: [
-      { ...savedArticle.privateWidgets[1], orderIndex: 0 },
-      { ...savedArticle.privateWidgets[0], orderIndex: 1 },
+    widgets: [
+      opening,
+      { ...savedArticle.widgets[2], orderIndex: 1 },
+      { ...savedArticle.widgets[1], orderIndex: 2 },
     ],
   };
   jest
-    .mocked(subjectApi.updatePublication)
-    .mockResolvedValueOnce(savedArticle)
+    .mocked(subjectApi.reorderArticleWidgets)
+
     .mockResolvedValueOnce(ordered);
   fireEvent.click(screen.getByRole("button", { name: "Move section up 3" }));
   expect(screen.getByRole("group", { name: "Video 3" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await screen.findByText("Changes saved.");
-  expect(subjectApi.createPublicationWidget).not.toHaveBeenCalled();
+  expect(subjectApi.createArticleWidget).not.toHaveBeenCalled();
   expect(
-    jest.mocked(subjectApi.updatePublication).mock.calls[1][0].data
+    jest.mocked(subjectApi.reorderArticleWidgets).mock.calls[0][0].data
       .orderedPlacementIds,
-  ).toEqual([secondPlacement, firstPlacement]);
+  ).toEqual([opening.placementId, secondPlacement, firstPlacement]);
   expect(document.body).toHaveTextContent("notes.pdf");
 });
 
@@ -1633,20 +1785,20 @@ it("preserves an existing material association when changing only its section ti
   fireEvent.change(heading, { target: { value: "Video title" } });
   const updated = {
     ...savedArticle,
-    privateWidgets: [
+    widgets: [
+      opening,
       {
-        ...savedArticle.privateWidgets[0],
+        ...savedArticle.widgets[1],
         title: { en: "Video title", ru: "" },
       },
-      savedArticle.privateWidgets[1],
+      savedArticle.widgets[2],
     ],
   };
-  jest.mocked(subjectApi.updatePublicationWidget).mockResolvedValue(updated);
+  jest.mocked(subjectApi.updateArticleWidget).mockResolvedValue(updated);
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await screen.findByText("Changes saved.");
-  const [{ data, placementId }] = jest.mocked(
-    subjectApi.updatePublicationWidget,
-  ).mock.calls[0];
+  const [{ data, placementId }] = jest.mocked(subjectApi.updateArticleWidget)
+    .mock.calls[0];
   expect(placementId).toBe(firstPlacement);
   expect(data).toMatchObject({
     title: { en: "Video title" },
@@ -1682,4 +1834,59 @@ it("edits cards in existing publications without offering them for new blocks", 
   expect(screen.getByRole("textbox", { name: "Item title" })).toHaveValue(
     "Second card",
   );
+});
+
+it("removes old position markers on save and keeps both restricted Website Builder widgets under their original IDs", async () => {
+  const widgets = [0, 1].map((orderIndex) => ({
+    ...opening,
+    placementId: crypto.randomUUID(),
+    websiteBuilderModuleWidgetId: crypto.randomUUID(),
+    orderIndex,
+    visibility: "private" as const,
+    description: { en: richText("Lesson " + (orderIndex + 1)), ru: "" },
+  }));
+  const description = { en: richText("Public introduction text"), ru: "" };
+  const saved = { ...publication, description, widgets };
+  const article = {
+    ...saved,
+    description: {
+      ru: "",
+      en: JSON.stringify({
+        type: "doc",
+        content: [
+          ...JSON.parse(description.en).content,
+          ...widgets.map(({ orderIndex }) => ({
+            type: "protectedBlock",
+            attrs: { orderIndex },
+          })),
+        ],
+      }),
+    },
+  };
+  jest.mocked(subjectApi.articleWorkspace).mockReturnValue({
+    data: {
+      profiles: [{ id: profileId, title: { en: "Author", ru: "" } }],
+      articles: [article],
+      article,
+    },
+  } as unknown as ReturnType<typeof subjectApi.articleWorkspace>);
+  jest.mocked(subjectApi.updateArticle).mockResolvedValueOnce(saved);
+  render(
+    <ClientComponent
+      language="en"
+      socialModuleProfileId={profileId}
+      blogModuleArticleId={articleId}
+    />,
+  );
+  expect(screen.getByDisplayValue("Lesson 1")).toBeVisible();
+  expect(screen.getByDisplayValue("Lesson 2")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("Changes saved.");
+  const [{ data }] = jest.mocked(subjectApi.updateArticle).mock.calls[0];
+  expect(data.description?.en).toBe(description.en);
+  expect(subjectApi.createArticleWidget).not.toHaveBeenCalled();
+  expect(subjectApi.deleteArticleWidget).not.toHaveBeenCalled();
+  expect(subjectApi.updateArticleWidgetVisibility).not.toHaveBeenCalled();
+  expect(subjectApi.reorderArticleWidgets).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue("Lesson 2")).toBeVisible();
 });

@@ -3,7 +3,7 @@ import { Component as Transaction } from "../../index";
 import fixture from "../admin-v2-table/data.json";
 const meta = {
   id: "modules-billing-models-transaction-singlepage-admin-v2-card",
-  title: "Modules/Billing/Transaction/Singlepage/admin-v2-card",
+  title: "Modules/Billing/Transaction/Singlepage/Admin/V2/Card",
   component: Transaction,
   args: { variant: "admin-v2-card", id: fixture.records[0].id },
   argTypes: { id: { control: "text" } },

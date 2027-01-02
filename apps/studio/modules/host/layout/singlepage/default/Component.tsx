@@ -1,29 +1,41 @@
-import type { IComponentProps, IHostLayoutDefaultProps } from "./interface";
-export type { IHostLayoutDefaultProps } from "./interface";
+import { Component as Website } from "../website/ClientComponent";
+import type { IComponentProps } from "./interface";
 import {
   HostRecordPreview,
   HostStudioProvider,
-  type IHostStudioProviderProps,
 } from "../../../page/singlepage/composition/HostRecords/index";
-import { createHostStudioState } from "../../../page/singlepage/composition/HostRecords/state/index";
+export type { IHostLayoutDefaultProps } from "./interface";
 
 export function HostLayoutDefault({
   variant = "default",
   id,
-  ...provider
+  state,
+  initialState,
+  ...props
 }: IComponentProps = {}) {
-  return (
-    <HostStudioProvider {...provider}>
-      <HostRecordPreview
+  if (!id)
+    return (
+      <Website
         variant={variant}
-        model="layout"
-        id={
-          id ??
-          (provider.state ?? provider.initialState ?? createHostStudioState())
-            .models.layout[0]?.id ??
-          ""
-        }
+        children={props.children}
+        language={props.language}
+        activeHref={props.activeHref}
+        footer={props.footer}
+        signedIn={props.signedIn}
+        subjectAccount={props.subjectAccount}
+        cartButton={props.cartButton}
+        cartDrawer={props.cartDrawer}
+        cartCount={props.cartCount}
+        initialCartItems={props.initialCartItems}
       />
+    );
+  return (
+    <HostStudioProvider
+      state={state}
+      initialState={initialState}
+      onStateChange={props.onStateChange}
+    >
+      <HostRecordPreview variant={variant} model="layout" id={id} />
     </HostStudioProvider>
   );
 }

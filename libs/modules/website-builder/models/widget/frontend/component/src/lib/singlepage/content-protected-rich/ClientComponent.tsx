@@ -13,6 +13,7 @@ import type { IMaterialViewProps } from "./interface";
 
 export function MaterialView({
   material,
+  subtitle,
   language,
   media,
   preview,
@@ -107,8 +108,39 @@ export function MaterialView({
     );
   }
 
-  if (kind === "media")
-    return <figure>{file(items[0].fileStorageModuleFileId)}</figure>;
+  if (kind === "media") {
+    return (
+      <div className="grid min-w-0 gap-5">
+        {items.map((item, position) => {
+          const caption =
+            text(item.description) || (position === 0 ? subtitle : undefined);
+          const content = file(item.fileStorageModuleFileId);
+          if (!content) {
+            return null;
+          }
+          return (
+            <figure
+              key={item.relationId ?? item.fileStorageModuleFileId}
+              {...(item.relationId && {
+                "data-module": "website-builder",
+                "data-relation": "widgets-to-file-storage-module-files",
+                "data-id": item.relationId,
+                "data-variant": "publication-private",
+              })}
+              className="min-w-0 space-y-2"
+            >
+              {content}
+              {caption && (
+                <figcaption className="text-sm leading-5 text-muted-foreground">
+                  {caption}
+                </figcaption>
+              )}
+            </figure>
+          );
+        })}
+      </div>
+    );
+  }
   if (kind === "buttons") return buttons(items);
   if (kind === "logotype") {
     const item = items[0];
@@ -154,6 +186,7 @@ export function MaterialView({
         renderPhoto={(id, label) => (
           <div
             className="size-full [&_img]:size-full [&_img]:object-contain [&_button]:size-full"
+            role="group"
             aria-label={label}
           >
             {file(id)}

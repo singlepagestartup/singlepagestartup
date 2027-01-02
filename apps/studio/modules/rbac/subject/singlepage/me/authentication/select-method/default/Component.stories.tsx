@@ -12,7 +12,8 @@ function Component(props: ISelectMethodProps) {
 }
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-authentication-select-method-default",
-  title: "Modules/RBAC/Subject/Singlepage/authentication/select-method/default",
+  title:
+    "Modules/RBAC/Subject/Singlepage/Authentication/Sign-in Methods/Default",
   component: Component,
   args: { initialMethod: "email-and-password" },
   argTypes: {

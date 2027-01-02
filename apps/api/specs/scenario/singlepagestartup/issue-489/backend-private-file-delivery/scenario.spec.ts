@@ -1458,7 +1458,8 @@ it("checks exact widget and placement grants on every ordinary read, search and 
     marker: string,
   ) =>
     withConsistencyTransaction(getDrizzle({}), async () => {
-      const pair = await placements.createPrivateTextWidget({
+      const pair = await placements.createPublicationWidget({
+        visibility: "private",
         articleId,
         orderIndex: 1,
         ...content(marker),

@@ -185,7 +185,9 @@ import { Service as CatalogStoreUpdate } from "../startup/ecommerce/catalog/stor
 import { Service as CatalogStoreDelete } from "../startup/ecommerce/catalog/store/delete";
 import { Service as CatalogProductUpdate } from "../startup/ecommerce/catalog/product/update";
 import { Service as CatalogProductDelete } from "../startup/ecommerce/catalog/product/delete";
-import { Service as CatalogAttributeSet } from "../startup/ecommerce/catalog/attribute/set";
+import { Service as CatalogStoreAttributeSet } from "../startup/ecommerce/catalog/store-attribute/set";
+import { Service as CatalogProductAttributeSet } from "../startup/ecommerce/catalog/product-attribute/set";
+import { Service as CatalogOfferAttributeSet } from "../startup/ecommerce/catalog/offer-attribute/set";
 import { Service as CatalogContext } from "../startup/ecommerce/catalog/context";
 import { Service as CatalogOfferCreate } from "../startup/ecommerce/catalog/offer/create";
 import { Service as CatalogOfferUpdate } from "../startup/ecommerce/catalog/offer/update";
@@ -791,8 +793,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   get ecommerceModuleCatalogProductDelete() {
     return new CatalogProductDelete(this);
   }
-  get ecommerceModuleCatalogAttributeSet() {
-    return new CatalogAttributeSet(this);
+  get ecommerceModuleStoreFindByIdAttributeSet() {
+    return new CatalogStoreAttributeSet(this);
+  }
+
+  get ecommerceModuleProductFindByIdAttributeSet() {
+    return new CatalogProductAttributeSet(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet() {
+    return new CatalogOfferAttributeSet(this);
   }
   get ecommerceModuleCatalogContext() {
     return new CatalogContext(this);
@@ -1077,7 +1087,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return createWorkParticipants(this.appAssembly);
   }
 
-  get workPayment() {
+  get workPayment(): WorkPayment {
     return new WorkPayment(this);
   }
 

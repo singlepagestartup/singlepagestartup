@@ -57,7 +57,7 @@ export function FileDropZone({ children, onFiles }: IFileDropZoneProps) {
           className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-[var(--workspace-brand-accent)] bg-[var(--workspace-brand-accent)]/25"
         >
           <span className="mx-4 rounded-xl border border-[var(--workspace-brand-accent)] bg-[var(--workspace-brand-surface)] px-4 py-3 text-center text-sm font-semibold text-[var(--workspace-brand-foreground)] shadow-sm">
-            Drop files to attach to this message
+            Отпустите файлы, чтобы прикрепить их к сообщению
           </span>
         </div>
       )}

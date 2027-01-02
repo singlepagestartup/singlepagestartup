@@ -17,6 +17,7 @@ export interface IContentDefinitionItem {
 export interface IComponentProps {
   variant?: typeof variant;
   id?: string;
+  recordId?: string;
   /** Grid utilities from the saved Widget presentation className. */
   className?: string;
   eyebrow?: string;

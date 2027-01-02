@@ -5,7 +5,7 @@ import { defaultArticleOverviewDefaultProps } from "./Component";
 
 const meta = {
   id: "modules-blog-models-widget-singlepage-article-overview-default",
-  title: "Modules/Blog/Widget/Singlepage/article-overview-default",
+  title: "Modules/Blog/Widget/Singlepage/Article/Overview",
   component: Widget,
   parameters: {
     layout: "fullscreen",
@@ -13,6 +13,7 @@ const meta = {
   args: {
     ...defaultArticleOverviewDefaultProps,
     variant: "article-overview-default",
+    access: "locked",
   },
 } satisfies Meta<
   Extract<
@@ -25,6 +26,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

@@ -12,7 +12,14 @@ export type { ArticleContentAccess } from "./singlepage/private-content-default/
 
 export type { ArticleCardProps } from "./singlepage/card/interface";
 export type { IArticlePreview } from "./singlepage/card/interface";
-export type { BlogCommentData } from "./singlepage/detail/interface";
 export { frameworkArticlePreviews } from "./singlepage/card/Component";
 export type { ArticleFeaturedProps } from "./singlepage/featured/interface";
 export { defaultArticleFeaturedProps } from "./singlepage/featured/Component";
+
+export type { IPublication } from "./singlepage/publication-editor/interface";
+
+export {
+  articles,
+  author,
+  type IArticle,
+} from "./singlepage/publication-list/fixtures";

@@ -20,6 +20,8 @@ export function Component(props: IComponentProps) {
       ) : (
         <Profile
           variant="author-overview-default"
+          description="Articles and projects built with SinglePageStartup."
+          articleCount={2}
           productCount={props.noProducts ? 0 : 1}
         >
           <div className="space-y-4">

@@ -7,7 +7,8 @@ interface IProps {
   inline?: boolean;
   data: IBlogModuleArticlesToFileStorageModuleFiles;
   language: string;
-  streamSrc: string;
+  publicSrc?: string;
+  streamSrc?: string;
   metadata: Pick<IFileStorageModuleFile, "id" | "adminTitle" | "mimeType">;
   onDownload: (signal?: AbortSignal, maxBytes?: number) => Promise<Blob>;
 }
@@ -35,9 +36,12 @@ export function PrivateArticleFile(props: IProps) {
           language={props.language}
           availability={download ? "download-only" : undefined}
           layout={download ? "row" : props.inline ? "inline" : "rail"}
+          src={props.publicSrc}
           streamSrc={props.streamSrc}
-          videoPlaybackOnly={!download}
-          onDownload={props.onDownload}
+          videoPlaybackOnly={!props.publicSrc && !download}
+          onDownload={
+            props.publicSrc && !download ? undefined : props.onDownload
+          }
         />
       </div>
     </BlogModuleArticlesToFileStorageModuleFiles>

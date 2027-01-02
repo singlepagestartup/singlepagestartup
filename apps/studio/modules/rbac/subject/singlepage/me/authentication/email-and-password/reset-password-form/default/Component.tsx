@@ -14,6 +14,9 @@ export function Component(props?: IComponentProps) {
   return (
     <ClientComponent
       variant={viewProps.variant}
+      language={viewProps.language}
+      missingLink={viewProps.missingLink}
+      requestHref={viewProps.requestHref}
       title={viewProps.title}
       description={viewProps.description}
       passwordLabel={viewProps.passwordLabel}

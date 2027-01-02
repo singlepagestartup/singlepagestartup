@@ -97,6 +97,18 @@ export class Service implements IRecordAccess {
   ) {
     if (action === "destroy") return;
     const restore = action === "restore";
+    // A cascade restores a placement before all the children of its Widget.
+    // Reinstate only those exact GETs suspended by the publication lifecycle.
+    if (
+      route.startsWith("/api/website-builder/") &&
+      row.variant === "publication-private" &&
+      (restore || currentCascadeRoot()?.route === articleRoute)
+    ) {
+      await this.subject.publicationGrants.synchronizePublicRead(
+        route + "/" + row.id,
+        restore,
+      );
+    }
     // A cascade hides placements before their article. Its other placements
     // are still visible here but cannot retain access on behalf of this article.
     const root =
@@ -125,6 +137,7 @@ export class Service implements IRecordAccess {
         await this.subject.publicationGrants.synchronizeFile(
           placement.id,
           placement.fileStorageModuleFileId,
+          placement.variant,
           restore,
           restore ? undefined : row.id,
         );
@@ -142,6 +155,7 @@ export class Service implements IRecordAccess {
       await this.subject.publicationGrants.synchronizeFile(
         row.id,
         row.fileStorageModuleFileId,
+        row.variant,
         restore,
         deletingArticleId,
       );

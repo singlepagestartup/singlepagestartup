@@ -3,7 +3,7 @@ import { Component as Permission } from "../../index";
 
 const meta = {
   id: "modules-rbac-models-permission-singlepage-admin-v2-table",
-  title: "Modules/RBAC/Permission/Singlepage/admin-v2-table",
+  title: "Modules/RBAC/Permission/Singlepage/Admin/V2/Table",
   component: Permission,
   argTypes: { empty: { control: "boolean" } },
   args: { variant: "admin-v2-table", empty: false },

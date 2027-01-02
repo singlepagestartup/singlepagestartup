@@ -12,7 +12,7 @@ export const modelRecordCreateTool = defineTool(
   "model-record-create",
   {
     title: "Create SinglePageStartup model record",
-    description: `Create one model record. dryRun defaults to true; set dryRun to false to write.${MUTATION_SAFETY_DESCRIPTION}`,
+    description: `Create one model record. dryRun defaults to true; set dryRun to false to write. Uses direct model CRUD Permissions. For personal publications use sdk-call with rbac.subject.createArticle.${MUTATION_SAFETY_DESCRIPTION}`,
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -24,7 +24,9 @@ export const modelRecordCreateTool = defineTool(
     withContentErrorResponse(async () => {
       const authHeaders = getMcpAuthHeaders(extra);
 
-      const record = await createContentModelRecord(args, { authHeaders });
+      const record = await createContentModelRecord(args, {
+        authHeaders,
+      });
 
       return okResponse("model-record-create", record);
     }),

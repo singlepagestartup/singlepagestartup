@@ -1,0 +1,38 @@
+{
+  "id": "rbac-module-subject-me-blog-module-publication-workspace",
+  "title": "Articles",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Publication list and article editor with public, private and paid blocks.",
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "blocks": [
+    {
+      "id": "host.layout.website",
+      "path": "../../../layout/singlepage/website"
+    },
+    {
+      "id": "rbac.widget.subject-me-blog-module-publication-workspace",
+      "path": "../../../../rbac/widget/singlepage/subject-me-blog-module-publication-workspace"
+    },
+    {
+      "id": "website-builder.widget.content-ecommerce-default",
+      "path": "../../../../website-builder/widget/singlepage/content-ecommerce-default"
+    },
+    {
+      "id": "rbac.widget.subject-me-blog-module-publication-editor",
+      "path": "../../../../rbac/widget/singlepage/subject-me-blog-module-publication-editor"
+    }
+  ],
+  "figma": {
+    "componentName": "host.page",
+    "pageName": "host",
+    "variantName": "rbac-module-subject-me-blog-module-publication-workspace",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

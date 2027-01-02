@@ -12,6 +12,7 @@ export interface IRegisterCopy {
 
 export interface IRegisterProps {
   variant?: "me-authentication-email-and-password-registration-form-card";
+  language?: "en" | "ru";
   copy?: IRegisterCopy;
   preview?: IRegistrationPreview;
 }

@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-metadata-singlepage-default",
-  title: "Modules/Host/Metadata/Singlepage/default",
+  title: "Modules/Host/Metadata/Singlepage/Default",
   component: Metadata,
   parameters: { layout: "padded" },
   args: { variant: "default" },

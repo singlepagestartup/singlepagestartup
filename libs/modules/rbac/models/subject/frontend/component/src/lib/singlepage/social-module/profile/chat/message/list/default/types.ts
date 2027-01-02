@@ -52,6 +52,7 @@ type TChatModelGroups =
 
 export interface IChatModelControls {
   mode: "assistant" | "order";
+  fixedModelId?: string;
   fixedModelLabel?: string;
   fixedModelReasoning?: OpenRouterReasoningOption;
   favoriteModelIds: string[];

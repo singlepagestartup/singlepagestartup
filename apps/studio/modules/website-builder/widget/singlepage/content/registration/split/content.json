@@ -1,26 +1,19 @@
 {
   "intro": {
-    "title": "Создайте свой аккаунт.",
-    "paragraphs": [
-      "После регистрации вы сможете настроить свой профиль, пользоваться услугами и вести переписки."
-    ]
+    "title": "Создайте аккаунт",
+    "paragraphs": ["Подтвердите почту, затем придумайте пароль."]
   },
   "images": [
     {
       "src": "/module-assets/images/singlepage/generated/living-focus/singlepagestartup-photography-project-start-v1-square.png",
       "alt": "Женщина работает над проектом с ноутбуком и блокнотом.",
       "assetId": "singlepage-generated-living-focus-photography-project-start-v1-square"
-    },
-    {
-      "src": "/module-assets/images/singlepage/generated/living-focus/singlepagestartup-photography-project-progress-v1-square.png",
-      "alt": "Мужчина изучает набросок проекта рядом с ноутбуком.",
-      "assetId": "singlepage-generated-living-focus-photography-project-progress-v1-square"
     }
   ],
   "aside": {
-    "title": "Ваши данные",
+    "title": "Какую почту указать?",
     "paragraphs": [
-      "Ознакомьтесь с [политикой конфиденциальности](/privacy) перед регистрацией."
+      "Выберите адрес, к которому у вас всегда есть доступ. Он пригодится для входа и восстановления пароля."
     ]
   }
 }

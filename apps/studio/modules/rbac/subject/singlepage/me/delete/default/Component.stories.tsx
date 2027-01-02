@@ -5,7 +5,7 @@ import { defaultSubjectMeDeleteProps } from "./Component";
 
 const meta = {
   id: "modules-rbac-models-subject-singlepage-me-delete",
-  title: "Modules/RBAC/Subject/Singlepage/me/delete/default",
+  title: "Modules/RBAC/Subject/Singlepage/Me/Delete/Default",
   component: Subject,
   args: { ...defaultSubjectMeDeleteProps, variant: "me-delete" },
 } satisfies Meta<
@@ -16,6 +16,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  name: "default",
-};
+export const Default: Story = {};

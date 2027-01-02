@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Task } from "../../index";
 const meta = {
   id: "modules-crm-models-task-singlepage-admin-v2-table",
-  title: "Modules/CRM/Task/Singlepage/admin-v2-table",
+  title: "Modules/CRM/Task/Singlepage/Admin/V2/Table",
   component: Task,
   args: { variant: "admin-v2-table", empty: false },
   argTypes: { empty: { control: "boolean" } },
