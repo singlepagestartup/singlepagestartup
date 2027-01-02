@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreFormSkeleton } from "../../../ecommerce-module/store/Skeleton";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { useRouter } from "next/navigation";
 import {
@@ -71,11 +72,7 @@ function CreateFunnelView({
         />
       ) : (
         <>
-          {options.isPending && (
-            <p role="status">
-              {ru ? "Загружаем настройки воронки…" : "Loading funnel settings…"}
-            </p>
-          )}
+          {options.isPending && <StoreFormSkeleton language={language} />}
           {options.isError && (
             <FunnelError
               language={language}
@@ -114,6 +111,7 @@ export function ClientComponent({
 }: IClientProps) {
   return (
     <StoreScope
+      skeleton={<StoreFormSkeleton language={language} />}
       widgetId={widgetId}
       ecommerceModuleStoreSlug={ecommerceModuleStoreSlug}
       language={language}

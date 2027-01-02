@@ -47,7 +47,10 @@ import {
   customerWorkAttachmentPath,
   route as subjectRoute,
 } from "@sps/rbac/models/subject/sdk/model";
-import { workAccounts } from "../../../test-utils/work-accounts";
+import {
+  workAccounts,
+  employeePayoutWalletId,
+} from "../../../test-utils/work-accounts";
 import { route as subjectProfilesRoute } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/model";
 import type { IChatMessage } from "@sps/social/models/message/sdk/model";
 import { route as socialProfilesRoute } from "@sps/social/models/profile/sdk/model";
@@ -149,12 +152,7 @@ it("keeps employee training private and reports insufficient store funds in the 
         employee.id,
         secret,
       );
-      const payout = await subject.workPayment.agentPayoutOptions(
-        store.id,
-        employee.id,
-      );
-      if (!payout?.selectedWalletId) throw new Error("Missing payout at hire");
-      const employeeWallet = payout.selectedWalletId;
+      const employeeWallet = await employeePayoutWalletId(subject, employee.id);
       const product = await ecommerce.product.create({
         data: { adminTitle: "Marketplace cover", kind: "service" },
       });

@@ -1,5 +1,8 @@
 import { connectAgentProvider } from "../../../test-utils/agent-provider";
-import { workAccounts } from "../../../test-utils/work-accounts";
+import {
+  workAccounts,
+  employeePayoutWalletId,
+} from "../../../test-utils/work-accounts";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
@@ -120,20 +123,6 @@ it.each([
           if (expert.kind !== "create-employee") {
             throw new Error("Expected a store employee");
           }
-          const selectAgentWallet = async (walletId?: string) => {
-            const result =
-              await rbac.subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
-                owner.id,
-                {
-                  storeId: store.id,
-                  subjectId: expert.data.id,
-                  walletId,
-                },
-              );
-            if (result.kind !== "set-employee-work-wallet")
-              throw new Error("No assigned agent USD wallet");
-            return result.data.walletId;
-          };
           await rbac.subjectsToEcommerceModuleProducts.create({
             data: {
               subjectId: expert.data.id,
@@ -217,44 +206,30 @@ it.each([
             expert.data.id,
             credential,
           );
-          const payout = await rbac.subject.workPayment.agentPayoutOptions(
-            store.id,
+          const agentWallet = await employeePayoutWalletId(
+            rbac.subject,
             expert.data.id,
           );
-          if (!payout?.selectedWalletId)
-            throw new Error("Missing initial payout account");
+          const one = await createAccount(expert.data.id);
           const assignments = ecommerce.storesToBillingModuleWallets;
           const [service] = await assignments.current({
-            walletId: payout.selectedWalletId,
+            walletId: agentWallet,
             role: "servicing",
           });
           await assignments.endAssignment({ id: service.id });
           const event = await askQuestion("Product details?");
           await expect(worker.dispatch(event)).rejects.toThrow(
-            "Select one account for the assigned agent at the store’s bank",
+            "The assigned agent needs a unique payout account",
           );
           expect(reply).not.toHaveBeenCalled();
           expect(
             await billing.walletsToCurrencies.total(storeWallet, usd.id),
           ).toBe(balance);
-          await expect(selectAgentWallet(buyerWallet)).rejects.toThrow(
-            "owned by this agent",
-          );
-          await expect(
-            rbac.subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
-              buyer.id,
-              {
-                storeId: store.id,
-                subjectId: expert.data.id,
-              },
-            ),
-          ).rejects.toThrow("Permission error");
-          const one = await createAccount(expert.data.id);
-          const two = await createAccount(expert.data.id);
-          await expect(worker.dispatch(event)).rejects.toThrow(
-            "Select one account for the assigned agent at the store’s bank",
-          );
-          const agentWallet = await selectAgentWallet(two);
+          await assignments.assign({
+            storeId: service.storeId,
+            walletId: agentWallet,
+            role: "servicing",
+          });
           expect(await billing.walletsToCurrencies.total(one, usd.id)).toBe(
             "0",
           );
@@ -272,7 +247,7 @@ it.each([
             expect(new Decimal(executions[0].maximum).lt(1)).toBe(true);
             expect(reply).toHaveBeenCalledTimes(1);
             expect(
-              await billing.walletsToCurrencies.total(agentWallet!, usd.id),
+              await billing.walletsToCurrencies.total(agentWallet, usd.id),
             ).toBe("0");
             await billing.walletsToCurrencies.applyDelta(
               storeWallet,
@@ -305,7 +280,7 @@ it.each([
           });
           expect(new Decimal(charges[0].amount).eq(cost)).toBe(true);
           expect(
-            await billing.walletsToCurrencies.total(agentWallet!, usd.id),
+            await billing.walletsToCurrencies.total(agentWallet, usd.id),
           ).toBe(cost);
           expect(
             await billing.walletsToCurrencies.total(buyerWallet, usd.id),

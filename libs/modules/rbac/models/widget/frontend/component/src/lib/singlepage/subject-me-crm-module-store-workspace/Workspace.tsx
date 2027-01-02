@@ -1,5 +1,7 @@
 "use client";
 
+import { StoreRowsSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
+import { KanbanSkeleton, WorkspaceSkeleton } from "./Skeleton";
 import { variant } from "./interface";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
@@ -291,9 +293,7 @@ export function Workspace({
           </button>
         </div>
       ) : !selectedStore ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Загружаем магазин…
-        </p>
+        <WorkspaceSkeleton language={language} view={filters.view} />
       ) : (
         <div className="grid min-w-0 gap-4">
           <StoreHeader
@@ -385,10 +385,12 @@ export function Workspace({
                 {failure || "Задачи временно недоступны. Повторите загрузку."}
               </p>
             )}
-            {selectedFunnel && tasks.isPending ? (
-              <p role="status" className="text-sm text-muted-foreground">
-                Загружаем задачи…
-              </p>
+            {funnels.isPending || (selectedFunnel && tasks.isPending) ? (
+              filters.view === "table" ? (
+                <StoreRowsSkeleton language={language} />
+              ) : (
+                <KanbanSkeleton language={language} />
+              )
             ) : selectedFunnel ? (
               <section
                 data-module="crm"

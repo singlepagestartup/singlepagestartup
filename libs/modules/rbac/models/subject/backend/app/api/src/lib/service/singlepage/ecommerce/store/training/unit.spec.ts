@@ -763,11 +763,6 @@ describe("Store employee training", () => {
       "модел",
     ],
     [
-      new WorkConfigurationError("choice", "private"),
-      "несколько счетов",
-      "модел",
-    ],
-    [
       new WorkConfigurationError("store", "private"),
       "настройках магазина",
       "модел",

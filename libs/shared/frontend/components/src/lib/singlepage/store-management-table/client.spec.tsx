@@ -137,7 +137,11 @@ it("keeps the search input available for loading and empty results", () => {
       usePage={() => ({ isError: false, refetch: jest.fn() })}
     />,
   );
-  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(
+    screen
+      .getByRole("status", { name: "Loading list" })
+      .getAttribute("aria-busy"),
+  ).toBe("true");
   const search = screen.getByRole("searchbox");
   const header = screen.getByText("Order number");
   rerender(<Table {...view} usePage={(params) => readPage(params, [])} />);

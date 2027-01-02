@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreRowsSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { useState } from "react";
@@ -139,10 +140,8 @@ export function StoreAccounts({
           {message}
         </p>
       )}
-      {pending && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {ru ? "Загружаем счета…" : "Loading accounts…"}
-        </p>
+      {pending && !items.length && !failed.length && (
+        <StoreRowsSkeleton language={language} />
       )}
       {items.length > 0 ? (
         <ul className="grid min-w-0 gap-2">

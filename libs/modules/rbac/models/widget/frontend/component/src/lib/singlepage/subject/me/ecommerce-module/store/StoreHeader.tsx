@@ -1,3 +1,4 @@
+import { StoreHeaderSkeleton, StoreNavigationSkeleton } from "./Skeleton";
 import { storeMembership } from "./store-membership";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
 import {
@@ -29,6 +30,7 @@ interface IStoreHeaderProps {
   ecommerceModuleStore?: IEcommerceModuleStore;
   section: TStoreSection;
   directory?: TStoreCatalogDirectoryKind;
+  pending?: boolean;
   access?: Pick<IStoreMembership, "variants">;
 }
 
@@ -41,9 +43,11 @@ export function StoreHeader({
   section,
   directory,
   access,
+  pending,
 }: IStoreHeaderProps) {
   const ru = language === "ru";
   const { owner, manager } = storeMembership(access);
+  const skeleton = <StoreHeaderSkeleton catalog={section === "products"} />;
   const links = [
     {
       section: "overview",
@@ -106,6 +110,7 @@ export function StoreHeader({
       language={language}
       isServer={false}
       variant="find"
+      skeleton={skeleton}
       apiProps={{
         params: {
           filters: {
@@ -120,34 +125,39 @@ export function StoreHeader({
             key={relation.id}
             isServer={false}
             variant="default"
+            skeleton={skeleton}
             dataSource="props"
             data={relation}
             language={language}
             ecommerceModuleStoreId={storeId}
             ecommerceModuleStore={ecommerceModuleStore}
           >
-            <nav
-              aria-label={ru ? "Разделы магазина" : "Store sections"}
-              className="flex min-w-0 flex-wrap gap-x-3 border-t border-border px-4 sm:gap-x-5 sm:px-6"
-            >
-              {links
-                .filter(({ show }) => show)
-                .map(({ section: target, label, Icon }) => (
-                  <Link
-                    key={target}
-                    href={
-                      target === "wallets"
-                        ? walletHref({ language, storeId })
-                        : storeSectionHref(language, storeSlug, target)
-                    }
-                    aria-current={section === target ? "page" : undefined}
-                    className="inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent px-1 py-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-                  >
-                    <Icon aria-hidden="true" className="size-4 shrink-0" />
-                    {label}
-                  </Link>
-                ))}
-            </nav>
+            {pending ? (
+              <StoreNavigationSkeleton catalog={section === "products"} />
+            ) : (
+              <nav
+                aria-label={ru ? "Разделы магазина" : "Store sections"}
+                className="flex min-w-0 flex-wrap gap-x-3 border-t border-border px-4 sm:gap-x-5 sm:px-6"
+              >
+                {links
+                  .filter(({ show }) => show)
+                  .map(({ section: target, label, Icon }) => (
+                    <Link
+                      key={target}
+                      href={
+                        target === "wallets"
+                          ? walletHref({ language, storeId })
+                          : storeSectionHref(language, storeSlug, target)
+                      }
+                      aria-current={section === target ? "page" : undefined}
+                      className="inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent px-1 py-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                    >
+                      <Icon aria-hidden="true" className="size-4 shrink-0" />
+                      {label}
+                    </Link>
+                  ))}
+              </nav>
+            )}
             {section === "products" && access && (
               <StoreCatalogNav
                 language={language}

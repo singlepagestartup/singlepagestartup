@@ -12,7 +12,16 @@ export function Component(props: IComponentProps) {
 
   return (
     <ErrorBoundary>
-      <Suspense fallback={<Skeleton language={props.language} />}>
+      <Suspense
+        fallback={
+          <Skeleton
+            language={props.language}
+            embedded={Boolean(
+              props.getThreadHref || props.socialModuleEmployeeProfileId,
+            )}
+          />
+        }
+      >
         <Provider>
           <Comp {...props} />
         </Provider>

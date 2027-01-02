@@ -137,7 +137,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
   async updateProviderConnection(
     subjectId: string,
     id: string,
-    data: { active: boolean; version?: string; models?: IProviderModel[] },
+    data: {
+      active: boolean;
+      version?: string;
+      label?: string;
+      externalAccount?: string;
+      models?: IProviderModel[];
+    },
   ) {
     const { models, ...connection } = data;
     const [updated] = await this.db

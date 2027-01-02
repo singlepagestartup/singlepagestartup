@@ -1,11 +1,18 @@
 /**
  * BDD Suite: store CRM permissions.
- * Given two owners with independent hiring and payout grants
- * When they open the same employee and one loses access during a payout
+ * Given a newly hired employee
+ * When access and profile reads finish at different times
+ * Then a placeholder gives way to a full-width conversation on desktop and mobile.
+ * When the owner opens the employee list before its rows arrive
+ * Then search stays available and the employee appears when the read finishes.
+ * When the owner renames the employee and saves a description through settings
+ * Then the profile, chat and list show the changes without exposing a wallet.
+ * Given an employee with a provider connection
+ * When the owner cancels a replacement, switches providers and then revokes the key
+ * Then only saved changes affect the connection and revocation requires confirmation.
+ * Given two owners with independent hiring grants
+ * When one loses access with settings open
  * Then only the current owner sees the details until access is restored.
- * Given a store employee whose bank servicing has ended
- * When the store detaches the employee during account creation
- * Then the card closes and reattaching the employee reveals no new account.
  * Given an owner saving funnel settings while the store link is locked
  * When an administrator changes their role to manager
  * Then the other owner sees the original name and can still save a change.
@@ -85,17 +92,220 @@ function scenario(title, run) {
 }
 
 scenario(
-  "owners hire and select a payout independently across revocation and restoration",
-  async (fixture, hiring, payroll) => {
+  "employee page reserves the profile while store access and employee data load",
+  async (fixture, hiring) => {
+    const { page, base } = hiring;
+    await fixture.prepareHiring();
+    await steps.openHiringForm(page, fixture.store.slug);
+    const [created] = await Promise.all([
+      hiring.response("POST", "/employees"),
+      steps.submitEmployee(page, "Помощник"),
+    ]);
+    const {
+      data: {
+        data: { id },
+      },
+    } = await created.json();
+    const card = { chat: true, key: false, payouts: false };
+    expect(await steps.readEmployeePage(page)).toEqual(card);
+    let providerReads = 0;
+    const access = Promise.withResolvers();
+    const profile = Promise.withResolvers();
+    const key = Promise.withResolvers();
+    const provider =
+      servers.api +
+      "/api/rbac/subjects/" +
+      fixture.first.id +
+      "/stores/" +
+      fixture.store.id +
+      "/agents/" +
+      id +
+      "/provider-connections";
+    const list = Promise.withResolvers();
+    const employees = base + "/employees";
+    const employee = employees + "/" + id;
+    const reads = new Map([
+      [base, access],
+      [employee, profile],
+      [provider, key],
+      [employees, list],
+    ]);
+    await page.route(
+      (url) => reads.has(url.origin + url.pathname),
+      async (route) => {
+        const request = route.request();
+        if (
+          request.method() === "GET" &&
+          request.url().split("?")[0] === provider
+        )
+          providerReads++;
+        if (request.method() === "GET")
+          await reads.get(request.url().split("?")[0]).promise;
+        await route.continue();
+      },
+    );
+    const requested = (url) =>
+      page.waitForRequest(
+        (request) =>
+          request.method() === "GET" && request.url().split("?")[0] === url,
+      );
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await Promise.all([
+        requested(base),
+        page.reload({ waitUntil: "domcontentloaded" }),
+      ]);
+      const pending = {
+        visible: true,
+        busy: "true",
+        text: expect.not.stringMatching(
+          /Проверяем доступ|Загружаем|Помощник|Нет доступа|Обсуждения не найдены/iu,
+        ),
+        overflow: false,
+      };
+      expect(await steps.readEmployeeLoading(page)).toEqual(pending);
+      await page.setViewportSize({ width: 1440, height: 960 });
+      const next = requested(employee);
+      access.resolve();
+      await next;
+      expect(await steps.readEmployeeLoading(page)).toEqual(pending);
+      profile.resolve();
+      expect(await steps.readEmployeePage(page)).toEqual(card);
+      const noInsets = { horizontal: 0, vertical: 0 };
+      expect(await steps.readEmployeeChatInsets(page)).toEqual(noInsets);
+      expect(providerReads).toBe(0);
+      await Promise.all([
+        requested(provider),
+        steps.openEmployeeKeySettings(page),
+      ]);
+      expect(await steps.readEmployeeKeyLoading(page)).toEqual({
+        busy: "true",
+        text: expect.not.stringMatching(/Загружаем|Ключ не задан/iu),
+        editable: false,
+      });
+      key.resolve();
+      await steps.waitForEmployeeKeyForm(page);
+      await steps.closeEmployeeSettings(page);
+      const updated = {
+        name: "Редактор",
+        description: "Редактирую статьи о технологиях.",
+      };
+      await steps.editEmployeeProfile(page, updated);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      expect(await steps.readEmployeePage(page)).toEqual(card);
+      expect(await steps.readEmployeeChatInsets(page)).toEqual(noInsets);
+      expect(await steps.readEmployeeProfile(page)).toEqual(updated);
+      await steps.closeEmployeeSettings(page);
+      await page.setViewportSize({ width: 1440, height: 960 });
+      const profilePath = new URL(page.url()).pathname;
+      await Promise.all([requested(employees), steps.openEmployeeList(page)]);
+      expect(await steps.readEmployeeListLoading(page)).toEqual({
+        busy: "true",
+        search: true,
+        text: expect.not.stringMatching(/Загрузка|Сотрудников пока нет/iu),
+      });
+      list.resolve();
+      expect(await steps.employeeProfileHref(page, updated.name)).toBe(
+        profilePath,
+      );
+    } finally {
+      for (const read of reads.values()) read.resolve();
+    }
+  },
+);
+
+scenario(
+  "employee key settings replace the provider and account only on save and require confirmation to revoke",
+  async (fixture, { page }) => {
+    await fixture.prepareHiring();
+    await steps.openHiringForm(page, fixture.store.slug);
+    await steps.submitEmployee(page, "Копирайтер");
+    await steps.readEmployeePage(page);
+    const details = {
+      connectionName: "Редакция",
+      externalAccount: "Рабочий аккаунт",
+    };
+    await steps.connectEmployeeOpenAI(page, {
+      ...details,
+      key: "ab-test-credential-only-12",
+    });
+    expect(await steps.readEmployeeModels(page)).toContain("OpenAI API");
+    await steps.openEmployeeKeySettings(page);
+    const current = {
+      ...details,
+      provider: "OpenAI",
+      key: "ab••••••••12",
+      rates: false,
+      revokeOnLeft: true,
+      editing: false,
+    };
+    expect(await steps.readEmployeeKey(page)).toEqual(current);
+    const original = { ...details, provider: "openai", empty: true };
+    expect(await steps.beginEmployeeKeyReplacement(page)).toEqual(original);
+    await steps.cancelEmployeeKeyReplacement(page);
+    expect(await steps.readEmployeeKey(page)).toEqual(current);
+    expect(await steps.beginEmployeeKeyReplacement(page)).toEqual(original);
+    const replacement = {
+      connectionName: "Иллюстрации",
+      externalAccount: "Другой аккаунт",
+    };
+    await steps.replaceEmployeeKey(page, {
+      ...replacement,
+      provider: "openrouter",
+      key: "cd-other-test-credential-34",
+    });
+    await steps.closeEmployeeSettings(page);
+    const catalog = await steps.readEmployeeModels(page);
+    expect(catalog).toContain("test/small");
+    expect(catalog).not.toContain("OpenAI API");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await steps.openEmployeeKeySettings(page);
+    const updated = {
+      ...current,
+      ...replacement,
+      provider: "OpenRouter",
+      key: "cd••••••••34",
+    };
+    expect(await steps.readEmployeeKey(page)).toEqual(updated);
+    await steps.cancelEmployeeKeyRevocation(page);
+    expect(await steps.readEmployeeKey(page)).toEqual(updated);
+    expect(await steps.beginEmployeeKeyReplacement(page)).toEqual({
+      ...replacement,
+      provider: "openrouter",
+      empty: true,
+    });
+    await steps.replaceEmployeeKey(page, {
+      ...details,
+      provider: "openai",
+      key: "ef-last-test-credential-56",
+    });
+    expect(await steps.readEmployeeKey(page)).toEqual({
+      ...current,
+      key: "ef••••••••56",
+    });
+    await steps.revokeCurrentEmployeeKey(page);
+    await steps.closeEmployeeSettings(page);
+    expect(await steps.employeeModelPickerVisible(page)).toBe(false);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await steps.openEmployeeKeySettings(page);
+    expect(await steps.hasEmployeeKey(page)).toBe(false);
+  },
+);
+
+scenario(
+  "owners lose access to open employee settings when their membership is revoked",
+  async (fixture, hiring, secondOwner) => {
     const { slug } = fixture.store;
     await fixture.prepareHiring();
-    await steps.openHiringForm(payroll.page, slug);
+    await steps.openHiringForm(secondOwner.page, slug);
     const [refused] = await Promise.all([
-      payroll.response("POST", "/employees"),
-      steps.submitEmployee(payroll.page, "Чужая заявка"),
+      secondOwner.response("POST", "/employees"),
+      steps.submitEmployee(secondOwner.page, "Чужая заявка"),
     ]);
     expect(refused.status()).toBe(403);
-    expect(await steps.readHiringRefusal(payroll.page)).toBeTruthy();
+    expect(await steps.readHiringRefusal(secondOwner.page)).toBeTruthy();
     await steps.openHiringForm(hiring.page, slug);
     const [created] = await Promise.all([
       hiring.response("POST", "/employees"),
@@ -108,55 +318,16 @@ scenario(
       },
     } = await created.json();
     const employee = "/employees/" + id;
-    const payout = employee + "/work-wallet";
-    const initial = await steps.readAutomaticPayout(hiring.page);
-    expect(initial).toEqual({
-      id: expect.any(String),
-      actions: 0,
-      selectors: 0,
-    });
-    await fixture.endPayoutService(id);
-    await fixture.restrictPayout(id);
-    await steps.openPayouts(hiring.page, slug, id);
-    await steps.openPayouts(payroll.page, slug, id);
-    const [denied] = await Promise.all([
-      hiring.response("PATCH", payout),
-      steps.submitPayoutAccount(hiring.page),
-    ]);
-    expect(denied.status()).toBe(403);
-    expect(await steps.readPayoutRefusal(hiring.page)).toBeTruthy();
-
-    const [blocked, revoked] = await Promise.all([
-      payroll.response("PATCH", payout),
-      payroll.response("GET", employee, 403),
-      fixture.revokeDuringPayout(id, "owner", () =>
-        steps.submitPayoutAccount(payroll.page),
-      ),
-    ]);
-    expect(blocked.status()).toBe(403);
-    expect((await revoked.json()).data).toBeUndefined();
-    expect(await steps.readRevokedEmployee(payroll.page)).toMatchObject({
-      error: expect.stringMatching(/\S/),
-      payouts: false,
-      navigation: true,
-    });
-    const [unchanged] = await Promise.all([
-      hiring.response("GET", employee, 200),
-      steps.openPayouts(hiring.page, slug, id),
-    ]);
-    expect((await unchanged.json()).data.workPayout.wallets).toEqual([]);
-
-    await fixture.restoreOwner(fixture.second.id);
-    const [saved] = await Promise.all([
-      payroll.response("PATCH", payout),
-      steps.submitPayoutAccount(payroll.page),
-    ]);
-    expect(saved.status()).toBe(200);
-    const wallet = (await saved.json()).data.data.walletId;
-    expect(wallet).toBeTruthy();
-    expect(wallet).not.toBe(initial.id);
-    expect(await steps.readPayoutAccount(payroll.page)).toBe(wallet);
-    expect(await steps.readPayoutAccount(hiring.page)).toBe(wallet);
+    const card = { chat: true, key: false, payouts: false };
+    expect(await steps.readEmployeePage(hiring.page)).toEqual(card);
+    await steps.visitEmployee(secondOwner.page, slug, id);
+    expect(await steps.readEmployeePage(secondOwner.page)).toEqual(card);
+    expect((await steps.readEmployeeProfile(secondOwner.page)).name).toBe(
+      "Помощник",
+    );
+    await steps.closeEmployeeSettings(secondOwner.page);
+    await steps.openEmployeeKeySettings(hiring.page);
+    await steps.waitForEmployeeKeyForm(hiring.page);
 
     // Revoke the owner with a populated card and a hiring form already open.
     const form = await hiring.page.context().newPage();
@@ -176,43 +347,13 @@ scenario(
     expect(late.status()).toBe(403);
     expect(await steps.readHiringRefusal(form)).toBeTruthy();
     expect(await steps.readRevokedEmployee(hiring.page)).toMatchObject({
-      payouts: false,
+      settings: false,
+      key: false,
       navigation: true,
     });
-    expect(await steps.readPayoutAccount(payroll.page)).toBe(wallet);
+    expect(await steps.readEmployeePage(secondOwner.page)).toEqual(card);
     await fixture.restoreOwner(fixture.first.id);
-    expect(await steps.readPayoutAccount(hiring.page)).toBe(wallet);
-  },
-);
-
-scenario(
-  "detaching the employee prevents creation of a replacement payout account",
-  async (fixture, hiring, payroll) => {
-    await fixture.prepareHiring();
-    const { id } = await fixture.hire();
-    await fixture.endPayoutService(id);
-    const employee = "/employees/" + id;
-    const { slug } = fixture.store;
-    await steps.openPayouts(payroll.page, slug, id);
-    const [blocked, hidden] = await Promise.all([
-      payroll.response("PATCH", employee + "/work-wallet"),
-      payroll.response("GET", employee, 404),
-      fixture.revokeDuringPayout(id, "employee", () =>
-        steps.submitPayoutAccount(payroll.page),
-      ),
-    ]);
-    expect(blocked.status()).toBe(404);
-    expect((await hidden.json()).data).toBeUndefined();
-    expect(await steps.readRevokedEmployee(payroll.page)).toMatchObject({
-      payouts: false,
-      navigation: true,
-    });
-    await fixture.restoreEmployee(id);
-    const [restored] = await Promise.all([
-      hiring.response("GET", employee, 200),
-      steps.openPayouts(hiring.page, slug, id),
-    ]);
-    expect((await restored.json()).data.workPayout.wallets).toEqual([]);
+    expect(await steps.readEmployeePage(hiring.page)).toEqual(card);
   },
 );
 

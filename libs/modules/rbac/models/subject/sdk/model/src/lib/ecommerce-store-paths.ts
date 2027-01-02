@@ -1,7 +1,6 @@
 import { route } from "./route";
 import type {
   IStoreCreateEmployeeInput,
-  IStoreSetEmployeeWorkWalletInput,
   IStoreOpenEmployeeChatInput,
   IStoreCreateEmployeeThreadInput,
 } from "./store-employee";
@@ -148,13 +147,6 @@ export function storeCreateEmployeePath(
   data: IStoreCreateEmployeeInput,
 ) {
   return `${ecommerceModuleStorePath({ id, ecommerceModuleStoreId: data.storeId })}/employees`;
-}
-
-export function storeSetEmployeeWorkWalletPath(
-  id: string,
-  data: IStoreSetEmployeeWorkWalletInput,
-) {
-  return `${ecommerceModuleStorePath({ id, ecommerceModuleStoreId: data.storeId })}/employees/${encodeURIComponent(data.subjectId)}/work-wallet`;
 }
 
 export function storeOpenEmployeeChatPath(

@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreDetailSkeleton } from "../../Skeleton";
 import { variant as widgetVariant } from "./interface";
 import { TipTapContent } from "@sps/shared-ui-shadcn/tiptap/content";
 
@@ -239,11 +240,12 @@ function ProductDetail({
       heading?.scrollIntoView?.({ block: "start" });
     }
   }, [showOrders]);
+  if (!reading.data && reading.isPending)
+    return <StoreDetailSkeleton language={language} />;
   if (!reading.data || hasStatus(reading.error, 401, 403, 404)) {
     return (
       <ProductStatus
         language={language}
-        isPending={reading.isPending}
         error={reading.error}
         retry={() => void reading.refetch()}
       />
@@ -358,6 +360,7 @@ export function ClientComponent({
 }: IProductPageProps) {
   return (
     <StoreSection
+      skeleton={<StoreDetailSkeleton language={language} />}
       widgetId={widgetId}
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}

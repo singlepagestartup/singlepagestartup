@@ -1,5 +1,7 @@
 "use client";
 
+import { StoreManagementTableSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
+import { StoreHeaderSkeleton } from "../../ecommerce-module/store/Skeleton";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { IStoreMembership } from "@sps/rbac/models/subject/sdk/model";
@@ -18,6 +20,7 @@ interface IStoreScopeProps {
   widgetId: string;
   ecommerceModuleStoreSlug: string;
   language: string;
+  skeleton?: ReactNode;
   children: (scope: IFunnelStoreScope) => ReactNode;
 }
 
@@ -56,6 +59,7 @@ function StoreForSubject({
   subjectId,
   ecommerceModuleStoreSlug,
   language,
+  skeleton,
   children,
 }: IStoreForSubjectProps) {
   const stores = subjectApi.ecommerceModuleStoreFind({
@@ -91,7 +95,7 @@ function StoreForSubject({
     );
   }
   if (!store) {
-    return <p role="status">{ru ? "Загружаем магазин…" : "Loading store…"}</p>;
+    return skeleton;
   }
   return (
     <>
@@ -112,9 +116,16 @@ export function StoreScope({
   widgetId,
   ecommerceModuleStoreSlug,
   language,
+  skeleton,
   children,
 }: IStoreScopeProps) {
   const ru = language === "ru";
+  const pending = (
+    <>
+      <StoreHeaderSkeleton />
+      {skeleton ?? <StoreManagementTableSkeleton language={language} />}
+    </>
+  );
   const fallback = (
     <p className="rounded-lg border border-border bg-card p-5 text-sm">
       {ru
@@ -137,11 +148,14 @@ export function StoreScope({
         language={language}
         isServer={false}
         variant="authentication-me-default"
+        waitForAuthenticationInit
+        skeleton={pending}
         fallback={fallback}
       >
         {({ data, authenticated }) =>
           data && authenticated ? (
             <StoreForSubject
+              skeleton={pending}
               widgetId={widgetId}
               key={`${data.id}:${ecommerceModuleStoreSlug}`}
               subjectId={data.id}

@@ -92,11 +92,14 @@ async function refresh(request: Promise<{ id: string }>) {
   const paths = new Set<string>([subjectsToIdentitiesRoute]);
   for (const {
     queryKey: [path],
+    meta,
   } of queryClient.getQueryCache().getAll()) {
     if (
       typeof path === "string" &&
       path.startsWith(route + "/") &&
-      path.includes("/provider-connections")
+      (path.includes("/provider-connections") ||
+        (Array.isArray(meta?.topics) &&
+          meta.topics.includes("rbac.subjects-to-identities")))
     )
       paths.add(path);
   }

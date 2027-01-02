@@ -38,7 +38,6 @@ import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModul
 import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/id/attachment/find-by-id";
 import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/artifact/find-by-id";
 import { Handler as EcommerceModuleStoreFindByIdEmployeeCreate } from "../startup/ecommerce-module/store/id/employee/create";
-import { Handler as EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate } from "../startup/ecommerce-module/store/id/employee/id/work-wallet/update";
 import { Handler as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen } from "../startup/ecommerce-module/store/id/employee/id/social-module/chat/open";
 import { Handler as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate } from "../startup/ecommerce-module/store/id/employee/id/social-module/thread/create";
 import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/join";
@@ -1777,16 +1776,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: (c: Context) =>
           new EcommerceModuleStoreFindByIdEmployeeCreate(
             this.service.ecommerceModuleStoreFindByIdEmployeeCreate,
-          ).execute(c),
-      },
-      {
-        method: "PATCH",
-        path: "/:id/ecommerce-module/stores/:storeId/employees/:subjectId/work-wallet",
-        middlewares: [signedInSubject, storeOwner, storeEmployee],
-        handler: (c: Context) =>
-          new EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate(
-            this.service
-              .ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
           ).execute(c),
       },
       {

@@ -4,7 +4,7 @@ The default relation links a subject to its primary Billing wallet. Each subject
 
 The relation stores a personal account's display title. A historical link to a Store account's creator conveys no personal access, even if its settlement assignment has ended or was archived. A bank's `servicing` assignment alone leaves the wallet personal. See [Store wallet assignments](../../../ecommerce/relations/stores-to-billing-module-wallets/README.md) for shared access.
 
-For an assigned agent, the shop owner can choose a personal account for USD payouts in the employee’s profile. The agent can receive the first USD payment into an account they already use for another currency. The `workPayout` field on this relation identifies the agent’s selected personal account at the shop’s bank. A sole eligible account can receive payments automatically. Multiple eligible accounts require an explicit selection. Posted receipts and active reservations retain their original wallet IDs.
+Hiring an agent creates a personal multicurrency account and marks its relation with `workPayout`. The payment service uses that account at the store’s bank. A store owner cannot list, create or select personal accounts through the employee profile. Posted receipts and active reservations retain their original wallet IDs.
 
 ## Account pages
 

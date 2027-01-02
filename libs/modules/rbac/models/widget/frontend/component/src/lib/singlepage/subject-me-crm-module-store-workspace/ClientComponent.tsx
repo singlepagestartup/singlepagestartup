@@ -1,5 +1,7 @@
 "use client";
 
+import { StoreManagementTableSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
+import { WorkspaceSkeleton } from "./Skeleton";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Workspace } from "./Workspace";
 import { Stores } from "./Stores";
@@ -32,6 +34,14 @@ export function Component({
       language={language}
       isServer={false}
       variant="authentication-me-default"
+      waitForAuthenticationInit
+      skeleton={
+        ecommerceModuleStoreSlug ? (
+          <WorkspaceSkeleton language={language} />
+        ) : (
+          <StoreManagementTableSkeleton language={language} />
+        )
+      }
       fallback={fallback}
     >
       {({ data, authenticated }) =>

@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreDetailSkeleton } from "../../Skeleton";
 import { storeMembership } from "../../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
@@ -84,12 +85,7 @@ function CustomerDetailView({
       </div>
     );
   const customer = reading.data;
-  if (!customer)
-    return (
-      <p role="status">
-        {ru ? "Загружаем профиль клиента…" : "Loading customer profile…"}
-      </p>
-    );
+  if (!customer) return <StoreDetailSkeleton language={language} />;
   const subtitle = localizedText(customer.subtitle, language);
   return (
     <>
@@ -135,6 +131,7 @@ export function ClientComponent({
 }: IStoreSectionContentProps & { rbacSubjectId: string }) {
   return (
     <StoreSection
+      skeleton={<StoreDetailSkeleton language={language} />}
       widgetId={widgetId}
       ecommerceModuleStore={ecommerceModuleStore}
       section="customers"

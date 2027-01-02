@@ -7118,7 +7118,8 @@ paths:
       summary: Read one agent’s provider settings
       security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: Authorized settings without credentials }
+        "200":
+          description: "Authorized settings for one agent. Active connections may include maskedKey with the first and last two characters. The full key is never returned."
         "403": { description: Store ownership required }
         "404": { description: Resource unavailable in the requested scope }
     post:
@@ -7186,7 +7187,8 @@ paths:
     patch:
       tags: [rbac-subject]
       operationId: rotateStoreProvider
-      summary: Replace the provider credential and optionally its model rates
+      summary: Replace the key and optionally change the provider, connection name and account
+      description: A provider change clears previous model rates. Switching to OpenRouter requires models with rates. For the same provider, omitted fields retain their current values.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -7203,6 +7205,10 @@ paths:
                   required: [secret, expectedVersion]
                   properties:
                     expectedVersion: { type: string, format: uuid }
+                    provider: { type: string, enum: [openai, openrouter] }
+                    label: { type: string, minLength: 1, maxLength: 150 }
+                    externalAccount:
+                      { type: string, minLength: 1, maxLength: 150 }
                     secret:
                       {
                         type: string,
@@ -7253,7 +7259,8 @@ paths:
       summary: Read one agent’s provider settings
       security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: Authorized settings without credentials }
+        "200":
+          description: "Authorized settings for one agent. Active connections may include maskedKey with the first and last two characters. The full key is never returned."
         "403": { description: Administrator access required }
         "404": { description: Resource unavailable in the requested scope }
     post:
@@ -7315,7 +7322,8 @@ paths:
     patch:
       tags: [rbac-subject]
       operationId: rotateAdminProvider
-      summary: Replace the provider credential and optionally its model rates
+      summary: Replace the key and optionally change the provider, connection name and account
+      description: A provider change clears previous model rates. Switching to OpenRouter requires models with rates. For the same provider, omitted fields retain their current values.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -7332,6 +7340,10 @@ paths:
                   required: [secret, expectedVersion]
                   properties:
                     expectedVersion: { type: string, format: uuid }
+                    provider: { type: string, enum: [openai, openrouter] }
+                    label: { type: string, minLength: 1, maxLength: 150 }
+                    externalAccount:
+                      { type: string, minLength: 1, maxLength: 150 }
                     secret:
                       {
                         type: string,
@@ -8857,9 +8869,8 @@ paths:
       description: >
         Hiring creates a private training chat and a multicurrency payout
         account for the new agent. Reusing the operation key returns the
-        existing employee without opening another account. The profile shows
-        the payout wallet even before a bank is connected. In that case
-        workPayout.bankStoreId is absent.
+        existing employee without opening another account. The profile does
+        not expose the agent’s personal wallet or bank details.
       requestBody:
         required: true
         content:
@@ -8916,7 +8927,7 @@ paths:
       responses:
         "200":
           {
-            description: "Store employee profile. When a training chat exists, training.threadId identifies the original conversation and training.threads lists its topics with their IDs and titles.",
+            description: "Store employee profile. For an agent with a linked profile, profile.title contains the localized display names. When a training chat exists, training.threadId identifies the original conversation and training.threads lists its topics with their IDs and titles.",
           }
         "401": { description: A signed-in subject is required }
         "403": { description: Store access is required }
@@ -9336,50 +9347,6 @@ paths:
       responses:
         "200": { description: Authorized result file headers }
         "404": { description: The exact result file is unavailable }
-  /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/employees/{subjectId}/work-wallet:
-    parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: storeId,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: subjectId,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-    patch:
-      tags: [rbac-subject]
-      operationId: ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate
-      summary: Choose an employee payout wallet
-      description: >
-        The owner can select an account held by the employee at the store's
-        bank. Omit walletId to set up payouts if there is no eligible account.
-        The initial payout account is created at hire.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [data]
-              properties:
-                data: { type: object }
-      responses:
-        "200": { description: Scoped result }
-        "401": { description: A signed-in subject is required }
-        "403": { description: Store access denied }
-        "404": { description: Resource unavailable in this store }
-        "409": { description: Conflict with the current resource state }
-        "422": { description: Invalid operation parameters }
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/employees/{subjectId}/social-module/chat:
     parameters:
       - {

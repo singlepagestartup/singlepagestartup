@@ -275,7 +275,6 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     ecommerceModuleStoreFindByIdOrderFindById: jest.fn(),
     ecommerceModuleStoreFindByIdCrmModuleTaskFind: jest.fn(),
     ecommerceModuleStoreFindByIdEmployeeCreate: jest.fn(),
-    ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate: jest.fn(),
     ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen: jest.fn(),
     ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate:
       jest.fn(),
@@ -444,13 +443,6 @@ beforeEach(() => {
   } as unknown as ReturnType<
     typeof subject.ecommerceModuleStoreFindByIdEmployeeCreate
   >);
-  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.mockReturnValue(
-    {
-      mutateAsync: jest.fn(),
-    } as unknown as ReturnType<
-      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate
-    >,
-  );
   subject.ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen.mockReturnValue(
     {
       mutateAsync: jest.fn(),
@@ -1683,7 +1675,7 @@ it("navigates to the employee profile after creation", async () => {
   });
 });
 
-it("shows the key for the selected AI employee only to its authorized operator", () => {
+it("shows the key for the selected AI employee only to its authorized operator", async () => {
   subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { id: "agent-2", kind: "ai", name: "Иван" },
   } as ReturnType<typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById>);
@@ -1700,7 +1692,13 @@ it("shows the key for the selected AI employee only to its authorized operator",
     />
   );
   const { rerender } = render(page());
-  expect(screen.getByText("Ключ не задан.")).toBeVisible();
+  expect(screen.queryByText("Ключ не задан.")).toBeNull();
+  const settings = { name: "Настройки сотрудника" };
+  fireEvent.keyDown(screen.getByRole("button", settings), { key: "Enter" });
+  fireEvent.click(
+    await screen.findByRole("menuitem", { name: "API-ключ агента" }),
+  );
+  expect(await screen.findByText("Ключ не задан.")).toBeVisible();
   const connection: NonNullable<
     ReturnType<typeof subjectApi.useSubjectProviderConnection>["data"]
   >["connections"][number] = {
@@ -1726,9 +1724,10 @@ it("shows the key for the selected AI employee only to its authorized operator",
       }) as ReturnType<typeof subjectApi.useSubjectProviderConnection>,
     () => {
       rerender(page());
-      expect(
-        screen.getByText("Ключ задан · OpenAI · Иван · ivan-account"),
-      ).toBeVisible();
+      expect(screen.getByText("Текущий ключ")).toBeVisible();
+      expect(screen.getByText("ivan-account")).toBeVisible();
+      expect(screen.queryByLabelText("Новый API-ключ")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Заменить" }));
       expect(screen.getByLabelText("Новый API-ключ")).toBeVisible();
 
       useStoreData({ ...ownerStore, variants: ["crm-manager"] });
@@ -1737,125 +1736,9 @@ it("shows the key for the selected AI employee only to its authorized operator",
         screen.queryByRole("region", { name: "API-ключ агента" }),
       ).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Новый API-ключ")).toBeNull();
+      expect(screen.queryByRole("button", settings)).toBeNull();
     },
   );
-});
-
-it("sets up legacy payouts and hides the controls for a single selected account", async () => {
-  HTMLElement.prototype.scrollIntoView = jest.fn();
-  const mutateAsync = jest.fn().mockResolvedValue({
-    kind: "set-employee-work-wallet",
-    data: { walletId: "agent-usd" },
-  });
-  subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.mockReturnValue(
-    {
-      mutateAsync,
-    } as unknown as ReturnType<
-      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate
-    >,
-  );
-  subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind.mockReturnValue({
-    data: { items: [] },
-  } as unknown as ReturnType<
-    typeof subject.ecommerceModuleStoreFindByIdCrmModuleTaskFind
-  >);
-  const employee = {
-    id: "employee-1",
-    name: "Анна",
-    kind: "ai",
-    canTrain: false,
-  };
-  const show = (
-    wallets: { id: string; title: string }[],
-    selectedWalletId?: string,
-    bankStoreId: string | null = "bank",
-  ) => {
-    subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
-      data: {
-        ...employee,
-        workPayout: {
-          bankStoreId: bankStoreId ?? undefined,
-          wallets,
-          selectedWalletId,
-        },
-      },
-    } as ReturnType<
-      typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById
-    >);
-    return (
-      <EmployeeDetail
-        variant={employeeDetailVariant}
-        {...props}
-        rbacSubjectId={employee.id}
-      />
-    );
-  };
-  const { rerender } = render(show([]));
-  fireEvent.click(
-    screen.getByRole("button", { name: "Подключить счёт для выплат" }),
-  );
-  await waitFor(() =>
-    expect(mutateAsync).toHaveBeenCalledWith({
-      id: "owner",
-      data: {
-        storeId: "store-1",
-        subjectId: employee.id,
-      },
-    }),
-  );
-  const wallets = [{ id: "agent-usd", title: "Анна USD" }];
-  rerender(show([...wallets, { id: "second-usd", title: "Резервный USD" }]));
-  expect(
-    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
-  ).toBeDisabled();
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Счёт сотрудника" }), {
-    key: "Enter",
-  });
-  fireEvent.keyDown(
-    await screen.findByRole("option", { name: "Резервный USD" }),
-    { key: "Enter" },
-  );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
-  );
-  await waitFor(() =>
-    expect(mutateAsync).toHaveBeenCalledWith({
-      id: "owner",
-      data: {
-        storeId: "store-1",
-        subjectId: employee.id,
-        walletId: "second-usd",
-      },
-    }),
-  );
-  rerender(show(wallets));
-  fireEvent.click(
-    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
-  );
-  await waitFor(() =>
-    expect(mutateAsync).toHaveBeenCalledWith({
-      id: "owner",
-      data: {
-        storeId: "store-1",
-        subjectId: employee.id,
-        walletId: "agent-usd",
-      },
-    }),
-  );
-  rerender(show(wallets, "agent-usd", null));
-  expect(screen.getByText(/Банк подключится при первой выплате/)).toBeVisible();
-  expect(screen.getByText("Счёт для выплат — Анна USD")).toBeVisible();
-  rerender(show(wallets, "agent-usd"));
-  expect(
-    screen.queryByText(/Банк подключится при первой выплате/),
-  ).not.toBeInTheDocument();
-  expect(screen.getByText("Счёт для выплат — Анна USD")).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Сохранить счёт для выплат" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("combobox", { name: "Счёт сотрудника" }),
-  ).not.toBeInTheDocument();
 });
 
 it("keeps current tasks and shows the private chat only when the operator can train the employee", async () => {
@@ -1922,7 +1805,7 @@ it("keeps current tasks and shows the private chat only when the operator can tr
   expect(
     screen.getByRole("link", { name: /Марина.*Дизайн.*Ожидание/ }),
   ).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "Служебный чат" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Служебный чат" })).toBeNull();
 
   subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
     data: { id: "employee-1", name: "Анна", kind: "ai", canTrain: true },
@@ -2005,9 +1888,10 @@ it("keeps current tasks and shows the private chat only when the operator can tr
       socialModuleThreadId: "covers",
     }),
   );
-  const chat = screen
-    .getByRole("heading", { name: "Служебный чат" })
-    .closest("section")!;
+  const chat = screen.getByRole("region", { name: "Служебный чат" });
+  expect(
+    within(chat).queryByRole("heading", { name: "Служебный чат" }),
+  ).toBeNull();
   expect(within(chat).queryByRole("combobox")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Новая тема" }),
@@ -2063,7 +1947,7 @@ it("keeps current tasks and shows the private chat only when the operator can tr
       rbacSubjectId="employee-1"
     />,
   );
-  expect(screen.queryByRole("heading", { name: "Служебный чат" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Служебный чат" })).toBeNull();
   expect(screen.queryByText("История служебного чата")).toBeNull();
   expect(screen.getByRole("link", { name: /Обложка/ })).toBeVisible();
 });

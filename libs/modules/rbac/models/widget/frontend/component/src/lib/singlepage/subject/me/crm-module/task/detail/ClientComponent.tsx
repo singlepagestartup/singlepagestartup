@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreDetailSkeleton } from "../../../ecommerce-module/store/Skeleton";
 import { variant } from "./interface";
 import { MoveRight } from "lucide-react";
 import { useRef, useState } from "react";
@@ -114,7 +115,7 @@ function TaskForStoreView({
     );
   }
   if (!detail.data) {
-    return <p role="status">{ru ? "Загружаем задачу…" : "Loading task…"}</p>;
+    return <StoreDetailSkeleton language={language} />;
   }
 
   const data = detail.data;
@@ -232,6 +233,7 @@ export function ClientComponent({
   const ru = language === "ru";
   return (
     <StoreSection
+      skeleton={<StoreDetailSkeleton language={language} />}
       widgetId={widgetId}
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}

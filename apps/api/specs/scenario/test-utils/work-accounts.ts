@@ -55,6 +55,18 @@ export async function workAccounts(
   return { open, usd, bank, storeWallet };
 }
 
+export async function employeePayoutWalletId(
+  subject: SubjectServiceDependencies,
+  employeeId: string,
+) {
+  const accounts =
+    await subject.module.subjectsToBillingModuleWallets.accessible(employeeId);
+  const payouts = accounts.filter((account) => account.workPayout);
+  if (payouts.length !== 1)
+    throw new Error("Expected one automatic employee payout account");
+  return payouts[0].billingModuleWalletId;
+}
+
 export async function expectWorkPayment(
   billing: SubjectServiceDependencies["modules"]["billing"],
   transactionId: string,

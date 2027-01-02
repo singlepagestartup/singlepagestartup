@@ -32,6 +32,32 @@ it("finds operations by purpose and distinguishes personal profiles, drafts and 
   try {
     await server.connect(writer);
     await client.connect(reader);
+    const employee =
+      "rbac.subject.ecommerceModuleStoreFindByIdEmployeeFindById";
+    expect((await discover(employee)).readOnly).toBe(true);
+    expect((await discover(employee + "WorkWalletUpdate")).total).toBe(0);
+    const rotations = [
+      "rbac.subject.rotateStoreProvider",
+      "rbac.subject.rotateAdminProvider",
+    ];
+    expect((await discover("replace provider account")).methods).toEqual(
+      expect.arrayContaining(rotations),
+    );
+    for (const method of rotations) {
+      const details = await discover(method);
+      expect(details.tool).toBeNull();
+      expect(details).not.toHaveProperty("props");
+      for (const dryRun of [true, false]) {
+        const response = await client.callTool({
+          name: "sdk-call",
+          arguments: { method, props: {}, dryRun },
+          _meta: { authorization: "Bearer test-owner" },
+        });
+        const [part] = CallToolResultSchema.parse(response).content;
+        if (part.type !== "text") throw new Error("Missing SDK response");
+        expect(JSON.parse(part.text).ok).toBe(false);
+      }
+    }
     const workspace = "rbac.subject.articleWorkspace";
     const compact = await discover("author profiles");
     expect(compact.methods).toContain(workspace);
@@ -99,6 +125,52 @@ it("finds operations by purpose and distinguishes personal profiles, drafts and 
       record.description,
     );
     expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+it("keeps agent key masks out of the model context while returning provider metadata", async () => {
+  const server = createMcpServer();
+  const client = new Client({ name: "provider-settings", version: "1" });
+  const [reader, writer] = InMemoryTransport.createLinkedPair();
+  const id = randomUUID();
+  const agentSubjectId = randomUUID();
+  const connection = {
+    subjectId: agentSubjectId,
+    provider: "openai",
+    active: true,
+  };
+  try {
+    await server.connect(writer);
+    await client.connect(reader);
+    jest.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/api/rbac/subjects/authentication/me")
+        return Response.json({ data: { id, authenticated: true } });
+      if (!path.endsWith("/agents/" + agentSubjectId + "/provider-connections"))
+        throw new Error("Unexpected route");
+      return Response.json({
+        data: { connections: [{ ...connection, maskedKey: "ab••••••••12" }] },
+      });
+    });
+    for (const store of [false, true]) {
+      const response = await client.callTool({
+        name: "sdk-call",
+        arguments: {
+          method: store
+            ? "rbac.subject.storeAgentProviderConnections"
+            : "rbac.subject.adminAgentProviderConnections",
+          props: { agentSubjectId, ...(store && { storeId: randomUUID() }) },
+          dryRun: false,
+        },
+        _meta: { authorization: "Bearer test-owner" },
+      });
+      const [part] = CallToolResultSchema.parse(response).content;
+      if (part.type !== "text") throw new Error("Missing SDK response");
+      expect(JSON.parse(part.text).data).toEqual({ connections: [connection] });
+    }
   } finally {
     await client.close();
     await server.close();

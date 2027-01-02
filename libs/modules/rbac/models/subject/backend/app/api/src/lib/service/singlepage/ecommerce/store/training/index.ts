@@ -491,11 +491,8 @@ export class Service {
             ? "В настройках магазина назначьте счёт для оплаты работы сотрудников в USD и подключите его к банку."
             : "In store settings, assign a bank-serviced account for work payments in USD.",
           payout: ru
-            ? "Подключите счёт сотрудника в банке магазина в разделе «Выплаты исполнителю»."
-            : "Connect an account at the store’s bank under Employee payouts.",
-          choice: ru
-            ? "У сотрудника несколько счетов. Выберите один в разделе «Выплаты исполнителю»."
-            : "Choose one of the employee’s accounts under Employee payouts.",
+            ? "Не удалось определить счёт сотрудника для выплаты. Обратитесь к администратору."
+            : "The employee’s payout account is unavailable. Contact an administrator.",
         };
         result = { text: reasons[error.causeType] };
       } else if (error instanceof ImageWorkProviderRejected) {
@@ -511,8 +508,8 @@ export class Service {
       } else if (error instanceof AgentCredentialUnavailable) {
         result = {
           text: ru
-            ? "Подключите ключ провайдера в разделе «API-ключ агента»."
-            : "Connect a provider key under Agent API key.",
+            ? "Откройте настройки сотрудника и подключите провайдера в разделе «API-ключ агента»."
+            : "Open employee settings and connect a provider under Agent API key.",
         };
       } else if (
         detail === "Configuration error. Direct work requires USD funding"

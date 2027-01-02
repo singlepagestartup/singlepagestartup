@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreRowsSkeleton } from "./Skeleton";
 import {
   useEffect,
   useId,
@@ -84,7 +85,7 @@ export function ClientComponent(props: IInteractiveProps) {
       </div>
     );
   } else if (total === undefined) {
-    status = <p role="status">{ru ? "Загрузка…" : "Loading…"}</p>;
+    status = <StoreRowsSkeleton language={props.language} />;
   } else if (!count && !params.offset) {
     status = (
       <p className="text-sm text-muted-foreground">
@@ -132,7 +133,7 @@ export function ClientComponent(props: IInteractiveProps) {
             className="text-muted-foreground tabular-nums"
           >
             {total === undefined
-              ? "—"
+              ? null
               : `${range} ${ru ? "из" : "of"} ${total}`}
           </span>
           <div className="flex flex-wrap items-center gap-3">

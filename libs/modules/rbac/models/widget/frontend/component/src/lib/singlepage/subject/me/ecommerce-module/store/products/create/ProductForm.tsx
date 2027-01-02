@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreFieldsSkeleton } from "../../Skeleton";
 import { Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
@@ -244,9 +245,7 @@ function ProductFormView({
                   </Button>
                 </div>
               ) : pending ? (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {ru ? "Загрузка валют…" : "Loading currencies…"}
-                </p>
+                <StoreFieldsSkeleton language={language} />
               ) : currencies.length ? (
                 <PriceFields
                   language={language}

@@ -98,10 +98,9 @@ export async function createCrmStore(host: string) {
       variant: "owner",
     });
     const link = await members.create({ data: owner(first.id) });
-    const other = await members.create({ data: owner(second.id) });
+    await members.create({ data: owner(second.id) });
     const permissions: string[] = [];
     const wallets: string[] = [];
-    const detached = new Set<string>();
     const banks: string[] = [];
     const funnels: string[] = [];
 
@@ -155,60 +154,6 @@ export async function createCrmStore(host: string) {
         });
         await restrict("POST", "/employees", first.id);
       },
-      async endPayoutService(id: string) {
-        const payout = await subjects.workPayment.agentPayoutOptions(
-          storeId,
-          id,
-        );
-        if (
-          !payout?.selectedWalletId ||
-          !payout.bankStoreId ||
-          !banks.includes(payout.bankStoreId)
-        )
-          throw new Error("Expected an automatic payout at the fixture bank");
-        const assignments = ecommerce.storesToBillingModuleWallets;
-        const [service] = await assignments.current({
-          walletId: payout.selectedWalletId,
-          storeId: payout.bankStoreId,
-          role: "servicing",
-        });
-        await assignments.endAssignment({ id: service.id });
-      },
-      restrictPayout: (id: string) =>
-        restrict("PATCH", "/employees/" + id + "/work-wallet", second.id),
-      hire: () =>
-        subjects.storeEmployees.create(first.id, {
-          storeId,
-          name: "Помощник",
-          operationKey: randomUUID(),
-        }),
-      async revokeDuringPayout(
-        id: string,
-        target: "owner" | "employee",
-        submit: () => Promise<void>,
-      ) {
-        const membership =
-          target === "owner"
-            ? other
-            : (
-                await subjects.storeAccess.grants({ subjectId: id, storeId })
-              ).find((row) => row.variant === "crm-agent");
-        if (!membership) throw new Error("Missing test store employee");
-        if (target === "employee") detached.add(id);
-        await subjects.repository.withWalletLocks(["owner:" + id], async () => {
-          await submit();
-          await waitForWriter();
-          await rbacModuleSubjectsToEcommerceModuleStoresApi.delete({
-            id: membership.id,
-            options,
-          });
-        });
-      },
-      restoreEmployee: (id: string) =>
-        rbacModuleSubjectsToEcommerceModuleStoresApi.create({
-          data: { ...owner(id), variant: "crm-agent" },
-          options,
-        }),
       revokeHiring: () =>
         rbacModuleSubjectsToEcommerceModuleStoresApi.delete({
           id: link.id,
@@ -275,10 +220,7 @@ export async function createCrmStore(host: string) {
           const employees = (
             await members.find(by("ecommerceModuleStoreId", storeId))
           ).filter((row) => row.variant === "crm-agent");
-          const agentIds = new Set([
-            ...detached,
-            ...employees.map((row) => row.subjectId),
-          ]);
+          const agentIds = new Set([...employees.map((row) => row.subjectId)]);
           async function removeWallet(id: string) {
             await cleanWallet(id);
             if (await billing.wallet.findById({ id }))
@@ -313,7 +255,14 @@ export async function createCrmStore(host: string) {
               }
               await purgeFixtureRecord(social.profile, socialModuleProfileId);
             }
-            await cleanAccount(subjects, { id: subjectId });
+            const connection =
+              await subjects.module.subjectsToIdentities.providerConnection(
+                subjectId,
+              );
+            await cleanAccount(subjects, {
+              id: subjectId,
+              identityId: connection?.identityId,
+            });
           }
           for (const id of wallets) await removeWallet(id);
           for (const id of banks) await purgeFixtureRecord(ecommerce.store, id);

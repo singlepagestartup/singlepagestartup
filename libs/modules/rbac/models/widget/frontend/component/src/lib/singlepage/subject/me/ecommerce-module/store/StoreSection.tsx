@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreManagementTableSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
@@ -36,6 +37,9 @@ export interface IStoreSectionContentProps {
 
 interface IStoreSectionProps extends IStoreSectionContentProps {
   section: TStoreSection;
+  skeleton?: ReactNode;
+  /** A section with its own Subject permissions can load while the navigation resolves. */
+  waitForStoreAccess?: boolean;
   taskAccess?: boolean;
   directory?: TStoreCatalogDirectoryKind;
   canOpen?: (store: IStoreMembership) => boolean;
@@ -89,6 +93,8 @@ export function StoreSection({
   ecommerceModuleStore,
   language,
   section,
+  skeleton,
+  waitForStoreAccess = true,
   taskAccess = false,
   directory,
   canOpen,
@@ -96,9 +102,16 @@ export function StoreSection({
 }: IStoreSectionProps) {
   function render(session: IStoreSession, resolved = true) {
     let content: ReactNode;
-    if (!canOpen || (session.access && canOpen(session.access.store))) {
+    if (
+      session.pending &&
+      (waitForStoreAccess || canOpen || !session.subjectId)
+    ) {
+      content = skeleton ?? (
+        <StoreManagementTableSkeleton language={language} />
+      );
+    } else if (!canOpen || (session.access && canOpen(session.access.store))) {
       content = children?.(session);
-    } else if (session.pending || session.retry) {
+    } else if (session.retry) {
       content = <StoreSectionStatus session={session} language={language} />;
     } else if (resolved) {
       return (
@@ -119,6 +132,7 @@ export function StoreSection({
           section={section}
           directory={directory}
           access={session.access?.store}
+          pending={session.pending}
         />
         {content}
       </div>
@@ -130,7 +144,7 @@ export function StoreSection({
       language={language}
       isServer={false}
       variant="authentication-me-default"
-      waitForAuthenticationInit={section === "wallets" || Boolean(canOpen)}
+      waitForAuthenticationInit
       fallback={render({}, false)}
       skeleton={render({ pending: true })}
     >

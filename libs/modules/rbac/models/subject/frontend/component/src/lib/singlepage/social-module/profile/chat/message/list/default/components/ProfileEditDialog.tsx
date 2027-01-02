@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProfileSidebarProfileUpdateValues } from "../hooks/use-profile-sidebar";
+import type { IChatProfileUpdate } from "../hooks/use-chat-profile-editor";
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 import type {
   IModel as ISocialModuleProfile,
@@ -18,7 +18,7 @@ interface ProfileEditDialogProps {
   language: string;
   onOpenChange: (open: boolean) => void;
   onAvatarSave: (data: { file: File } | { reset: true }) => Promise<unknown>;
-  onSave: (values: ProfileSidebarProfileUpdateValues) => Promise<void>;
+  onSave: (values: IChatProfileUpdate) => Promise<void>;
   profile: ISocialModuleProfile | null;
 }
 
@@ -48,7 +48,7 @@ export function ProfileEditDialog(props: ProfileEditDialogProps) {
             language={props.language}
             pending={props.isSaving || props.isSavingAvatar}
             onSave={(draft) => {
-              const changes: ProfileSidebarProfileUpdateValues = {};
+              const changes: IChatProfileUpdate = {};
               for (const field of [
                 "title",
                 "subtitle",

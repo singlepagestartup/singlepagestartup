@@ -29,6 +29,7 @@ const mockAddProfile = jest.fn();
 const mockRemoveProfile = jest.fn();
 const mockDelete = jest.fn();
 let mockDeletePending = false;
+let mockThreadsLoading = false;
 let mockThreadsAccessError: { status: number } | undefined;
 const mockRefetch = jest.fn();
 const mockFindThreads = jest.fn();
@@ -95,6 +96,9 @@ jest.mock("next/link", () => ({
 jest.mock("@sps/ui-adapter", () => ({
   ...jest.requireActual(
     "../../../../../../../../../../../../../../shared/ui/adapter/src/lib/chat-workspace",
+  ),
+  ...jest.requireActual(
+    "../../../../../../../../../../../../../../shared/ui/adapter/src/lib/chat-workspace/Skeleton",
   ),
   Icon: () => null,
   FormField: ({
@@ -198,7 +202,8 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => {
       socialModuleChatFindByIdThreadFind: (props: unknown) => {
         mockFindThreads(props);
         return {
-          data: mockThreads,
+          isLoading: mockThreadsLoading,
+          data: mockThreadsLoading ? undefined : mockThreads,
           error: mockThreadsAccessError,
           isError: Boolean(mockThreadsAccessError),
           refetch: mockRefetch,
@@ -231,6 +236,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockThreads = [defaultThread];
   mockDeletePending = false;
+  mockThreadsLoading = false;
   mockThreadsAccessError = undefined;
 });
 
@@ -343,11 +349,27 @@ function employeeOverview(
   );
 }
 
+it("waits for the staff thread list before showing an empty search result", () => {
+  mockThreadsLoading = true;
+  const { rerender } = render(employeeOverview());
+  expect(
+    screen
+      .getByRole("status", { name: "Loading threads" })
+      .getAttribute("aria-busy"),
+  ).toBe("true");
+  expect(screen.queryByText("No matching threads")).toBeNull();
+  mockThreadsLoading = false;
+  rerender(employeeOverview());
+  expect(screen.queryByRole("status", { name: "Loading threads" })).toBeNull();
+  expect(screen.getByRole("link", { name: /^Main conversation/ })).toBeTruthy();
+});
+
 it("revisits staff conversations from the Social thread sidebar and resets the draft and files", () => {
   window.history.replaceState(null, "", `${employeePath}?view=tasks`);
   mockThreads = [documentThread, defaultThread];
   const { rerender } = render(employeeOverview());
   const topics = within(screen.getByRole("navigation", { name: "Threads" }));
+  expect(topics.getByRole("heading", { name: "Alice" })).toBeTruthy();
   const current = topics.getByRole("link", { name: /^Main conversation/ });
   const previous = topics.getByRole<HTMLAnchorElement>("link", {
     name: /^Brief[.]md/,

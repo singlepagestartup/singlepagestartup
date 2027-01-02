@@ -43,25 +43,13 @@ export class Service {
               subjectId,
             )
           : undefined;
-        const owner =
-          managed &&
-          (
-            await this.subject.storeAccess.grants({
-              storeId,
-              subjectId: actorId,
-            })
-          ).some((row) => row.variant === "owner");
-        const workPayout = owner
-          ? await this.subject.workPayment.agentPayoutOptions(
-              storeId,
-              subjectId,
-            )
-          : undefined;
         return {
           id: employee.id,
           name: employee.name,
           kind: "ai",
-          ...(workPayout && { workPayout }),
+          ...(employee.profile && {
+            profile: { title: employee.profile.title },
+          }),
           canTrain: Boolean(managed),
           ...(training && { training }),
         };

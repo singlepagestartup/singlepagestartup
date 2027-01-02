@@ -467,7 +467,10 @@ export class ProviderConnections {
     };
   }
 
-  private async connection(subjectId: string, requireCredential = false) {
+  private async connection(
+    subjectId: string,
+    view: "metadata" | "settings" | "dispatch" = "metadata",
+  ) {
     const row =
       await this.subject.module.subjectsToIdentities.providerConnection(
         subjectId,
@@ -475,9 +478,9 @@ export class ProviderConnections {
     if (!row || row.subjectId !== subjectId) return;
     const identity = await this.subject.module.identity.outboundProvider(
       row.identityId,
-      requireCredential,
+      view === "settings" && !row.active ? "metadata" : view,
     );
-    if (!identity && requireCredential) {
+    if (!identity && view === "dispatch") {
       return undefined;
     }
     const provider = providerType.safeParse(identity?.provider);
@@ -492,6 +495,9 @@ export class ProviderConnections {
       label: row.label,
       externalAccount: row.externalAccount,
       provider: provider.data,
+      ...(view === "settings" &&
+        row.active &&
+        identity?.maskedKey && { maskedKey: identity.maskedKey }),
       models: providerModelBindings.parse(row.models ?? []),
     };
   }
@@ -553,7 +559,7 @@ export class ProviderConnections {
   ) {
     if (subjectId) {
       await this.assertManageAgent(actorId, storeId, subjectId);
-      const conn = await this.connection(subjectId);
+      const conn = await this.connection(subjectId, "settings");
       return { connections: conn ? [conn] : [] };
     }
     if (!storeId) throw new Error("Validation error. Select an agent Subject");
@@ -738,13 +744,19 @@ export class ProviderConnections {
       command.connectionId,
       async () => {
         const conn = await this.current(actorId, command);
-        if (conn.provider === "openrouter" && command.models?.length === 0)
+        const provider = command.provider ?? conn.provider;
+        // A provider switch must not carry the previous provider's models or rates.
+        const models =
+          command.models ?? (provider === conn.provider ? conn.models : []);
+        if (provider === "openrouter" && !models.length) {
           throw new Error(
             "Validation error. Configure an OpenRouter model and its rates",
           );
+        }
         await this.subject.module.identity.replaceOutboundCredential(
           conn.identityId,
           command.secret,
+          provider,
         );
         return this.subject.module.subjectsToIdentities.updateProviderConnection(
           command.subjectId,
@@ -752,7 +764,9 @@ export class ProviderConnections {
           {
             active: true,
             version: randomUUID(),
-            ...(command.models && { models: command.models }),
+            label: command.label ?? conn.label,
+            externalAccount: command.externalAccount ?? conn.externalAccount,
+            models,
           },
         );
       },
@@ -1029,7 +1043,7 @@ export class ProviderConnections {
 
   async activeAgentConnection(storeId: string, subjectId: string) {
     await this.assertStoreAgent(storeId, subjectId);
-    const conn = await this.connection(subjectId, true);
+    const conn = await this.connection(subjectId, "dispatch");
     if (!conn?.active) throw new AgentCredentialUnavailable();
     return conn;
   }

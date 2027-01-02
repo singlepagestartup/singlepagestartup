@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@sps/shared-ui-shadcn/skeleton";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IStoreCatalogDirectoryItem,
@@ -118,15 +119,19 @@ function PickerOptions({
                 {ru ? "Повторить" : "Retry"}
               </Button>
             </div>
+          ) : page.isPending ? (
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label={ru ? "Загрузка списка" : "Loading list"}
+              className="grid gap-3 p-3"
+            >
+              <Skeleton className="h-4 w-2/3 motion-reduce:animate-none" />
+              <Skeleton className="h-4 w-1/2 motion-reduce:animate-none" />
+            </div>
           ) : !page.data || !items.length ? (
             <p role="status" className="p-3 text-sm text-muted-foreground">
-              {page.isPending
-                ? ru
-                  ? "Загрузка…"
-                  : "Loading…"
-                : ru
-                  ? "Ничего не найдено."
-                  : "No matches found."}
+              {ru ? "Ничего не найдено." : "No matches found."}
             </p>
           ) : (
             items.map((item) => (

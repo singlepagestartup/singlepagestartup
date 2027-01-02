@@ -13,9 +13,6 @@ export function StoreSectionStatus({
   session,
 }: IStoreSectionStatusProps) {
   const ru = language === "ru";
-  if (session.pending) {
-    return <p role="status">{ru ? "Проверяем доступ…" : "Checking access…"}</p>;
-  }
   if (session.retry) {
     return (
       <div className="grid gap-3">

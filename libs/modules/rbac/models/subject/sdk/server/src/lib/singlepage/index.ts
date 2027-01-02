@@ -205,11 +205,6 @@ import {
   type IResult as IEcommerceModuleStoreFindByIdEmployeeCreateResult,
 } from "./ecommerce-module/store/id/employee/create";
 import {
-  action as ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
-  type IProps as IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateProps,
-  type IResult as IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateResult,
-} from "./ecommerce-module/store/id/employee/id/work-wallet/update";
-import {
   action as ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen,
   type IProps as IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenProps,
   type IResult as IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenResult,
@@ -1294,7 +1289,6 @@ export type IProps = {
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdProps;
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdProps;
   IEcommerceModuleStoreFindByIdEmployeeCreateProps: IEcommerceModuleStoreFindByIdEmployeeCreateProps;
-  IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateProps;
   IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenProps;
   IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateProps;
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinProps;
@@ -1555,7 +1549,6 @@ export type IResult = {
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdResult;
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdResult;
   IEcommerceModuleStoreFindByIdEmployeeCreateResult: IEcommerceModuleStoreFindByIdEmployeeCreateResult;
-  IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateResult;
   IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenResult;
   IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateResult;
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinResult;
@@ -1865,7 +1858,10 @@ export const api = {
   ecommerceModuleStoreFindByIdCustomerFindById,
   /** @summary List employees available in the selected store. */
   ecommerceModuleStoreFindByIdEmployeeFind,
-  /** @summary Read an employee's profile and work settings through their store membership. */
+  /**
+   * @summary Read a store employee's profile by subject ID. Owners also see their own staff chat and its threads when available.
+   * @mcpReadOnly
+   */
   ecommerceModuleStoreFindByIdEmployeeFindById,
   /** @summary List CRM funnels in the selected store for the caller's workspace. */
   ecommerceModuleStoreFindByIdCrmModuleFunnelFind,
@@ -1887,8 +1883,6 @@ export const api = {
   ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById,
   /** @summary Hire an AI employee for the store and initialize its work account. Reuse the operation key on retry. */
   ecommerceModuleStoreFindByIdEmployeeCreate,
-  /** @summary Change the wallet used for this employee's work payouts. */
-  ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
   /** @summary Open the manager's staff chat with the selected employee. */
   ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen,
   /** @summary Start a separate named discussion with the store employee inside the staff chat. */
@@ -1923,7 +1917,7 @@ export const api = {
   storeAgentProviderConnections,
   /** @summary Connect a provider account to a store employee using the store's protected credential settings. */
   connectStoreProvider,
-  /** @summary Replace a credential for a store employee's provider connection through the secure settings form. */
+  /** @summary As store owner, replace the employee's key and optionally change the provider, name and account in secure settings. Switching providers resets rates. */
   rotateStoreProvider,
   /** @summary Revoke the selected store employee's provider connection using its expected version. */
   revokeStoreProvider,
@@ -1931,7 +1925,7 @@ export const api = {
   adminAgentProviderConnections,
   /** @summary Save a provider credential for an administrator-managed agent through the protected connection settings. */
   connectAdminProvider,
-  /** @summary Replace a credential on an administrator-managed agent connection through the secure settings form. */
+  /** @summary As administrator, replace the agent's key and optionally change the provider, name and account in secure settings. Switching providers resets rates. */
   rotateAdminProvider,
   /** @summary Revoke the selected administrator-managed agent connection using its expected version. */
   revokeAdminProvider,

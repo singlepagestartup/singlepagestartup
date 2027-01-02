@@ -730,19 +730,6 @@ async function setup(
       defaultAssigneeSubjectId: employee.id,
     };
     const isBrief = service.slug === "business-brief";
-    const payout = await subject.workPayment.agentPayoutOptions(
-      store.id,
-      employee.id,
-    );
-    if (payout?.bankStoreId && payout.wallets.length === 0) {
-      await subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
-        ownerId,
-        {
-          storeId: store.id,
-          subjectId: employee.id,
-        },
-      );
-    }
     const collaborativeStage: IFunnelStage = {
       id: "work",
       name: "Работа с экспертом",

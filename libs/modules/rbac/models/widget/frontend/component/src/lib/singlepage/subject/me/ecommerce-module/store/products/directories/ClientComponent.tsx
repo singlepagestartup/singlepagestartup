@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreFieldsSkeleton } from "../../Skeleton";
 import { storeMembership } from "../../store-membership";
 import { directoryModels, directoryVariants } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
@@ -146,7 +147,7 @@ function RecordEditor(
       </div>
     );
   }
-  if (!detail.data) return <p role="status">{ru ? "Загрузка…" : "Loading…"}</p>;
+  if (!detail.data) return <StoreFieldsSkeleton language={props.language} />;
   return (
     <DirectoryForm
       {...props}

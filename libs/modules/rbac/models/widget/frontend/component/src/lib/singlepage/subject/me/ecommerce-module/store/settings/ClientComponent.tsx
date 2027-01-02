@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreFormSkeleton } from "../Skeleton";
 import { storeMembership } from "../store-membership";
 import { StoreSection, type IStoreSectionContentProps } from "../StoreSection";
 import { StoreSectionStatus } from "../StoreSectionStatus";
@@ -21,6 +22,7 @@ export function ClientComponent({
   const ru = language === "ru";
   return (
     <StoreSection
+      skeleton={<StoreFormSkeleton language={language} />}
       widgetId={widgetId}
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}

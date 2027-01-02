@@ -8,6 +8,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     useSubjectProviderConnection: jest.fn(),
     connectAdminProvider: jest.fn(),
+    rotateStoreProvider: jest.fn(),
     rotateAdminProvider: jest.fn(),
     revokeAdminProvider: jest.fn(),
   },
@@ -27,6 +28,7 @@ const connection = {
   subjectId,
   provider: "openai",
   active: true,
+  maskedKey: "ab••••••••12",
   models: [],
 };
 const refetch = jest.fn();
@@ -60,7 +62,7 @@ it("accepts independent manual entries for two subjects, including the same key"
     fill("New API key", "sample-credential");
     fill("Connection name", "Studio");
     fill("Provider account name or ID", "Billing team");
-    fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Key saved.")).toBeVisible();
     expect(change).toHaveBeenLastCalledWith({
       id: actorId,
@@ -85,15 +87,23 @@ it("rotates the loaded version, preserves its model rates and confirms revocatio
       language="ru"
     />,
   );
+  expect(screen.queryByLabelText("Новый API-ключ")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Заменить" }));
   expect(screen.getByLabelText("Новый API-ключ")).toHaveValue("");
   fill("Новый API-ключ", "another-sample");
-  fireEvent.click(screen.getByRole("button", { name: "Заменить ключ" }));
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
   expect(await screen.findByText("Ключ сохранён.")).toBeVisible();
   expect(rotate).toHaveBeenLastCalledWith({
     id: actorId,
     agentSubjectId: subjectId,
     connectionId: connection.id,
-    data: { expectedVersion: connection.version, secret: "another-sample" },
+    data: {
+      provider: "openai",
+      label: connection.label,
+      externalAccount: connection.externalAccount,
+      expectedVersion: connection.version,
+      secret: "another-sample",
+    },
   });
   fireEvent.click(screen.getByRole("button", { name: "Отозвать ключ" }));
   expect(revoke).not.toHaveBeenCalled();
@@ -106,6 +116,114 @@ it("rotates the loaded version, preserves its model rates and confirms revocatio
     expectedVersion: connection.version,
   });
 });
+it("lets a store owner edit the name and account with a new key without changing the model rates", async () => {
+  const storeId = "00000000-0000-4000-8000-000000000006";
+  show([connection]);
+  render(
+    <SubjectProviderKey
+      actorId={actorId}
+      subjectId={subjectId}
+      storeId={storeId}
+      language="ru"
+      inDialog
+    />,
+  );
+  expect(screen.queryByText("Модели и тарифы")).toBeNull();
+  expect(screen.getByText("Текущий ключ")).toBeVisible();
+  expect(screen.getByText(connection.maskedKey)).toBeVisible();
+  expect(screen.getByText("Название подключения")).toBeVisible();
+  expect(screen.getByText("Аккаунт у провайдера")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Сохранить" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Заменить" }));
+  fill("Название подключения", "Студия");
+  fill("Название или ID аккаунта у провайдера", "Новый аккаунт");
+  fill("Новый API-ключ", "replacement-secret");
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  expect(await screen.findByText("Ключ сохранён.")).toBeVisible();
+  expect(api.rotateStoreProvider).toHaveBeenCalledWith({
+    id: actorId,
+    storeId,
+    agentSubjectId: subjectId,
+    connectionId: connection.id,
+    data: {
+      provider: "openai",
+      label: "Студия",
+      externalAccount: "Новый аккаунт",
+      expectedVersion: connection.version,
+      secret: "replacement-secret",
+    },
+  });
+});
+
+it("keeps a short key fully masked and preserves OpenRouter rates on a store key change", async () => {
+  const storeId = "00000000-0000-4000-8000-000000000006";
+  show([
+    {
+      ...connection,
+      provider: "openrouter",
+      maskedKey: undefined,
+      models: [{ capability: "text", model: "test/small" }],
+    },
+  ]);
+  render(
+    <SubjectProviderKey
+      actorId={actorId}
+      subjectId={subjectId}
+      storeId={storeId}
+      language="en"
+      inDialog
+    />,
+  );
+  expect(screen.getByText("••••••••")).toBeVisible();
+  expect(screen.queryByText("Models and rates")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+  fill("New API key", "replacement-secret");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Key saved.")).toBeVisible();
+  expect(api.rotateStoreProvider).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: {
+        expectedVersion: connection.version,
+        provider: "openrouter",
+        label: connection.label,
+        externalAccount: connection.externalAccount,
+        secret: "replacement-secret",
+      },
+    }),
+  );
+});
+
+it("clears the typed key and account on a provider change and discards the form on a version change", () => {
+  show([connection]);
+  const view = (
+    <SubjectProviderKey
+      actorId={actorId}
+      subjectId={subjectId}
+      storeId="store"
+      language="en"
+    />
+  );
+  const { rerender } = render(view);
+  fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+  fill("New API key", "temporary-test-key");
+  fill("Provider", "openrouter");
+  expect(screen.getByLabelText("New API key")).toHaveValue("");
+  expect(screen.getByLabelText("Provider account name or ID")).toHaveValue("");
+  expect(screen.getByLabelText("Model ID")).toHaveValue("");
+  show([{ ...connection, version: "new-version", label: "Team B" }]);
+  rerender(
+    <SubjectProviderKey
+      actorId={actorId}
+      subjectId={subjectId}
+      storeId="store"
+      language="en"
+    />,
+  );
+  expect(screen.queryByLabelText("New API key")).toBeNull();
+  expect(screen.getByText("Team B")).toBeVisible();
+  expect(api.rotateStoreProvider).not.toHaveBeenCalled();
+});
+
 it("requires a model and agreed rates for OpenRouter", async () => {
   show([]);
   render(
@@ -126,7 +244,7 @@ it("requires a model and agreed rates for OpenRouter", async () => {
   fill("New API key", "sample-credential");
   fill("Connection name", "Studio");
   fill("Provider account name or ID", "Billing team");
-  fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(change.mock.lastCall?.[0].data).toMatchObject({
       provider: "openrouter",
@@ -156,13 +274,14 @@ it("clears the entry on conflict and hides cached connection details on denied r
     />,
   );
   rotate.mockRejectedValueOnce({ status: 409 });
+  fireEvent.click(screen.getByRole("button", { name: "Replace" }));
   fill("New API key", "replacement-secret");
-  fireEvent.click(screen.getByRole("button", { name: "Replace key" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The connection has changed.",
   );
   expect(refetch).toHaveBeenCalled();
-  expect(screen.getByLabelText("New API key")).toHaveValue("");
+  expect(screen.queryByLabelText("New API key")).toBeNull();
   show([connection], { status: 403 });
   rerender(
     <SubjectProviderKey

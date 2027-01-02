@@ -1,5 +1,6 @@
 "use client";
 
+import { EmployeeProfileSkeleton } from "./Skeleton";
 import { storeMembership } from "../../store-membership";
 import {
   StoreSection,
@@ -25,6 +26,7 @@ export function ClientComponent({
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}
       section="employees"
+      skeleton={<EmployeeProfileSkeleton language={language} />}
       taskAccess
     >
       {(session) =>
@@ -32,9 +34,7 @@ export function ClientComponent({
           <EmployeeProfile
             key={rbacSubjectId}
             actor={session.access.subject}
-            canManageProviderKey={Boolean(
-              storeMembership(session.access.store).owner,
-            )}
+            isStoreOwner={Boolean(storeMembership(session.access.store).owner)}
             subjectId={rbacSubjectId}
             storeId={session.access.store.id}
             storeSlug={ecommerceModuleStore.slug}

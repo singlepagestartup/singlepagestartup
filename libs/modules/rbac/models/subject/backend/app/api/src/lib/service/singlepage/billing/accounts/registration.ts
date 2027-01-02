@@ -60,7 +60,6 @@ export class RegistrationWallet {
     );
   }
 
-  // The caller holds the employee's owner lock, including during legacy setup.
   async openPayout(agentId: string, bankStoreId?: string) {
     const owners = this.subject.module.subjectsToBillingModuleWallets;
     const walletId = await this.open(agentId, "Счёт сотрудника");

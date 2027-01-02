@@ -44,6 +44,9 @@ it("uses the admin Subject route without a store and sends the secret only in th
     await adminAgentProviderConnections(props);
     const command = {
       expectedVersion: "version",
+      provider: "openai" as const,
+      label: "Team",
+      externalAccount: "Billing account",
       secret: "test-secret",
     };
     await rotateAdminProvider({

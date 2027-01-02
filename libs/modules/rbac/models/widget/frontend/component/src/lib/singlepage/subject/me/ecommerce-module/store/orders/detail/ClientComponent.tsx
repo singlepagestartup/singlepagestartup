@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreDetailSkeleton } from "../../Skeleton";
 import { storeMembership } from "../../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { WalletPayments } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/me/ecommerce-module/order/WalletPayments";
@@ -108,7 +109,7 @@ function OrderDetailView({
           </Button>
         </div>
       );
-    return <p role="status">{ru ? "Загружаем заказ…" : "Loading order…"}</p>;
+    return <StoreDetailSkeleton language={language} />;
   }
   const selected =
     order.tasks.find((task) => task.id === selectedTaskId) ?? order.tasks[0];
@@ -258,6 +259,7 @@ export function ClientComponent({
 }: IStoreSectionContentProps & { ecommerceModuleOrderId: string }) {
   return (
     <StoreSection
+      skeleton={<StoreDetailSkeleton language={language} />}
       widgetId={widgetId}
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}

@@ -36,6 +36,7 @@ export function Component(props: IComponentPropsExtended) {
           isServer={props.isServer}
           variant="find-by-id"
           id={props.storeId}
+          skeleton={props.skeleton}
         >
           {({ data }) => (data ? render(data) : null)}
         </Store>

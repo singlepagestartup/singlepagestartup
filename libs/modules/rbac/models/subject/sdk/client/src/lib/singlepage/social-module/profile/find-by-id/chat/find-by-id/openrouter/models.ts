@@ -64,5 +64,9 @@ export function action(props: IProps) {
     },
     staleTime: STALE_TIME,
     ...props.reactQueryOptions,
+    meta: {
+      topics: ["rbac.subjects-to-identities", "rbac.identities"],
+      ...props.reactQueryOptions?.meta,
+    },
   });
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreFormSkeleton, StoreFieldsSkeleton } from "../../Skeleton";
 import { storeMembership } from "../../store-membership";
 import { variant as widgetVariant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
@@ -298,17 +299,17 @@ function ProductTariff(
           }}
         />
       )}
-      {props.editableOfferId && !context && (
-        <p role={catalog.isPending ? "status" : "alert"} className="text-sm">
-          {catalog.isPending
-            ? ru
-              ? "Загружаем условия оплаты…"
-              : "Loading payment terms…"
-            : ru
+      {props.editableOfferId &&
+        !context &&
+        (catalog.isPending ? (
+          <StoreFieldsSkeleton language={props.language} />
+        ) : (
+          <p role="alert" className="text-sm">
+            {ru
               ? "Не удалось загрузить условия оплаты."
               : "Could not load payment terms."}
-        </p>
-      )}
+          </p>
+        ))}
     </div>
   );
 }
@@ -977,11 +978,12 @@ function ProductEdit({
     ecommerceModuleStoreId: storeId,
     ecommerceModuleProductId: productId,
   });
+  if (!reading.data && reading.isPending)
+    return <StoreFormSkeleton language={language} />;
   if (!reading.data || hasStatus(reading.error, 401, 403, 404)) {
     return (
       <ProductStatus
         language={language}
-        isPending={reading.isPending}
         error={reading.error}
         retry={() => void reading.refetch()}
       />
@@ -1023,6 +1025,7 @@ export function ClientComponent({
 }: IProductPageProps) {
   return (
     <StoreSection
+      skeleton={<StoreFormSkeleton language={language} />}
       widgetId={widgetId}
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}

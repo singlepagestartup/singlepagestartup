@@ -1,4 +1,5 @@
 "use client";
+import { StoreFieldsSkeleton } from "../Skeleton";
 import { variant as widgetVariant } from "./interface";
 import { useState } from "react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
@@ -52,10 +53,7 @@ function StoreOfferPicker(props: IProps) {
         {ru ? "Не удалось загрузить каталог." : "Could not load catalog."}
       </p>
     );
-  if (!catalog.data)
-    return (
-      <p role="status">{ru ? "Загружаем предложения…" : "Loading offers…"}</p>
-    );
+  if (!catalog.data) return <StoreFieldsSkeleton language={props.language} />;
   const eligible = new Set(
     catalog.data.products
       .filter((p) => p.kind === "service" && p.type === "one_off")
@@ -111,8 +109,7 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
     historyStatus === 401 || historyStatus === 403
       ? []
       : (history.data ?? (history.isError ? [] : undefined));
-  if (!terms)
-    return <p role="status">{ru ? "Загружаем условия…" : "Loading terms…"}</p>;
+  if (!terms) return <StoreFieldsSkeleton language={language} />;
   const code = (id: string) => currencies.find((c) => c.id === id)?.code ?? id;
   return (
     <div className="mt-4 space-y-4">

@@ -135,7 +135,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return identity ? (this.selectSchema.parse(identity) as IModel) : null;
   }
 
-  async findOutboundProvider(id: string) {
+  async findOutboundProvider(id: string, includeKeyMask = false) {
     const table = this.Table;
     await trackRepositoryRead(table, this.db, {
       and: [{ column: "id", method: "eq", value: id }],
@@ -143,6 +143,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [identity] = await this.db
       .select({
         provider: table.provider,
+        // A settings read never selects the credential itself. Keep short keys fully hidden.
+        ...(includeKeyMask && {
+          maskedKey: sql<string | null>`case
+            when char_length(${table.password}) >= 16
+              then left(${table.password}, 2) || '••••••••' || right(${table.password}, 2)
+            else null
+          end`,
+        }),
         hasCredential: sql<boolean>`coalesce(${table.password} <> '', false)`,
       })
       .from(table)
@@ -159,12 +167,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
   async updateOutboundCredential(props: {
     id: string;
     secret: string | null;
+    provider?: "openai" | "openrouter";
     updatedAt: Date;
   }) {
     const table = this.Table;
     const [identity] = await this.db
       .update(table)
-      .set({ password: props.secret, updatedAt: props.updatedAt })
+      .set({
+        password: props.secret,
+        provider: props.provider,
+        updatedAt: props.updatedAt,
+      })
       .where(
         and(
           activeRecord(table),

@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreFormSkeleton } from "../../Skeleton";
 import { storeMembership } from "../../store-membership";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
 import {
@@ -17,6 +18,7 @@ export function ClientComponent({
   const ru = language === "ru";
   return (
     <StoreSection
+      skeleton={<StoreFormSkeleton language={language} />}
       widgetId={widgetId}
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { parse } from "dotenv";
 import { newContext } from "../browser-chromium.mjs";
 import { creditWorkWallet } from "../store-crm-fixture";
-import { button, credentials, visit } from "../authentication/session.mjs";
+import { credentials, visit } from "../authentication/session.mjs";
 import { frameworkEmployeeScenario } from "../store-employee/scenario.mjs";
 import { steps } from "./steps.mjs";
 
@@ -64,13 +64,10 @@ export async function openEmployeeStore(owner, servers, run) {
 
 export async function revokeEmployeeKey(owner, employee) {
   await visit(owner, employee.employeeUrl);
-  const revoke = button(owner, "Отозвать ключ");
-  await revoke.or(button(owner, "Сохранить ключ")).waitFor();
-  if (await revoke.isVisible()) {
-    await revoke.click();
-    await button(owner, "Подтвердить отзыв").click();
-    await button(owner, "Сохранить ключ").waitFor();
-  }
+  await steps.openEmployeeKeySettings(owner);
+  if (await steps.hasEmployeeKey(owner))
+    await steps.revokeCurrentEmployeeKey(owner);
+  await steps.closeEmployeeSettings(owner);
 }
 
 export async function askEmployee(owner, question, timeout = 240000) {
@@ -143,7 +140,6 @@ export async function hireEmployee(page, store, { run, key, employee }) {
     connectionName: "SPS " + run,
     externalAccount: "OpenAI test",
   });
-  expect(await steps.readPayoutAccount(page)).toBeTruthy();
   await steps.configureEmployeeProfile(page, employee);
   return record;
 }

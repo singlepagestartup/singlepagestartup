@@ -162,7 +162,6 @@ import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModul
 import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/artifact/find-by-id";
 import { Service as EcommerceModuleStoreFindById } from "../startup/ecommerce-module/store/find-by-id";
 import { Service as EcommerceModuleStoreFindByIdEmployeeCreate } from "../startup/ecommerce-module/store/id/employee/create";
-import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate } from "../startup/ecommerce-module/store/id/employee/id/work-wallet/update";
 import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen } from "../startup/ecommerce-module/store/id/employee/id/social-module/chat/open";
 import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate } from "../startup/ecommerce-module/store/id/employee/id/social-module/thread/create";
 import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/join";
@@ -680,12 +679,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get ecommerceModuleStoreFindByIdEmployeeCreate() {
     return new EcommerceModuleStoreFindByIdEmployeeCreate(this);
-  }
-
-  get ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate() {
-    return new EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate(
-      this,
-    );
   }
 
   get ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen() {

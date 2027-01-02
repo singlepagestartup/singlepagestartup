@@ -280,6 +280,20 @@ export async function callSdkMethod(
       ...(actor && { id: sender.id }),
       options,
     });
+  // Key masks help the operator identify a connection in settings. Keep them out of model context.
+  if (
+    method === "rbac.subject.storeAgentProviderConnections" ||
+    method === "rbac.subject.adminAgentProviderConnections"
+  ) {
+    const { connections } = result as Awaited<
+      ReturnType<typeof rbacModuleSubjectApi.storeAgentProviderConnections>
+    >;
+    return {
+      connections: connections.map(
+        ({ maskedKey: _mask, ...metadata }) => metadata,
+      ),
+    };
+  }
   if (result instanceof Headers)
     return Object.fromEntries(
       [...result].filter(([key]) =>

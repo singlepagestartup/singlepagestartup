@@ -14,6 +14,7 @@ export function Component(props: IComponentPropsExtended) {
       <EcommerceModuleWidget
         language={props.language}
         variant="find-by-id"
+        skeleton={props.skeleton}
         isServer={props.isServer}
         id={props.data.ecommerceModuleWidgetId}
       >
@@ -26,6 +27,7 @@ export function Component(props: IComponentPropsExtended) {
               dataSource="props"
               data={entity}
               language={props.language}
+              skeleton={props.skeleton}
               store={props.ecommerceModuleStore}
               storeId={props.ecommerceModuleStoreId}
             >

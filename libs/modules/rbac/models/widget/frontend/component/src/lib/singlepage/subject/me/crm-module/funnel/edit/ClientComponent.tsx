@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreFormSkeleton } from "../../../ecommerce-module/store/Skeleton";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { hasStatus } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import { Editor } from "../Editor";
@@ -108,9 +109,7 @@ function EditFunnelView({
             />
           ) : (
             (funnel.isPending || options.isPending) && (
-              <p role="status">
-                {ru ? "Загружаем воронку…" : "Loading funnel…"}
-              </p>
+              <StoreFormSkeleton language={language} />
             )
           )}
           {funnel.data && options.data && (
@@ -155,6 +154,7 @@ export function ClientComponent({
   }
   return (
     <StoreScope
+      skeleton={<StoreFormSkeleton language={language} />}
       widgetId={widgetId}
       ecommerceModuleStoreSlug={ecommerceModuleStoreSlug}
       language={language}
