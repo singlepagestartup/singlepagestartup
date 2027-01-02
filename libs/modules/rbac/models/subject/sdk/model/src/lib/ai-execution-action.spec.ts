@@ -87,6 +87,25 @@ describe("Given: a versioned ai-execution Social action", () => {
     });
   });
 
+  it("keeps all 500 MCP steps and the separately authorized public search in the chat timeline", () => {
+    const action = createAction();
+    const [step] = action.payload.steps;
+    action.payload.steps = Array.from({ length: 500 }, (_, index) => ({
+      ...step,
+      id: "call-" + (index + 1),
+      status: "succeeded",
+    }));
+    action.payload.steps.push({
+      ...step,
+      id: "search",
+      serverId: "exa",
+      toolName: "web_search_exa",
+    });
+    const trace = parseAiExecutionActionPayload(action);
+    expect(trace?.steps).toHaveLength(501);
+    expect(trace?.steps.at(-1)?.id).toBe("search");
+  });
+
   /**
    * BDD Scenario
    * Given: an unsupported variant, malformed timestamp, or oversized step list.

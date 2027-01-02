@@ -62,6 +62,27 @@ export async function deleteHistoryChat(page) {
   await page.waitForURL("**/social/chats");
 }
 
+export async function dropChatFiles(page, text, files) {
+  const input = composer(page);
+  await input.fill(text);
+  await input.drop({ files });
+  const attachments = page.getByRole("list", { name: "Прикреплённые файлы" });
+  await attachments.waitFor();
+  const buttons = attachments.getByRole("button", { name: /^Убрать файл / });
+  return {
+    text: await input.inputValue(),
+    files: await buttons.evaluateAll((nodes) =>
+      nodes.map((node) =>
+        node.getAttribute("aria-label").slice("Убрать файл ".length),
+      ),
+    ),
+  };
+}
+
+export async function removeDraftAttachment(page, name) {
+  await button(page, "Убрать файл " + name).click();
+}
+
 export async function sendChatMessage(page, text, attachment) {
   if (attachment) {
     const [picker] = await Promise.all([
@@ -71,6 +92,10 @@ export async function sendChatMessage(page, text, attachment) {
     await picker.setFiles(attachment);
   }
   await composer(page).fill(text);
+  await submitChatDraft(page, text);
+}
+
+export async function submitChatDraft(page, text) {
   await button(page, "Отправить сообщение").click();
   await timeline(page).getByText(text, { exact: true }).waitFor();
 }

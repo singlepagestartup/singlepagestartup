@@ -1,7 +1,9 @@
 import {
-  publicationCreateSchema,
-  publicationUpdateSchema,
+  authorArticleCreateSchema,
+  articleUpdateSchema,
   publicationWidgetSchema,
+  publicationProductsSchema,
+  publicationWidgetUpdateSchema,
   publicationProductLimit,
 } from "./blog-publications";
 import {
@@ -19,6 +21,76 @@ const input = () => ({
   title: { en: " SDK boundaries " },
   subtitle: { en: document("A short summary") },
   description: { en: document("A complete article") },
+});
+
+it("updates only supplied article fields and rejects empty or privileged patches", () => {
+  expect(
+    articleUpdateSchema.parse({
+      slug: " New-Article ",
+      status: "draft",
+      subtitle: {},
+      seo: {},
+    }),
+  ).toEqual({ slug: "new-article", status: "draft", subtitle: {}, seo: {} });
+  for (const data of [
+    {},
+    { title: {} },
+    { status: "hidden" },
+    { status: "published", profileId: "other" },
+    { seo: { roleId: "other" } },
+    { variant: "default" },
+  ]) {
+    expect(articleUpdateSchema.safeParse(data).success).toBe(false);
+  }
+});
+it("distinguishes omitted widget fields from clearing a field", () => {
+  const material = {
+    kind: "media",
+    items: [{ fileStorageModuleFileId: input().requestId }],
+  };
+  expect(publicationWidgetUpdateSchema.parse({ material })).toEqual({
+    material,
+  });
+  expect(
+    publicationWidgetUpdateSchema.parse({ title: {}, material: null }),
+  ).toEqual({
+    title: {},
+    material: null,
+  });
+  expect(publicationWidgetUpdateSchema.safeParse({}).success).toBe(false);
+  expect(
+    publicationWidgetUpdateSchema.safeParse({
+      description: { en: "plain text" },
+    }).success,
+  ).toBe(false);
+  expect(
+    publicationWidgetUpdateSchema.safeParse({
+      material: { ...material, items: [...material.items, ...material.items] },
+    }).success,
+  ).toBe(false);
+});
+
+it("accepts ordered photo placements with separate captions but rejects overlong captions", () => {
+  const item = {
+    fileStorageModuleFileId: input().requestId,
+    description: { ru: "Фото 1", en: "First" },
+  };
+  const second = {
+    fileStorageModuleFileId: "61ed455d-8cce-458f-9992-a12e1fcb449b",
+    description: { en: "Second" },
+  };
+  const material = { kind: "media", items: [item, second] };
+  expect(publicationWidgetUpdateSchema.parse({ material })).toEqual({
+    material,
+  });
+  expect(
+    publicationWidgetUpdateSchema.safeParse({
+      material: {
+        ...material,
+        items: [item, { ...second, description: { en: "x".repeat(301) } }],
+      },
+    }).success,
+  ).toBe(false);
 });
 
 it("normalizes locale entries and keeps a durable request UUID", () => {
@@ -189,206 +261,57 @@ function listWithLink(listType: string | null, linkTitle: string | null) {
 describe("author publications", () => {
   const product = "84171eee-7d39-48b3-9584-8ef562b3d780";
   const second = "41ddab0f-27dc-4ba3-b42d-f56f1dde9ce9";
-  const request = { ...input(), visibility: "private" };
-
-  it("preserves paragraph groups and only accepts ordered boundaries inside the publication body", () => {
-    const paragraph = {
-      type: "paragraph",
-      content: [{ type: "text", text: "Body" }],
-    };
-    const draft = (textBlockStarts: unknown) => ({
-      ...request,
-      description: {
-        en: JSON.stringify({
-          type: "doc",
-          attrs: { textBlockStarts },
-          content: [paragraph, { type: "paragraph" }, paragraph, paragraph],
-        }),
-      },
-    });
-    const data = draft([2, 3]);
-    expect(publicationCreateSchema.parse(data).description).toEqual(
-      data.description,
-    );
-    for (const invalid of [[0], [1, 1], [2, 1], [4], [1.5], ["2"]]) {
-      expect(publicationCreateSchema.safeParse(draft(invalid)).success).toBe(
-        false,
-      );
-    }
-  });
-
-  it("accepts download blocks but never embeds private content or duplicate positions in the public body", () => {
-    const file = {
+  const request = input();
+  it.each([
+    { type: "protectedBlock", attrs: { orderIndex: 0 } },
+    { type: "slider", attrs: { id: null, photos: ["draft:" + product] } },
+    { type: "image", attrs: { src: "draft:" + product, alt: "Cover" } },
+    { type: "video", attrs: { src: "draft:" + product } },
+    {
       type: "download",
-      attrs: { src: "draft:" + product, name: "presentation.png" },
+      attrs: { src: "draft:" + product, name: "download.pdf" },
+    },
+    { type: "horizontalRule" },
+  ])("rejects inline $type in the public introduction", (node) => {
+    const { requestId, ...update } = request;
+    const description = {
+      en: JSON.stringify({ type: "doc", content: [node] }),
     };
-    const slot = { type: "protectedBlock", attrs: { orderIndex: 0 } };
-    const description = (...content: object[]) => ({
-      en: JSON.stringify({ type: "doc", content }),
-    });
-    const input = { ...request, description: description(file, slot) };
-    expect(publicationCreateSchema.parse(input).description).toEqual(
-      input.description,
-    );
-    const update = { title: input.title, description: input.description };
     expect(
-      publicationUpdateSchema.safeParse({ ...update, visibility: "private" })
-        .success,
-    ).toBe(true);
-    expect(
-      publicationUpdateSchema.safeParse({ ...update, visibility: "public" })
-        .success,
+      authorArticleCreateSchema.safeParse({ ...request, description }).success,
     ).toBe(false);
     expect(
-      publicationCreateSchema.safeParse({ ...input, visibility: "public" })
-        .success,
+      articleUpdateSchema.safeParse({ ...update, description }).success,
     ).toBe(false);
-    for (const invalid of [
-      description(slot, slot),
-      description({ ...slot, attrs: { orderIndex: 0, fileId: second } }),
-      description({ ...slot, attrs: { orderIndex: 0.5 } }),
-      description({ ...file, attrs: { ...file.attrs, name: "../secret.pdf" } }),
-      description({
-        ...file,
-        attrs: { ...file.attrs, src: "/api/private-media/files/" + product },
+  });
+  it("keeps block boundaries, order and visibility separate from text edits", () => {
+    const paragraph = JSON.parse(document("Intro")).content[0];
+    const description = {
+      en: JSON.stringify({
+        type: "doc",
+        attrs: { textBlockStarts: [1] },
+        content: [paragraph, paragraph],
       }),
-    ]) {
+    };
+    expect(
+      authorArticleCreateSchema.safeParse({ ...request, description }).success,
+    ).toBe(false);
+    const widget = { orderIndex: 3, description: request.description };
+    expect(publicationWidgetSchema.safeParse(widget).success).toBe(false);
+    for (const visibility of ["public", "private"]) {
       expect(
-        publicationCreateSchema.safeParse({ ...request, description: invalid })
+        publicationWidgetSchema.parse({ ...widget, visibility }),
+      ).toMatchObject({ ...widget, visibility });
+      expect(
+        publicationWidgetUpdateSchema.safeParse({ ...widget, visibility })
           .success,
       ).toBe(false);
     }
   });
 
-  it("accepts photo slides in either introduction and rejects mixed, empty or nested carousels", () => {
-    const first = `draft:${product}`;
-    const photos = [first, `draft:${second}`];
-    const slider = { type: "slider", attrs: { id: null, photos } };
-    const body = (node: object) =>
-      JSON.stringify({ type: "doc", content: [node] });
-    for (const visibility of ["public", "private"]) {
-      const description = { en: body(slider) };
-      expect(
-        publicationCreateSchema.parse({ ...request, visibility, description })
-          .description,
-      ).toEqual(description);
-    }
-    for (const node of [
-      { type: "paragraph", content: [slider] },
-      { ...slider, attrs: { title: "Title", photos } },
-      { ...slider, attrs: { id: "other", photos } },
-      ...[[], [first, first], ["https://example.test/a.jpg"], [first, 42]].map(
-        (photos) => ({ ...slider, attrs: { photos } }),
-      ),
-    ]) {
-      expect(
-        publicationCreateSchema.safeParse({
-          ...request,
-          description: { en: body(node) },
-        }).success,
-      ).toBe(false);
-    }
-    expect(
-      publicationCreateSchema.safeParse({
-        ...request,
-        subtitle: { en: body(slider) },
-      }).success,
-    ).toBe(false);
-  });
-
-  it("allows a standalone video as the entire public body but rejects mixed, nested and external videos", () => {
-    const src = `draft:${product}`;
-    const video = { type: "video", attrs: { src } };
-    const body = (node: object) =>
-      JSON.stringify({ type: "doc", content: [node] });
-    for (const visibility of ["public", "private"]) {
-      const description = { en: body(video) };
-      expect(
-        publicationCreateSchema.parse({ ...request, visibility, description })
-          .description,
-      ).toEqual(description);
-    }
-    for (const node of [
-      { ...video, attrs: { src, title: "Title" } },
-      { ...video, attrs: { src: "https://example.test/clip.mp4" } },
-      {
-        ...video,
-        attrs: {
-          src: `/public/file-storage/dynamic/publication-images/${product}.webp`,
-        },
-      },
-      { type: "paragraph", content: [video] },
-      { ...video, content: [{ type: "text", text: "caption" }] },
-    ]) {
-      expect(
-        publicationCreateSchema.safeParse({
-          ...request,
-          description: { en: body(node) },
-        }).success,
-      ).toBe(false);
-    }
-    expect(
-      publicationCreateSchema.safeParse({
-        ...request,
-        subtitle: { en: body(video) },
-      }).success,
-    ).toBe(false);
-    expect(
-      publicationCreateSchema.safeParse({
-        ...request,
-        description: {
-          en: body(video),
-          ru: body({ type: "image", attrs: { src, alt: "" } }),
-        },
-      }).success,
-    ).toBe(false);
-  });
-
-  it("accepts a photo-only public introduction and confines images to that field", () => {
-    const image = {
-      type: "image",
-      attrs: { src: `draft:${product}`, alt: "A lighthouse" },
-    };
-    const photo = JSON.stringify({ type: "doc", content: [image] });
-    for (const visibility of ["public", "private"]) {
-      expect(
-        publicationCreateSchema.parse({
-          ...request,
-          visibility,
-          title: { en: "Lighthouse" },
-          description: { en: photo },
-        }).description,
-      ).toEqual({ en: photo });
-    }
-    expect(
-      publicationCreateSchema.safeParse({ ...request, subtitle: { en: photo } })
-        .success,
-    ).toBe(false);
-    expect(
-      publicationWidgetSchema.safeParse({
-        orderIndex: 0,
-        description: { en: photo },
-      }).success,
-    ).toBe(false);
-    const external = JSON.stringify({
-      type: "doc",
-      content: [
-        {
-          ...image,
-          attrs: { src: "https://example.test/photo", alt: "External" },
-        },
-      ],
-    });
-    expect(
-      publicationCreateSchema.safeParse({
-        ...request,
-        description: { en: external },
-      }).success,
-    ).toBe(false);
-  });
-
   it("accepts title-less rich text and a slider with private files and buttons", () => {
     const root = publicationWidgetSchema.parse({
+      visibility: "public",
       orderIndex: 0,
       description: { en: document("Body") },
     });
@@ -396,6 +319,7 @@ describe("author publications", () => {
     expect(root.description.en).toContain("Body");
 
     const section = publicationWidgetSchema.parse({
+      visibility: "public",
       orderIndex: 1,
       material: {
         kind: "slider",
@@ -446,7 +370,11 @@ describe("author publications", () => {
     },
   ])("rejects unsafe or invalid material %#", (material) => {
     expect(
-      publicationWidgetSchema.safeParse({ orderIndex: 0, material }).success,
+      publicationWidgetSchema.safeParse({
+        visibility: "private",
+        orderIndex: 0,
+        material,
+      }).success,
     ).toBe(false);
   });
   it.each([["ru"], ["en"], ["ru", "en"]])(
@@ -466,16 +394,19 @@ describe("author publications", () => {
         subtitle: text,
         description: text,
       };
-      const result = publicationCreateSchema.parse({
+      const result = authorArticleCreateSchema.parse({
         ...request,
         ...content,
-        productIds: [product, second],
       });
       expect(Object.keys(result.description).sort()).toEqual(
         [...languages].sort(),
       );
-      expect(result.productIds).toEqual([product, second]);
+      expect(
+        publicationProductsSchema.parse({ productIds: [product, second] })
+          .productIds,
+      ).toEqual([product, second]);
       const block = publicationWidgetSchema.parse({
+        visibility: "public",
         title: content.title,
         description: text,
         orderIndex: 0,
@@ -500,17 +431,14 @@ describe("author publications", () => {
       title: { ...request.title, ru: "  " },
       description: { ...request.description, ru: document(" ") },
     };
-    expect(publicationCreateSchema.safeParse(draft).success).toBe(true);
-    const result = publicationCreateSchema.safeParse({
+    expect(authorArticleCreateSchema.safeParse(draft).success).toBe(true);
+    const result = authorArticleCreateSchema.safeParse({
       ...draft,
       title: { ...request.title, ru: "Перевод" },
     });
-    expect(result.error?.issues[0]).toMatchObject({
-      path: ["description", "ru"],
-      params: { reason: "required" },
-    });
+    expect(result.success).toBe(true);
     expect(
-      publicationCreateSchema.safeParse({
+      authorArticleCreateSchema.safeParse({
         ...request,
         subtitle: { en: document("a".repeat(501)) },
       }).error?.issues[0],
@@ -532,23 +460,21 @@ describe("author publications", () => {
     },
     { roleId: product },
   ])("rejects ambiguous or invalid audience inputs %#", (selection) => {
+    expect(publicationProductsSchema.safeParse(selection).success).toBe(false);
     const { requestId, ...update } = request;
     expect(
-      publicationCreateSchema.safeParse({ ...request, ...selection }).success,
+      authorArticleCreateSchema.safeParse({ ...request, ...selection }).success,
     ).toBe(false);
     expect(
-      publicationUpdateSchema.safeParse({ ...update, ...selection }).success,
+      articleUpdateSchema.safeParse({ ...update, ...selection }).success,
     ).toBe(false);
   });
-  it("distinguishes keeping, clearing and selecting legacy access", () => {
-    const { requestId, ...update } = request;
-    expect(publicationUpdateSchema.parse(update).productIds).toBeUndefined();
+  it("changes access products only through their own operation", () => {
     expect(
-      publicationUpdateSchema.parse({ ...update, productIds: [] }).productIds,
+      publicationProductsSchema.parse({ productIds: [] }).productIds,
     ).toEqual([]);
     expect(
-      publicationUpdateSchema.parse({ ...update, productId: product })
-        .productId,
-    ).toBe(product);
+      publicationProductsSchema.safeParse({ productId: product }).success,
+    ).toBe(false);
   });
 });

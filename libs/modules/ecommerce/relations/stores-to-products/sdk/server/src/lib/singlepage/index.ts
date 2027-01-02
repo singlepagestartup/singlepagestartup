@@ -19,7 +19,9 @@ export type IProps = {
 export type IResult = {};
 
 export const api = {
+  /** @summary Calculate a quote for a store offer using quantity, currency and optional destination. This does not place an order. */
   quote,
+  /** @summary Suggest delivery addresses for a search string in the requested language for a particular offer. */
   addressSuggestions,
   ...factory<IModel>({
     route,

@@ -9,14 +9,14 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { route as articles } from "@sps/blog/models/article/sdk/model";
 import {
   clientHost,
-  publicationWorkspacePath,
-  publicationsPath,
+  articleWorkspacePath,
+  authorArticlesPath,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   consistencyQueryKey,
   queryClient,
 } from "@sps/shared-frontend-client-api";
-import { deletePublication, publicationWorkspace } from "./publications";
+import { deleteArticle, articleWorkspace } from "./publications";
 
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: jest.requireActual(
@@ -39,8 +39,8 @@ it("deletes through the signed-in Subject and drops only that article from works
   const second = { id: "second" };
   const key = (path: string) =>
     consistencyQueryKey(path, undefined, clientHost);
-  const list = key(publicationWorkspacePath(profile));
-  const detail = key(publicationWorkspacePath(selection));
+  const list = key(articleWorkspacePath(profile));
+  const detail = key(articleWorkspacePath(selection));
   const blogDetail = key(`${articles}/${first.id}`);
   const workspace = { articles: [first, second], article: null };
   queryClient.setQueryData(list, workspace);
@@ -55,9 +55,9 @@ it("deletes through the signed-in Subject and drops only that article from works
       headers: { "Content-Type": "application/json" },
     }),
   );
-  await expect(deletePublication(selection)).resolves.toEqual(first);
+  await expect(deleteArticle(selection)).resolves.toEqual(first);
   expect(fetch).toHaveBeenCalledWith(
-    clientHost + publicationsPath(profile, first.id),
+    clientHost + authorArticlesPath(profile, first.id),
     expect.objectContaining({
       method: "DELETE",
       cache: "no-store",
@@ -84,7 +84,7 @@ it("clears a warmed private detail when its exact grant has been revoked", async
     articleId: "first",
   };
   const key = consistencyQueryKey(
-    publicationWorkspacePath(selection),
+    articleWorkspacePath(selection),
     undefined,
     clientHost,
   );
@@ -99,7 +99,7 @@ it("clears a warmed private detail when its exact grant has been revoked", async
       headers: { "Content-Type": "application/json" },
     }),
   );
-  const { result, unmount } = renderHook(() => publicationWorkspace(selection));
+  const { result, unmount } = renderHook(() => articleWorkspace(selection));
   await waitFor(() =>
     expect(result.current.error).toMatchObject({ status: 404 }),
   );

@@ -145,13 +145,28 @@ export const PROJECT_GUIDE: IProjectGuide = {
   taskWorkflow: [
     "Read project-guide before the first SinglePageStartup operation in a task.",
     "Classify the task as runtime data/content work or source-code work.",
-    "For data/content work, call module-list and the relevant model-schema or relation-schema.",
+    "For scoped user actions inspect sdk-methods and use sdk-call. For direct record work call module-list and the relevant model-schema or relation-schema.",
     "Resolve exact records with count/find/get or resolve a URL with page-preview.",
     "Inspect relation and shared-entity impact before every mutation.",
     "Read content-operations-guide and follow its full mutation protocol.",
     "Report verified persisted state, not only the mutation response.",
   ],
   taskRoutes: [
+    {
+      intent:
+        "Manage my publications, store, products or offers as the signed-in user",
+      read: [
+        "content-operations-guide",
+        "sdk-methods for the exact rbac.subject method and props",
+        "sdk-call with rbac.subject.articleWorkspace for author profiles or rbac.subject.ecommerceModuleCatalogContext for the seller",
+      ],
+      createOrChange: [
+        "Use sdk-call with the selected Subject method. For an article use rbac.subject.createArticle. Direct model and relation writes require separate administrative access.",
+      ],
+      verify: [
+        "Read the saved resource through the corresponding Subject SDK method and check the returned fields.",
+      ],
+    },
     {
       intent: "Inspect existing business data or configuration",
       read: [
@@ -167,6 +182,7 @@ export const PROJECT_GUIDE: IProjectGuide = {
     {
       intent: "Create a business entity",
       read: [
+        "Check for an applicable Subject method first. Use the record workflow below only with direct CRUD permissions.",
         "model-schema",
         "model-record-find using the natural key to prevent duplicates",
         "relation schemas required to connect the new record",
@@ -256,6 +272,8 @@ export const PROJECT_GUIDE: IProjectGuide = {
       "project-guide",
       "content-operations-guide",
       "module-list",
+      "sdk-methods",
+      "sdk-call",
       "model-schema",
       "relation-schema",
     ],
@@ -265,6 +283,42 @@ export const PROJECT_GUIDE: IProjectGuide = {
       "singlepagestartup://modules",
     ],
     prompt: "solve-singlepagestartup-task",
+  },
+};
+
+const authorExample = {
+  method: "rbac.subject.createArticle",
+  dryRun: true,
+  props: {
+    socialModuleProfileId: "<owned profile UUID>",
+    data: {
+      requestId: "<request UUID>",
+      title: { ru: "Заголовок" },
+      subtitle: {
+        ru: JSON.stringify({
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Краткое описание" }],
+            },
+          ],
+        }),
+      },
+      description: {
+        ru: JSON.stringify({
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "Вступление для всех читателей" },
+              ],
+            },
+          ],
+        }),
+      },
+    },
   },
 };
 
@@ -345,6 +399,20 @@ export const CONTENT_OPERATIONS_GUIDE: IContentOperationsGuide = {
     },
   ],
   operationFlows: [
+    {
+      operation: "sdk-call with a public server SDK method",
+      steps: [
+        "Look up the exact method with sdk-methods. For personal publishing call rbac.subject.articleWorkspace with props {} and dryRun false. Select an owned profile. Ask the user if several qualify. Check existing titles before writing. When continuing a previous attempt, load the matching draft by articleId and use rbac.subject.updateArticle.",
+        "Create the draft header with rbac.subject.createArticle. Generate a fresh requestId UUID. The title is plain text. Subtitle is the summary. Description is a short public SEO introduction, including on paid articles. Use serialized TipTap JSON for subtitle, description and each text widget. Example:",
+        JSON.stringify(authorExample),
+        'Build the body separately. For every requested section call rbac.subject.createArticleWidget once with props {socialModuleProfileId, articleId, data:{orderIndex:0, visibility:"public", title:{ru:"Раздел"}, description:{ru:JSON.stringify({type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Абзац"}]}]})}}}. Start at zero and increment orderIndex across text and media. Use visibility "private" only for restricted blocks. Never put body blocks, markers or sliders into the introduction.',
+        'For a requested image call rbac.subject.uploadArticleFile with the same profile and article IDs and data:{file:{attachment:1},orderIndex:0,purpose:"material"}. Count only images from 1, skipping HTML. Use the returned privateFiles entry matching that upload position. For a carousel create its own widget with data:{visibility:"public",orderIndex:2,title:{},description:{},material:{kind:"slider",items:[{fileStorageModuleFileId:"<uploaded file UUID>"}]}}.',
+        'To add an image to an existing text section, match its placementId and call rbac.subject.updateArticleWidget with data:{material:{kind:"media",items:[{fileStorageModuleFileId:"<uploaded file UUID>"}]}}. Omit title and description to keep both languages and links. Reuse an earlier upload when its ID is known for this article. For several photos use one media block with ordered items. Each item takes an optional localized description for its caption. When adding a photo, resubmit existing file IDs and captions in order along with the new item. Omit relationId. Verify files and text on the same placement.',
+        "Read rbac.subject.socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind for the selected article and verify order, visibility and content. Use placementId to edit a block with updateArticleWidget or change only its audience with updateArticleWidgetVisibility. Use reorderArticleWidgets with all placement IDs. Use rbac.subject.updateArticle with data.status set to published only when asked and after all blocks are saved. Use status draft to take it offline. Check variant hidden for a draft, default for a public article, publication-with-private-content for mixed content. Pass slug and seo in the same updateArticle call. Use updateArticleCover and updateArticleAccessProducts for related records.",
+        'For a link preview use rbac.subject.updateArticleCover. To reuse an image already in a public section, get its fileStorageModuleFileId from the article workspace and pass data:{fileStorageModuleFileId:"<file UUID>"} without inlineImages. This makes a separate public copy. Never write article file relations directly. Verify article.cover, article.seo and the original widget after saving. For a public URL verify the rendered metadata for the requested language with host.page.resolvePageSeo. Use the actual page path, e.g. props:{url:"/ru/blog/articles/<article.slug>"} for the standard Russian blog. Do not guess other paths or fetch the entire sitemap.',
+        "Preview with dryRun true. Commit the same props with dryRun false. Read the result through rbac.subject.articleWorkspace with socialModuleProfileId and articleId, dryRun false. Compare the returned article. Never use model-record-create or author relation writes for a personal publication.",
+      ],
+    },
     {
       operation: "create",
       steps: [
@@ -440,7 +508,7 @@ export const CONTENT_OPERATIONS_GUIDE: IContentOperationsGuide = {
 export const MCP_SERVER_INSTRUCTIONS = [
   "You are connected to the SinglePageStartup runtime content and data MCP.",
   "Before the first SinglePageStartup operation for a task, call project-guide. Before any create, update, delete, restore or destroy operation, call content-operations-guide.",
-  "Use module-list and then model-schema or relation-schema; never invent modules, entities, fields, variants, or relation semantics.",
+  "For scoped operations find the exact method via sdk-methods and use sdk-call as the signed-in Subject. For direct CRUD use module-list and then model-schema or relation-schema.",
   "Models own entities. Relations are first-class records that own links. Visible page content requires the complete host.page -> host.pages-to-widgets -> host.widget -> host.widgets-to-external-widgets -> external widget graph.",
   "This MCP changes runtime data through apps/api and cannot edit source code. Behavior, UI, schema, middleware, or deployment tasks require a code-capable repository workflow.",
   "For every mutation use READ -> IMPACT CHECK -> DRY-RUN -> COMMIT through the same connector and write tool -> READ-BACK through that connector -> COMPARE.",

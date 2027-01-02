@@ -27,6 +27,8 @@ export type TExecutionState =
   | "failed"
   | "stale";
 export interface IWorkResult {
+  checkpoint?: IWorkRequest["checkpoint"];
+  compacted?: boolean;
   decisionAnswer?: TWorkDecisionAnswer;
   providerRequestId: string;
   usage: {
@@ -41,12 +43,29 @@ export interface IWorkResult {
   cartSelection?: ICustomerWorkCartSelection;
   embeddings?: { model: string; dimensions: number; values: number[][] };
   indexing?: { sourceId: string; contentHash: string; indexKey: string };
+  /** Internal direct-message handoff. The file stays in private storage. */
+  imageRequest?: { modelId: string; prompt: string };
+  imageAttachment?: {
+    id: string;
+    name: string;
+    digest: string;
+    mimeType: string;
+    size: number;
+  };
   artifact?: {
     imageOptions?: IImageWorkOptions;
     originalFileId: string;
     previewFileId?: string;
     publicationId: string;
   };
+}
+
+export interface IExecutionTerms extends Omit<
+  IProviderTerms,
+  "maxOutputTokens"
+> {
+  /** Absent when the provider determines the reply length. */
+  maxOutputTokens?: number;
 }
 
 export interface IWorkBudget {
@@ -94,7 +113,7 @@ export const fields = {
   provider: pg.text("provider").$type<IProviderType>().notNull(),
   externalAccount: pg.text("external_account").notNull(),
   model: pg.text("model").notNull(),
-  terms: pg.jsonb("terms").$type<IProviderTerms>().notNull(),
+  terms: pg.jsonb("terms").$type<IExecutionTerms>().notNull(),
   maximum: pg.numeric("maximum", { precision: 44, scale: 18 }).notNull(),
   budget: pg.jsonb("budget").$type<IWorkBudget>(),
   state: pg.text("state").$type<TExecutionState>().notNull(),

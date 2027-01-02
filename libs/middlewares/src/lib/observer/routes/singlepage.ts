@@ -21,17 +21,17 @@ export const skippedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publication-products\/?$/i,
+      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/blog-module\/article-access-products\/?$/i,
     methods: ["POST"],
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publications(?:\/[^/]+\/(?:widgets|files))?\/?$/i,
+      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/blog-module\/articles(?:\/[^/]+\/(?:widgets|files))?\/?$/i,
     methods: ["POST"],
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publications\/[^/]+\/?$/i,
+      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/blog-module\/articles\/[^/]+\/?$/i,
     methods: ["PATCH", "DELETE"],
   },
   {

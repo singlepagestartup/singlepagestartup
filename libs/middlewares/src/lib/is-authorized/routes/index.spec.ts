@@ -64,9 +64,9 @@ describe("is-authorized allowed routes", () => {
     ["GET", `/api/file-storage/files/${uuid}/content`],
     ["HEAD", `/api/file-storage/files/${uuid}/content`],
     ["POST", `${subjects}/blog-module/articles/${uuid}/private-files`],
-    ["GET", `${subjects}/${uuid}/blog-module/publications`],
-    ["POST", `${profile}/publication-products`],
-    ["PATCH", `${profile}/publications/${uuid}`],
+    ["GET", `${subjects}/${uuid}/blog-module/articles/workspace`],
+    ["POST", `${profile}/blog-module/article-access-products`],
+    ["PATCH", `${profile}/blog-module/articles/${uuid}`],
     ["POST", `${subjects}/${uuid}/ecommerce-module/orders/${uuid}/support`],
   ])(
     "allows %s %s only for the subject holding that permission",

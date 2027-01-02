@@ -43,8 +43,14 @@ jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/server", () => ({
 import { verify } from "hono/jwt";
 import { Service } from "./index";
 
-function registration() {
-  const wallets: string[] = [];
+function registration(
+  banks: string[] = [],
+  existing: { workPayout: boolean }[] = [],
+) {
+  const create = jest.fn(async (_id: string, _input: unknown) => ({
+    id: "wallet",
+  }));
+  const start = jest.fn();
   const subject = {
     repository: {
       withWalletLocks: async (_keys: string[], run: () => Promise<unknown>) =>
@@ -58,14 +64,26 @@ function registration() {
     },
     findById: mockSubjectFind,
     create: mockSubjectCreate,
-    module: {
-      subjectsToBillingModuleWallets: {
-        accessible: async () => [],
-        ensureDefaultWallet: async (id: string) => {
-          wallets.push(id);
-          return id;
+    modules: {
+      billing: {
+        currency: {
+          find: async () => [
+            { id: "r", slug: "rub" },
+            { id: "u", slug: "usd" },
+            { id: "e", slug: "eur" },
+            { id: "custom", slug: "cad", isDefault: true },
+            { id: "internal", slug: "token" },
+          ],
         },
       },
+      ecommerce: {
+        storesToProducts: { bank: { servicingStoreIds: async () => banks } },
+      },
+    },
+    billingModuleWalletCreate: { execute: create },
+    billingModuleWalletIdServicingStart: { execute: start },
+    module: {
+      subjectsToBillingModuleWallets: { accessible: async () => existing },
       identity: {
         emailIdentities: async () => [],
         preparePasswordRegistration: async () => ({}),
@@ -77,7 +95,8 @@ function registration() {
     },
   };
   return Object.assign(new Service(subject.repository as any, subject as any), {
-    wallets,
+    createWallet: create,
+    startServicing: start,
   });
 }
 
@@ -105,8 +124,39 @@ beforeEach(() => {
   );
 });
 
-it("opens a personal account without assigning a bank", async () => {
-  const account = registration();
+it.each([[], ["bank"], ["first", "second"]].map((banks) => ({ banks })))(
+  "opens the visitor’s own multicurrency account and chooses only an unambiguous bank ($banks)",
+  async ({ banks }) => {
+    const account = registration(banks);
+    await account.execute({
+      type: "registration",
+      subjectId: "visitor",
+      roles: [],
+      data: {
+        login: "buyer@example.com",
+        password: "test-password",
+        code: "123456",
+        challengeId: "challenge",
+      },
+    });
+    expect(account.createWallet).toHaveBeenCalledTimes(1);
+    expect(account.createWallet).toHaveBeenCalledWith("visitor", {
+      title: "Основной счёт",
+      currencyIds: ["r", "u", "e", "custom"],
+    });
+    if (banks.length === 1) {
+      expect(account.startServicing).toHaveBeenCalledWith("visitor", {
+        bankId: banks[0],
+        walletId: "wallet",
+      });
+    } else {
+      expect(account.startServicing).not.toHaveBeenCalled();
+    }
+  },
+);
+
+it("preserves the visitor’s existing account and bank during registration", async () => {
+  const account = registration(["bank"], [{ workPayout: false }]);
   await account.execute({
     type: "registration",
     subjectId: "visitor",
@@ -118,7 +168,8 @@ it("opens a personal account without assigning a bank", async () => {
       challengeId: "challenge",
     },
   });
-  expect(account.wallets).toEqual(["visitor"]);
+  expect(account.createWallet).not.toHaveBeenCalled();
+  expect(account.startServicing).not.toHaveBeenCalled();
 });
 
 it("registers the current visitor Subject instead of creating a second Subject", async () => {

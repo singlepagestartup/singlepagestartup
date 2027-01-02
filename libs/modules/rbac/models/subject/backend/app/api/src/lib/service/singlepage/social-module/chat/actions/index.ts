@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { logger } from "@sps/backend-utils";
 import type { SubjectServiceDependencies } from "../../../index";
 import {
   CHAT_TYPING_TTL_MS,
@@ -9,6 +11,51 @@ import { Service as Presentations } from "../../../../startup/social-module/chat
 /** The caller must prove Chat access before supplying its selected Actions. */
 export class Service {
   constructor(readonly service: SubjectServiceDependencies) {}
+
+  /** Hold a participant's typing lease across tool calls and release only this turn. */
+  async withTyping<T>(
+    {
+      chatId,
+      threadId,
+      profileId,
+    }: { chatId: string; threadId: string; profileId: string },
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const sessionId = randomUUID();
+    const update = async (active: boolean) => {
+      try {
+        await this.setTyping({
+          chatId,
+          threadId,
+          profileId,
+          sessionId,
+          active,
+        });
+      } catch {
+        // Presence is transient. A failed refresh must never retry paid work.
+        logger.warn("Could not update chat typing status", {
+          threadId,
+          profileId,
+        });
+      }
+    };
+    let pending: Promise<void> | undefined;
+    const refresh = () => {
+      pending ??= update(true).finally(() => {
+        pending = undefined;
+      });
+    };
+    refresh();
+    const timer = setInterval(refresh, CHAT_TYPING_TTL_MS / 2);
+    timer.unref?.();
+    try {
+      return await work();
+    } finally {
+      clearInterval(timer);
+      await pending;
+      await update(false);
+    }
+  }
 
   async setTyping(input: {
     chatId: string;

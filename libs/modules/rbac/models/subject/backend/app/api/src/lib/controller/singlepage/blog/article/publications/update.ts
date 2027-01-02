@@ -1,4 +1,4 @@
-import { publicationUpdateSchema } from "@sps/rbac/models/subject/sdk/model";
+import { articleUpdateSchema } from "@sps/rbac/models/subject/sdk/model";
 import type { Context } from "hono";
 import type { Service } from "../../../../../service";
 
@@ -8,11 +8,10 @@ export class Handler extends ParentHandler<
 > {
   execute(c: Context) {
     return this.respond(c, async () => {
-      const { data, inlineImages } = await this.publication(
-        c,
-        publicationUpdateSchema,
+      return this.operation(
+        this.articleScope(c),
+        await this.json(c, articleUpdateSchema),
       );
-      return this.operation(this.articleScope(c), data, inlineImages);
     });
   }
 }

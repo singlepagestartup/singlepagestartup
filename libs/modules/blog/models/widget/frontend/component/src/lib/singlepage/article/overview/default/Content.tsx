@@ -29,6 +29,7 @@ function Neighbor(props: INeighborProps) {
                 method: previous ? "lt" : "gt",
                 value: props.data.id,
               },
+              { column: "variant", method: "ne", value: "hidden" },
             ],
           },
           orderBy: {
@@ -122,7 +123,10 @@ export function Component(props: IContentProps) {
       apiProps={{
         params: {
           filters: {
-            and: [{ column: "slug", method: "eq", value: props.articleSlug }],
+            and: [
+              { column: "slug", method: "eq", value: props.articleSlug },
+              { column: "variant", method: "ne", value: "hidden" },
+            ],
           },
         },
       }}

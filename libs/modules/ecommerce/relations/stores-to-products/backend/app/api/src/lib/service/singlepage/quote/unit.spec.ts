@@ -169,6 +169,7 @@ function quoteFacade(
     {} as Repository,
     {
       catalog: readCatalog,
+      storeAttributes: async (id) => catalog.storeAttributes.get(id) ?? [],
       addressSuggestionsOffer: async () => undefined,
     },
     { reservedQuantities },
@@ -178,6 +179,24 @@ function quoteFacade(
   });
   return { facade, readCatalog };
 }
+
+describe("store work reservation", () => {
+  it("uses the fallback only when this store has no configured amount", async () => {
+    const { catalog, routing, attr } = fixture();
+    const { facade } = quoteFacade(catalog, routing);
+    const reserve = (id: string, fallback = "1") =>
+      facade.storeWorkReserveUsd(id, "usd", 2, fallback);
+    const key = "work_request_reserve_usd";
+    catalog.storeAttributes.set("store", [attr(key, "2", "usd")]);
+    await expect(reserve("store")).resolves.toBe("2");
+    await expect(reserve("other", "0.15")).resolves.toBe("0.15");
+    await expect(reserve("other", "0.001")).rejects.toThrow(key);
+    await expect(reserve("other", "0")).rejects.toThrow(key);
+    await expect(reserve("other", "invalid")).rejects.toThrow(key);
+    catalog.storeAttributes.set("store", [attr(key, "2", "rub")]);
+    await expect(reserve("store")).rejects.toThrow(key);
+  });
+});
 
 describe("per-offer quote", () => {
   it("distinguishes one-off, monthly and weekly terms at the same price and rechecks them under lock", async () => {

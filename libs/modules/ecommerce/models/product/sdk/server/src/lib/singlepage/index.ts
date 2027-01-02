@@ -27,5 +27,6 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Read one product and its related catalogue data in the same response. */
   findByIdPopulate,
 };

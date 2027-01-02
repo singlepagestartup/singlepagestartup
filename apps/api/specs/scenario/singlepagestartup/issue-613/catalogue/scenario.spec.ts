@@ -5,12 +5,19 @@
  * Then each operation checks both its grant and the current resource relationships.
  */
 import { randomUUID } from "node:crypto";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { createMcpServer } from "../../../../../../mcp/actions";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@sps/shared-frontend-client-api";
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
-import { clientHost as rbacModuleSubjectClientHost } from "@sps/rbac/models/subject/sdk/model";
+import {
+  clientHost as rbacModuleSubjectClientHost,
+  serverHost as rbacModuleSubjectServerHost,
+} from "@sps/rbac/models/subject/sdk/model";
 import { api as rbacModuleSubjectClientApi } from "@sps/rbac/models/subject/sdk/client";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
@@ -33,7 +40,7 @@ afterAll(async () => {
 });
 
 async function setup() {
-  const { session, subject } = await walletSessions();
+  const { api, session, subject } = await walletSessions();
   const seller = await session(null);
   const prefix = seller.path + "/ecommerce-module";
   const stores = prefix + "/stores";
@@ -76,6 +83,11 @@ async function setup() {
           ? input.href
           : input.url,
     );
+    if (
+      url.origin === rbacModuleSubjectServerHost &&
+      new Headers(init?.headers).has("authorization")
+    )
+      return api.request(url.pathname + url.search, init);
     if (url.origin !== host && url.origin !== rbacModuleSubjectClientHost)
       return fetch(input, init);
     return seller.request(
@@ -199,8 +211,8 @@ scenario(
 );
 
 scenario(
-  "requires both the offer attribute permission and current store ownership",
-  async ({ seller, session, subject, path, value, ecommerce }) => {
+  "requires both the offer attribute permission and current store ownership through MCP",
+  async ({ seller, session, subject, path, value, ecommerce, offerScope }) => {
     const { role, subjectsToRoles } = subject.module;
     const { permission, rolesToPermissions } = role.module;
     const other = await session(null);
@@ -221,20 +233,54 @@ scenario(
       subjectsToRoles.create({ data: { roleId: editors.id, subjectId } });
     await grant(other.id);
     const change = { data: { ...value, number: "25" } };
-    const otherRoute = route.replace(seller.path, other.path);
-    expect((await seller.request(route, "POST", change)).status).toBe(403);
-    expect((await other.request(otherRoute, "POST", change)).status).toBe(403);
-    expect(
-      await ecommerce.attribute.findById({ id: original.id }),
-    ).toMatchObject({
-      number: value.number,
-    });
+    const server = createMcpServer();
+    const client = new Client({ name: "offer-editor", version: "1" });
+    const [reader, writer] = InMemoryTransport.createLinkedPair();
+    const setAttribute = async (authorization: string) => {
+      const result = await client.callTool({
+        name: "sdk-call",
+        arguments: {
+          method:
+            "rbac.subject.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet",
+          props: {
+            ecommerceModuleStoreId: offerScope.ecommerceModuleStoreId,
+            ecommerceModuleOfferId: offerScope.ecommerceModuleOfferId,
+            ...change,
+          },
+          dryRun: false,
+        },
+        _meta: { authorization },
+      });
+      const [part] = CallToolResultSchema.parse(result).content;
+      if (part.type !== "text")
+        throw new Error("Missing offer attribute response");
+      return JSON.parse(part.text);
+    };
+    try {
+      await server.connect(writer);
+      await client.connect(reader);
+      for (const { authorization } of [seller, other])
+        expect(await setAttribute(authorization)).toMatchObject({
+          ok: false,
+          error: {
+            message: expect.stringMatching(/forbidden|permission|403/i),
+          },
+        });
+      expect(
+        await ecommerce.attribute.findById({ id: original.id }),
+      ).toMatchObject({
+        number: value.number,
+      });
 
-    await grant(seller.id);
-    expect(await seller.read(route, "POST", change)).toMatchObject({
-      id: original.id,
-      number: "25",
-    });
+      await grant(seller.id);
+      expect(await setAttribute(seller.authorization)).toMatchObject({
+        ok: true,
+        data: { id: original.id, number: "25" },
+      });
+    } finally {
+      await client.close();
+      await server.close();
+    }
   },
 );
 

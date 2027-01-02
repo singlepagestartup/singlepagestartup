@@ -1741,7 +1741,7 @@ it("shows the key for the selected AI employee only to its authorized operator",
   );
 });
 
-it("creates an agent USD account, selects from multiple accounts and saves the sole eligible account", async () => {
+it("sets up legacy payouts and hides the controls for a single selected account", async () => {
   HTMLElement.prototype.scrollIntoView = jest.fn();
   const mutateAsync = jest.fn().mockResolvedValue({
     kind: "set-employee-work-wallet",
@@ -1768,11 +1768,16 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   const show = (
     wallets: { id: string; title: string }[],
     selectedWalletId?: string,
+    bankStoreId: string | null = "bank",
   ) => {
     subject.ecommerceModuleStoreFindByIdEmployeeFindById.mockReturnValue({
       data: {
         ...employee,
-        workPayout: { bankStoreId: "bank", wallets, selectedWalletId },
+        workPayout: {
+          bankStoreId: bankStoreId ?? undefined,
+          wallets,
+          selectedWalletId,
+        },
       },
     } as ReturnType<
       typeof subject.ecommerceModuleStoreFindByIdEmployeeFindById
@@ -1787,7 +1792,7 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   };
   const { rerender } = render(show([]));
   fireEvent.click(
-    screen.getByRole("button", { name: "Создать USD-счёт исполнителя" }),
+    screen.getByRole("button", { name: "Подключить счёт для выплат" }),
   );
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
@@ -1803,10 +1808,9 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
   expect(
     screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
   ).toBeDisabled();
-  fireEvent.keyDown(
-    screen.getByRole("combobox", { name: "Счёт исполнителя в USD" }),
-    { key: "Enter" },
-  );
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Счёт сотрудника" }), {
+    key: "Enter",
+  });
   fireEvent.keyDown(
     await screen.findByRole("option", { name: "Резервный USD" }),
     { key: "Enter" },
@@ -1838,11 +1842,20 @@ it("creates an agent USD account, selects from multiple accounts and saves the s
       },
     }),
   );
+  rerender(show(wallets, "agent-usd", null));
+  expect(screen.getByText(/Банк подключится при первой выплате/)).toBeVisible();
+  expect(screen.getByText("Счёт для выплат — Анна USD")).toBeVisible();
   rerender(show(wallets, "agent-usd"));
+  expect(
+    screen.queryByText(/Банк подключится при первой выплате/),
+  ).not.toBeInTheDocument();
   expect(screen.getByText("Счёт для выплат — Анна USD")).toBeVisible();
   expect(
-    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
-  ).toBeDisabled();
+    screen.queryByRole("button", { name: "Сохранить счёт для выплат" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("combobox", { name: "Счёт сотрудника" }),
+  ).not.toBeInTheDocument();
 });
 
 it("keeps current tasks and shows the private chat only when the operator can train the employee", async () => {

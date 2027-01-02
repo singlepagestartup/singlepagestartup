@@ -254,7 +254,7 @@ export async function cleanPublication(
     const scope = { subjectId, profileId };
     const { articles } = await publications.workspace(scope);
     for (const article of articles) {
-      if (article.title.ru === title) {
+      if (article.title.ru === title || article.title.en === title) {
         await publications.delete({ ...scope, articleId: article.id });
       }
     }

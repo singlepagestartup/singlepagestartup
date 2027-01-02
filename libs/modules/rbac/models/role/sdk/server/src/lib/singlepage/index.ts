@@ -17,6 +17,7 @@ export type IProps = { IPublicResourceIdsProps: IPublicResourceIdsProps };
 export type IResult = { IPublicResourceIdsResult: IPublicResourceIdsResult };
 
 export const api = {
+  /** @summary List IDs of the selected resource that are readable by the public audience. */
   publicResourceIds,
   ...factory<IModel>({
     route,

@@ -121,6 +121,37 @@ export class Service {
     const ids = [...byOffer, ...byProduct, ...byStore].map(
       (row) => row.attributeId,
     );
+    const { currencies, group } = await this.attributeValues(
+      ids,
+      products.some(({ kind }) => kind === "service"),
+    );
+    return {
+      bankOfferIds: new Set(bankOfferIds),
+      offers: new Map(offers.map((offer) => [offer.id, offer])),
+      products: new Map(products.map((product) => [product.id, product])),
+      links: options,
+      providers,
+      currencies,
+      offerAttributes: group(byOffer, (row) => row.storesToProductsId),
+      productAttributes: group(byProduct, (row) => row.productId),
+      storeAttributes: group(byStore, (row) => row.storeId),
+    };
+  }
+
+  async storeAttributes(storeId: string) {
+    const links = await this.list(
+      this.dependencies.storeAttributes,
+      "storeId",
+      [storeId],
+    );
+    const { group } = await this.attributeValues(
+      links.map((link) => link.attributeId),
+      false,
+    );
+    return group(links, (link) => link.storeId).get(storeId) ?? [];
+  }
+
+  private async attributeValues(ids: string[], includeUsd: boolean) {
     const [attributes, keyLinks, currencyLinks] = await Promise.all([
       this.list(this.dependencies.attributes, "id", ids),
       this.list(this.dependencies.keyValues, "attributeId", ids),
@@ -137,7 +168,7 @@ export class Service {
         "id",
         currencyLinks.map((row) => row.billingModuleCurrencyId),
       ),
-      products.some(({ kind }) => kind === "service")
+      includeUsd
         ? this.list(this.dependencies.currencies, "slug", ["usd"])
         : [],
     ]);
@@ -187,17 +218,7 @@ export class Service {
       }
       return grouped;
     }
-    return {
-      bankOfferIds: new Set(bankOfferIds),
-      offers: new Map(offers.map((offer) => [offer.id, offer])),
-      products: new Map(products.map((product) => [product.id, product])),
-      links: options,
-      providers,
-      currencies,
-      offerAttributes: group(byOffer, (row) => row.storesToProductsId),
-      productAttributes: group(byProduct, (row) => row.productId),
-      storeAttributes: group(byStore, (row) => row.storeId),
-    };
+    return { currencies, group };
   }
 
   async addressSuggestionsOffer(offerId: string) {

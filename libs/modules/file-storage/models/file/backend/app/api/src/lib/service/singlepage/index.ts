@@ -1,3 +1,4 @@
+import { Service as PublicationContent } from "../startup/publication-content";
 import {
   type IReadProjection,
   consistencyContext,
@@ -98,6 +99,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   declare repository: Repository;
+
+  get publicationContent() {
+    return new PublicationContent(this);
+  }
 
   get privateContent() {
     return new PrivateContent(this.repository);

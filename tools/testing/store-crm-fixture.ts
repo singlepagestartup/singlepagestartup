@@ -155,6 +155,25 @@ export async function createCrmStore(host: string) {
         });
         await restrict("POST", "/employees", first.id);
       },
+      async endPayoutService(id: string) {
+        const payout = await subjects.workPayment.agentPayoutOptions(
+          storeId,
+          id,
+        );
+        if (
+          !payout?.selectedWalletId ||
+          !payout.bankStoreId ||
+          !banks.includes(payout.bankStoreId)
+        )
+          throw new Error("Expected an automatic payout at the fixture bank");
+        const assignments = ecommerce.storesToBillingModuleWallets;
+        const [service] = await assignments.current({
+          walletId: payout.selectedWalletId,
+          storeId: payout.bankStoreId,
+          role: "servicing",
+        });
+        await assignments.endAssignment({ id: service.id });
+      },
       restrictPayout: (id: string) =>
         restrict("PATCH", "/employees/" + id + "/work-wallet", second.id),
       hire: () =>
@@ -281,6 +300,13 @@ export async function createCrmStore(host: string) {
                 const threads = await social.chatsToThreads.find(
                   by("chatId", chatId),
                 );
+                for (const { threadId } of threads) {
+                  const messages = await social.threadsToMessages.find(
+                    by("threadId", threadId),
+                  );
+                  for (const { messageId } of messages)
+                    await purgeFixtureRecord(social.message, messageId);
+                }
                 await purgeFixtureRecord(social.chat, chatId);
                 for (const { threadId } of threads)
                   await purgeFixtureRecord(social.thread, threadId);
@@ -306,5 +332,49 @@ export async function createCrmStore(host: string) {
         });
       },
     };
+  });
+}
+
+/** Seed only the newly registered owner's empty, store-designated test wallet. */
+export async function creditWorkWallet(
+  host: string,
+  ownerId: string,
+  slug: string,
+  walletId: string,
+) {
+  if (
+    host !== API_SERVICE_URL ||
+    !["localhost", "127.0.0.1"].includes(process.env.DATABASE_HOST ?? "")
+  ) {
+    throw new Error(
+      "Work payment fixtures require the local test API and development database",
+    );
+  }
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  await withConsistencyTransaction(getDrizzle({}), async () => {
+    const { billing, ecommerce } = subject.modules;
+    const [usd] = await billing.currency.find(by("slug", "usd"));
+    const [store] = await ecommerce.store.find(by("slug", slug));
+    const links = await subject.module.subjectsToEcommerceModuleStores.find(
+      by("ecommerceModuleStoreId", store.id),
+    );
+    const assignment = await ecommerce.storesToBillingModuleWallets.settlement(
+      store.id,
+      "work-funding",
+      usd.id,
+    );
+    if (
+      !/^Статьи [a-f0-9]{8}$/.test(store.title?.ru ?? "") ||
+      !links.some(
+        (link) => link.subjectId === ownerId && link.variant === "owner",
+      ) ||
+      assignment?.walletId !== walletId ||
+      usd.minorUnitDigits !== 8 ||
+      Number(await billing.walletsToCurrencies.total(walletId, usd.id)) !== 0
+    ) {
+      throw new Error("Expected an empty USD wallet for this test store");
+    }
+    // Each model round reserves its maximum cost on top of earlier settled calls.
+    await billing.walletsToCurrencies.applyDelta(walletId, usd.id, "5");
   });
 }

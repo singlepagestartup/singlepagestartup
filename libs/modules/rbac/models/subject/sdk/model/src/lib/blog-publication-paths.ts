@@ -33,12 +33,12 @@ export interface IPublicationSelection {
   articleId?: string;
 }
 
-export function publicationWorkspacePath({
+export function articleWorkspacePath({
   id,
   socialModuleProfileId,
   articleId,
 }: IPublicationSelection) {
-  const path = `${route}/${encodeURIComponent(id)}/blog-module/publications`;
+  const path = `${route}/${encodeURIComponent(id)}/blog-module/articles/workspace`;
   const search = new URLSearchParams();
   if (socialModuleProfileId) search.set("profileId", socialModuleProfileId);
   if (articleId) search.set("articleId", articleId);
@@ -49,11 +49,14 @@ function profilePath({ id, socialModuleProfileId }: IPublicationScope) {
   return `${route}/${encodeURIComponent(id)}/social-module/profiles/${encodeURIComponent(socialModuleProfileId)}`;
 }
 
-export function publicationProductsPath(scope: IPublicationScope) {
-  return `${profilePath(scope)}/publication-products`;
+export function articleAccessProductsPath(scope: IPublicationScope) {
+  return `${profilePath(scope)}/blog-module/article-access-products`;
 }
 
-export function publicationsPath(scope: IPublicationScope, articleId?: string) {
-  const path = `${profilePath(scope)}/publications`;
+export function authorArticlesPath(
+  scope: IPublicationScope,
+  articleId?: string,
+) {
+  const path = `${profilePath(scope)}/blog-module/articles`;
   return articleId ? `${path}/${encodeURIComponent(articleId)}` : path;
 }

@@ -9,6 +9,9 @@ export const fields = {
   variant: pgCore.text("variant").notNull().default("default"),
   orderIndex: pgCore.integer("order_index").notNull().default(0),
   className: pgCore.text("class_name"),
+  description: pgCore
+    .jsonb("description")
+    .$type<{ [key: string]: string | undefined }>(),
   widgetId: pgCore
     .uuid("wt_id")
     .notNull()

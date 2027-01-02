@@ -1,3 +1,5 @@
+export const AI_AGENT_MAX_TOOL_ROUNDS = 500;
+
 export const AI_CONTEXT_POLICY = {
   version: 1,
   softInputTokens: 12_000,

@@ -1,32 +1,46 @@
 import { route as widgetOwnerRoute } from "@sps/social/relations/profiles-to-website-builder-module-widgets/sdk/model";
-import { route as widgetRoute } from "@sps/website-builder/models/widget/sdk/model";
+
 import {
   samePublicationMaterial,
-  type IPublicationWidgetInput,
+  type IPublicationWidgetUpdateInput,
 } from "@sps/rbac/models/subject/sdk/model";
-import { isDeepStrictEqual } from "node:util";
 
-import { articleUnavailable } from "./utils";
+import { articleUnavailable, localized } from "./utils";
 import type { Service as Publications, IWidgetScope } from "./index";
 export class Service {
   constructor(protected readonly publications: Publications) {}
-  execute(scope: IWidgetScope, input: IPublicationWidgetInput) {
+  execute(scope: IWidgetScope, input: IPublicationWidgetUpdateInput) {
     if (!scope.placementId) {
       return articleUnavailable();
     }
     return this.publications.withArticleLock(scope, async () => {
-      const article = await this.publications.privateArticle(scope);
+      const article = await this.publications.managedArticle(scope);
       const service =
         this.publications.blog.articlesToWebsiteBuilderModuleWidgets;
-      const placements = await service.privatePlacements(article.id);
+      const audience = this.publications.audience;
+      const placements = await this.publications.managedPlacements(article.id);
       const owners = await this.publications.assertOwnedWidgets(
         scope.profileId,
         placements,
         true,
       );
+      const target = placements.find((row) => row.id === scope.placementId);
+      if (!target) return articleUnavailable();
+      const needsText =
+        input.title === undefined || input.description === undefined;
+      const [saved] = needsText
+        ? await service.publicationWidgets([target])
+        : [];
+      if (needsText && !saved) return articleUnavailable();
       const prepared = await this.publications.prepareWidget(
         scope,
-        input,
+        {
+          ...input,
+          title: input.title ?? localized(saved.widget.title),
+          description: input.description ?? localized(saved.widget.description),
+          orderIndex: target.orderIndex,
+          visibility: target.variant === "private" ? "private" : "public",
+        },
         article,
         placements,
         scope.placementId,
@@ -39,7 +53,16 @@ export class Service {
       if (!ownerId) {
         return articleUnavailable();
       }
-      const { placement } = await service.updatePrivateTextWidget({
+      const state =
+        input.material !== undefined &&
+        !samePublicationMaterial(previousMaterial, input.material)
+          ? await audience.current(
+              scope,
+              article,
+              previous.websiteBuilderModuleWidgetId,
+            )
+          : undefined;
+      const { placement } = await service.updatePublicationWidget({
         ...data,
         placementId: previous.id,
         exclusive: true,
@@ -48,40 +71,7 @@ export class Service {
       const widgetId = placement.websiteBuilderModuleWidgetId;
       const widgetService =
         this.publications.subject.modules.websiteBuilder.widget;
-      if (
-        input.material !== undefined &&
-        !samePublicationMaterial(previousMaterial, input.material)
-      ) {
-        const previousPaths = previousMaterial
-          ? await widgetService.publicationRecordPaths(widgetId)
-          : [];
-        if (previousPaths.length) {
-          const root = `${widgetRoute}/${widgetId}`;
-          const { permissions, links } =
-            await this.publications.subject.protectedContent.grants(
-              [root, ...previousPaths],
-              ["GET"],
-            );
-          const rolesFor = (path: string) => {
-            const id = permissions.find((p) => p.path === path)?.id;
-            return new Set(
-              links
-                .filter((link) => link.permissionId === id)
-                .map((link) => link.roleId),
-            );
-          };
-          const expected = rolesFor(root);
-          if (
-            !expected.size ||
-            previousPaths.some(
-              (path) => !isDeepStrictEqual(rolesFor(path), expected),
-            )
-          ) {
-            throw new Error(
-              "Conflict error. Review individual permissions before replacing publication material",
-            );
-          }
-        }
+      if (state && input.material !== undefined) {
         if (previousMaterial) {
           await this.publications.preserveMaterialFileScope(
             article.id,
@@ -93,32 +83,8 @@ export class Service {
           widgetId,
           input.material,
         );
-        await this.publications.subject.protectedContent.removeRecordPermissions(
-          previousPaths,
-        );
-        if (input.material) {
-          const eligible = await this.publications.rolesForNewContent(
-            scope,
-            article,
-            placements,
-          );
-          const { links } =
-            await this.publications.subject.protectedContent.grants(
-              [`${widgetRoute}/${widgetId}`],
-              ["GET"],
-            );
-          const current = new Set(links.map((link) => link.roleId));
-          const roles = eligible.filter((id) => current.has(id));
-          if (!roles.length) {
-            throw new Error("Conflict error. Missing publication grants");
-          }
-          await this.publications.subject.protectedContent.issueRecordPermissions(
-            await widgetService.publicationRecordPaths(widgetId),
-            roles,
-          );
-        }
+        return audience.apply(scope, article, state);
       }
-
       return this.publications.detail(scope, article);
     });
   }

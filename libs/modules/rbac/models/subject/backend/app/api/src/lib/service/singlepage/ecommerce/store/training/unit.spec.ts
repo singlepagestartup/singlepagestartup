@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Service as KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
 import { Service as ProfileSources } from "../../../social-module/profile/knowledge/sources";
-import { Service, refersToTrainingImage } from "./index";
+import { AgentCredentialUnavailable } from "../../../provider-connections";
+import { WorkConfigurationError } from "../../../billing/work-payment";
+import { InsufficientStoreWorkBalance } from "../../../billing/work-ledger";
+import { Service } from "./index";
 
 jest.mock("@sps/knowledge/backend/app/api/src/lib/service", () => ({
   Service: jest.fn(),
@@ -26,6 +29,8 @@ function setup() {
     sourceSystemId: string;
   }> = [];
   const social = {
+    profilesToChats: { find: async () => [{ profileId: scope.profileId }] },
+    threadsToActions: { withTypingAction: jest.fn() },
     message: {
       findById: async ({ id }) => messages.find((message) => message.id === id),
       find: jest.fn(async ({ params }) =>
@@ -384,9 +389,8 @@ describe("Store employee training", () => {
     } = setup();
     const image = { id: randomUUID(), digest: "verified-image" };
     subject.customerWork.priorEmployeeImage.mockImplementation(
-      async (requestedScope, reference) =>
-        expect.objectContaining(scope).asymmetricMatch(requestedScope) &&
-        reference === "присланное изображение"
+      async (requestedScope) =>
+        expect.objectContaining(scope).asymmetricMatch(requestedScope)
           ? image
           : undefined,
     );
@@ -749,6 +753,74 @@ describe("Store employee training", () => {
     expect(source.upsertSourceBySlug).not.toHaveBeenCalled();
   });
 
+  // Given a failed private request, when the employee replies, then only the
+  // failing setup step is named and internal error details stay private.
+  it.each([
+    [new AgentCredentialUnavailable(), "API-ключ агента", "счёт"],
+    [
+      new WorkConfigurationError("payout", "private"),
+      "счёт сотрудника",
+      "модел",
+    ],
+    [
+      new WorkConfigurationError("choice", "private"),
+      "несколько счетов",
+      "модел",
+    ],
+    [
+      new WorkConfigurationError("store", "private"),
+      "настройках магазина",
+      "модел",
+    ],
+    [
+      new InsufficientStoreWorkBalance(),
+      "Если инструменты уже внесли изменения, они сохранились",
+      "API-ключ",
+    ],
+    [new Error("Configuration error. private"), "модели", "счёт"],
+    [
+      new Error("Conflict error. Direct execution is empty"),
+      "без текста",
+      "счёт",
+    ],
+    [
+      new Error("Provider input token count unavailable before generation"),
+      "подсчитать",
+      "счёт",
+    ],
+    [
+      new Error("Validation error. Direct work exceeds the input token limit"),
+      "вложения",
+      "стоимость",
+    ],
+    [
+      new Error("Configuration error. Direct work requires USD funding"),
+      "валюты USD",
+      "модел",
+    ],
+    [
+      new Error("Missing or ambiguous work_request_reserve_usd"),
+      "сумму резерва",
+      "модел",
+    ],
+  ] as const)(
+    "identifies the relevant setup step for %s",
+    async (error, expected, unrelated) => {
+      const { service, subject, request, messages } = setup();
+      const message = await service.send({
+        ...request,
+        text: "Что ты умеешь?",
+      });
+      jest
+        .spyOn(await subject.workExecutions(), "dispatchDirectMessage")
+        .mockRejectedValueOnce(error);
+      await service.deliver(request.actorId, scope.subjectId, message.id);
+      expect(messages[1].description).toContain(expected);
+      expect(messages[1].description).not.toContain(unrelated);
+      expect(messages[1].description).not.toContain("private");
+    },
+  );
+
   it("delivers the saved answer after funds are available for settlement", async () => {
     const { service, subject, request, messages, delivered } = setup();
     const message = await service.send({
@@ -787,20 +859,3 @@ describe("Store employee training", () => {
     expect(payouts).toEqual([]);
   });
 });
-
-it.each([
-  ["Что изображено на обложке?", false, true],
-  ["Как тебе?", true, true],
-  ["Что изображено?", true, true],
-  ["Что там?", false, false],
-  ["Describe the cover I uploaded", false, true],
-  ["Сколько стоит разработка обложки?", false, false],
-  ["Сколько дней занимает доставка?", true, false],
-])(
-  "selects earlier pictures for visual questions: %s",
-  (question, followsUpload, expected) => {
-    expect(
-      refersToTrainingImage(String(question), followsUpload === true),
-    ).toBe(expected);
-  },
-);

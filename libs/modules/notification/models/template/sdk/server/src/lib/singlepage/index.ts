@@ -28,5 +28,6 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Render a notification template with the supplied data to preview the resulting content. */
   render,
 };

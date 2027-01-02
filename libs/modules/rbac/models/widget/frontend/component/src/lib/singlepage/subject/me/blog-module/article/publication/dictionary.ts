@@ -110,6 +110,10 @@ const labels = {
   openBlock: ["Открыть блок для всех", "Make block public"],
   privateBlock: ["Только для автора", "Author only"],
   paidBlock: ["По покупке", "Requires purchase"],
+  photoPosition: ["Фотография {number}", "Photograph {number}"],
+  addPhoto: ["Добавить фото", "Add photos"],
+  replaceFile: ["Заменить файл", "Replace file"],
+  deleteFile: ["Удалить файл", "Delete file"],
   photoDescription: ["Описание фото", "Photo description"],
   public: ["Открытая статья", "Public article"],
   private: ["Закрытые блоки", "Private blocks"],
@@ -124,6 +128,7 @@ const labels = {
     "Any selected product unlocks all blocks marked with a lock.",
   ],
   publicSection: ["Открытая часть", "Public section"],
+  teaser: ["Вступление для всех читателей", "Public introduction"],
   publicBody: ["Текст статьи", "Article body"],
   bodyPrompt: [
     "Фото, видео и другие блоки по /",
@@ -231,8 +236,8 @@ const labels = {
     "Choose an MP4 or WebM video.",
   ],
   tooManyPhotos: [
-    "В карусели до {count} фотографий.",
-    "A carousel can contain up to {count} photos.",
+    "В один блок можно добавить до {count} фотографий.",
+    "You can add up to {count} photos per block.",
   ],
   cancel: ["Отмена", "Cancel"],
   invalidMaterial: [

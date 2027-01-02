@@ -1,6 +1,11 @@
 "use client";
 import "client-only";
 
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
+import {
+  clientHost as fileStorageModuleFileHost,
+  publicationContentPath,
+} from "@sps/file-storage/models/file/sdk/model";
 import { memo, useCallback } from "react";
 
 import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
@@ -72,6 +77,7 @@ export default function Client(props: IClientProps) {
 }
 
 interface IAuthorizedFileProps extends TArticleFile {
+  open: boolean;
   inline?: boolean;
   language: string;
 }
@@ -86,19 +92,26 @@ const AuthorizedFile = memo(function AuthorizedFile(
   const fileId = props.data.fileStorageModuleFileId;
   const onDownload = useCallback(
     (signal?: AbortSignal, maxBytes?: number) =>
-      api.privateMediaDownload({
-        target: ["files", fileId],
-        signal,
-        maxBytes,
-      }),
-    [fileId],
+      props.open
+        ? fileStorageModuleFileApi.publicationContent({ id: fileId, signal })
+        : api.privateMediaDownload({
+            target: ["files", fileId],
+            signal,
+            maxBytes,
+          }),
+    [fileId, props.open],
   );
   return (
     <PrivateArticleFile
       inline={props.inline}
       data={props.data}
       metadata={props.metadata}
-      streamSrc={privateMediaPath(["files", fileId])}
+      publicSrc={
+        props.open
+          ? fileStorageModuleFileHost + publicationContentPath(fileId)
+          : undefined
+      }
+      streamSrc={props.open ? undefined : privateMediaPath(["files", fileId])}
       language={props.language}
       onDownload={onDownload}
     />
@@ -257,6 +270,8 @@ function ArticleWidgets({
 }: IArticleWidgetsProps) {
   const {
     blocks: allBlocks,
+    deniedPlacements,
+    placementIds,
     files,
     denied,
     loading,
@@ -278,6 +293,13 @@ function ArticleWidgets({
       widget.material ? [...publicationMaterialFileIds(widget.material)] : [],
     ),
   );
+  const publicFileIds = new Set(
+    allBlocks.flatMap(({ placement, widget }) =>
+      placement.variant === "default" && widget.material
+        ? [...publicationMaterialFileIds(widget.material)]
+        : [],
+    ),
+  );
   const visibleFiles = files.filter(
     ({ data }) =>
       (data.variant !== "publication-private" &&
@@ -291,6 +313,7 @@ function ArticleWidgets({
         key={data.id}
         data={data}
         metadata={metadata}
+        open={publicFileIds.has(data.fileStorageModuleFileId)}
         language={language}
         inline={inlineIds.has(data.fileStorageModuleFileId)}
       />,
@@ -300,28 +323,52 @@ function ArticleWidgets({
     for (const id of inlineIds)
       media[id] ??= <span key={id} aria-busy="true" />;
   }
+  const positions =
+    managed && orderIndex === undefined && !inlineIndices?.length
+      ? deniedPlacements
+      : [];
+  const byId = new Map(blocks.map((block) => [block.placement.id, block]));
+  const locked = new Set(positions);
+  const ordered = placementIds.filter((id) => byId.has(id) || locked.has(id));
   const widgets = (
     <>
-      {blocks.map(({ placement, widget }) => (
-        <BlogModuleArticlesToWebsiteBuilderModuleWidgets
-          key={placement.id}
-          variant={placement.variant === "default" ? "default" : "private"}
-          isServer={false}
-          language={language}
-          dataSource="props"
-          data={placement}
-        >
-          <WebsiteBuilderModuleWidget
+      {ordered.map((id) => {
+        const block = byId.get(id);
+        if (!block)
+          return (
+            <LockedContent
+              key={id}
+              articleId={articleId}
+              language={language}
+              managed={managed}
+              guest={guest}
+            />
+          );
+        const { placement, widget } = block;
+        return (
+          <BlogModuleArticlesToWebsiteBuilderModuleWidgets
+            key={placement.id}
+            variant={placement.variant === "default" ? "default" : "private"}
             isServer={false}
-            variant={widget.variant as any}
             language={language}
             dataSource="props"
-            data={widget}
-            material={widget.material}
-            media={media}
-          />
-        </BlogModuleArticlesToWebsiteBuilderModuleWidgets>
-      ))}
+            data={placement}
+          >
+            <WebsiteBuilderModuleWidget
+              isServer={false}
+              variant={widget.variant as any}
+              {...(widget.variant === "content-rich" && {
+                typography: "article" as const,
+              })}
+              language={language}
+              dataSource="props"
+              data={widget}
+              material={widget.material}
+              media={media}
+            />
+          </BlogModuleArticlesToWebsiteBuilderModuleWidgets>
+        );
+      })}
       {error && (
         <BlogModuleArticle
           isServer={false}
@@ -331,7 +378,8 @@ function ArticleWidgets({
           onRetry={() => void retry()}
         />
       )}
-      {!inlineIndices?.length &&
+      {!positions.length &&
+        !inlineIndices?.length &&
         (orderIndex !== undefined
           ? !loading && !error && !blocks.length
           : denied ||

@@ -97,7 +97,7 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
     view,
   } = props;
   const text = publicationText(language);
-  const query = subjectApi.publicationWorkspace({
+  const query = subjectApi.articleWorkspace({
     id: subjectId,
     socialModuleProfileId,
     articleId,

@@ -43,14 +43,17 @@ export function PublicationPreview({
 }: IPreviewProps) {
   const gated = access !== "public";
   const granted = audience === "reader";
-  const sections =
-    gated && granted ? widgets.filter((widget) => !widget.removed) : [];
+  const sections = widgets.filter(
+    (widget) => !widget.removed && (!widget.protected || granted),
+  );
   const inlineIds = new Set(
     sections.flatMap(({ material }) =>
       material ? [...publicationMaterialFileIds(material)] : [],
     ),
   );
-  const files = gated && granted ? [...saved, ...selected] : [];
+  const files = [...saved, ...selected].filter(
+    (file) => inlineIds.has(file.id) || (gated && granted),
+  );
   const media = Object.fromEntries(
     files.map(({ id }) => [
       id,
@@ -94,7 +97,7 @@ export function PublicationPreview({
     }),
   );
   function renderSection(section: ISectionDraft) {
-    if (!granted)
+    if (section.protected && !granted)
       return (
         <BlogModuleArticle
           key={section.draftId}
@@ -124,7 +127,7 @@ export function PublicationPreview({
   const slots = Object.fromEntries(
     widgets.map((widget) => [widget.orderIndex, renderSection(widget)]),
   );
-  const content = gated && (
+  const content = (
     <div className="min-w-0 space-y-8 empty:hidden" data-article-reader="">
       {widgets
         .filter((section) => !placed.has(section.orderIndex))

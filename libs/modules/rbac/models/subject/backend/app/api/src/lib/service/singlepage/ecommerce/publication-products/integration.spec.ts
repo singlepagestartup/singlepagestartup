@@ -290,17 +290,22 @@ it("creates independent paid audiences and applies the catalogue's price and int
         );
       expect(await bookRoles()).toEqual([]);
       const linked = {
-        title: { en: "Bonus chapter" },
-        description: { en: "" },
-        visibility: "private" as const,
         productIds: [book.product.id, download.product.id, pass.product.id],
       };
-      await expect(
-        subject.authorPublications.create(otherScope, {
-          ...linked,
+      const createLinked = async (author: typeof scope) => {
+        const draft = await subject.authorPublications.create(author, {
+          title: { en: "Bonus chapter" },
+          description: {},
           requestId: randomUUID(),
-        }),
-      ).rejects.toThrow("Publication product is unavailable");
+        });
+        return subject.authorPublications.updateProducts(
+          { ...author, articleId: draft.id },
+          linked,
+        );
+      };
+      await expect(createLinked(otherScope)).rejects.toThrow(
+        "Publication product is unavailable",
+      );
       expect(await bookRoles()).toEqual([]);
       const otherRole = await subject.module.role.create({
         data: {
@@ -316,12 +321,9 @@ it("creates independent paid audiences and applies the catalogue's price and int
           variant: "permanent",
         },
       });
-      await expect(
-        subject.authorPublications.create(adminScope, {
-          ...linked,
-          requestId: randomUUID(),
-        }),
-      ).rejects.toThrow("Publication product is unavailable");
+      await expect(createLinked(adminScope)).rejects.toThrow(
+        "Publication product is unavailable",
+      );
       for (const owned of [store, secondStore]) {
         await subject.module.subjectsToEcommerceModuleStores.create({
           data: {
@@ -335,10 +337,7 @@ it("creates independent paid audiences and applies the catalogue's price and int
       expect(visible.stores.map(({ id }) => id).sort()).toEqual(
         [store.id, secondStore.id].sort(),
       );
-      const fromAdmin = await subject.authorPublications.create(adminScope, {
-        ...linked,
-        requestId: randomUUID(),
-      });
+      const fromAdmin = await createLinked(adminScope);
       expect(
         (
           await subject.authorPublications.workspace({
@@ -347,12 +346,9 @@ it("creates independent paid audiences and applies the catalogue's price and int
           })
         ).article?.productIds,
       ).toEqual([...linked.productIds].sort());
-      const linkedArticle = await subject.authorPublications.create(
-        channelScope,
-        { ...linked, requestId: randomUUID() },
-      );
+      const linkedArticle = await createLinked(channelScope);
       const linkedScope = { ...channelScope, articleId: linkedArticle.id };
-      await subject.authorPublications.update(linkedScope, linked);
+      await subject.authorPublications.updateProducts(linkedScope, linked);
       expect(
         (await subject.authorPublications.workspace(linkedScope)).article
           ?.productIds,
@@ -372,7 +368,7 @@ it("creates independent paid audiences and applies the catalogue's price and int
         productId: download.product.id,
       });
       expect(downloadRole).not.toBe(bookRole);
-      await subject.authorPublications.update(linkedScope, {
+      await subject.authorPublications.updateProducts(linkedScope, {
         ...linked,
         productIds: [],
       });
@@ -507,13 +503,15 @@ it("creates independent paid audiences and applies the catalogue's price and int
           requestId: randomUUID(),
           title: { en: "Author publication" },
           description: text("Introduction"),
-          visibility: "private",
-          productId: product.productId,
         });
         const publication = { ...scope, articleId: article.id };
+        await subject.authorPublications.updateProducts(publication, {
+          productIds: [product.productId],
+        });
         const first = await subject.authorPublications.createWidget(
           publication,
           {
+            visibility: "private",
             title: { en: "Members" },
             description: text("Paid continuation"),
             orderIndex: 0,
@@ -522,27 +520,29 @@ it("creates independent paid audiences and applies the catalogue's price and int
         const second = await subject.authorPublications.createWidget(
           publication,
           {
+            visibility: "private",
             title: { en: "Preparation" },
             description: text("Read this first"),
             orderIndex: 1,
           },
         );
         const order = [
-          second.privateWidgets[1].placementId,
-          first.privateWidgets[0].placementId,
+          second.widgets[1].placementId,
+          first.widgets[0].placementId,
         ];
-        const update = {
-          title: article.title,
-          description: article.description,
-          visibility: article.visibility,
+        await subject.authorPublications.reorderWidgets(publication, {
           orderedPlacementIds: order,
-        };
-        await subject.authorPublications.update(publication, update);
-        await subject.authorPublications.update(publication, update);
+        });
+        await subject.authorPublications.reorderWidgets(publication, {
+          orderedPlacementIds: order,
+        });
+        await subject.authorPublications.update(publication, {
+          status: "published",
+        });
         const reopened =
           await subject.authorPublications.workspace(publication);
         expect(
-          reopened.article?.privateWidgets.map((section) => section.title.en),
+          reopened.article?.widgets.map((section) => section.title.en),
         ).toEqual(["Preparation", "Members"]);
         expect(reopened.article?.productIds).toEqual([product.productId]);
         const placements =

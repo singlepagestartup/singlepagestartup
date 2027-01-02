@@ -55,6 +55,12 @@ function fixture(identities: IIdentity[] = [], links: ILink[] = []) {
         return { role: owner, profile: { id: "profile", variant: "default" } };
       },
     ),
+    modules: {
+      billing: { currency: { find: async () => [] } },
+      ecommerce: {
+        storesToProducts: { bank: { servicingStoreIds: async () => [] } },
+      },
+    },
     module: {
       subjectsToBillingModuleWallets: {
         accessible: async () => [],

@@ -1,3 +1,5 @@
+import { sdkMethodsTool } from "./sdk/sdk-methods";
+import { sdkCallTool } from "./sdk/sdk-call";
 import { MCP_SERVER_INSTRUCTIONS } from "../../lib/guidance";
 import {
   projectGuideResource,
@@ -45,6 +47,8 @@ export const singlepage = {
     projectGuideTool,
     contentOperationsGuideTool,
     moduleListTool,
+    sdkMethodsTool,
+    sdkCallTool,
     modelSchemaTool,
     relationSchemaTool,
     modelRecordCountTool,

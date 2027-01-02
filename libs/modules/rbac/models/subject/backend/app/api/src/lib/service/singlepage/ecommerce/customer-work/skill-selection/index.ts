@@ -139,7 +139,6 @@ export class Service {
     if (!skills.length) {
       return undefined;
     }
-    const recent = turns.slice(-16);
     return {
       stageId: stage.id,
       publicationId: task.publicationId,
@@ -148,16 +147,16 @@ export class Service {
       output: stage.output,
       trigger,
       question,
-      messages: recent.map(({ speaker, text, attachments, current }) => ({
+      messages: turns.map(({ speaker, text, attachments, current }) => ({
         role: "user" as const,
         content: JSON.stringify({
           speaker,
-          text: current ? text : text.slice(0, 1000),
+          text,
           attachments: attachments.slice(0, 6),
           current,
         }),
       })),
-      authoredMessages: recent.flatMap(({ speaker, text }) =>
+      authoredMessages: turns.flatMap(({ speaker, text }) =>
         speaker !== "employee" && text ? [{ text }] : [],
       ),
       candidates: skills.map(({ id, title, slug, description }) => ({

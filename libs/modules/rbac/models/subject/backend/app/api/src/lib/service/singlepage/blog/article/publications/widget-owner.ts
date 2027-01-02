@@ -51,7 +51,8 @@ export class Service {
       if (
         !current ||
         current.articleId !== placement.articleId ||
-        current.variant !== "private" ||
+        !["default", "private"].includes(current.variant) ||
+        current.variant !== placement.variant ||
         current.orderIndex !== placement.orderIndex
       ) {
         return articleUnavailable();

@@ -1,8 +1,26 @@
 import { ProviderConnections } from ".";
 import {
   openAIWorkModelIds,
+  workContextLimits,
   providerModelDisplayName,
 } from "@sps/shared-utils";
+
+it.each([
+  ["openai", "gpt-6.2-astra", undefined, 1000000, 922000],
+  ["openai", "gpt-5.4-mini-2026-03-17", undefined, 400000, 272000],
+  ["openai", "gpt-4o", undefined, 128000, 125952],
+  ["openai", "gpt-4.1", undefined, 1000000, 997952],
+  ["openai", "gpt-6.2-astra", 4096, 1000000, 4096],
+  ["openrouter", "unknown", 8192, 10240, 8192],
+] as const)(
+  "reserves output and respects %s %s input limits (configured %s)",
+  (provider, model, configured, window, input) => {
+    expect(workContextLimits(provider, model, 2048, configured)).toEqual({
+      window,
+      input,
+    });
+  },
+);
 
 interface IFind {
   params: {
@@ -88,6 +106,21 @@ it("offers the supported OpenAI catalog and pins the rates for the chosen operat
   ).resolves.toMatchObject({
     model: "gpt-image-2.6-sunburst",
     terms: { inputUsdPerMillion: "8", outputUsdPerMillion: "30" },
+  });
+  await expect(
+    providers.resolve("store", "worker", "text", {
+      modelId: "gpt-6.3-astra",
+      reasoning: "high",
+    }),
+  ).resolves.toMatchObject({
+    model: "gpt-6.3-astra",
+    terms: {
+      inputUsdPerMillion: "8",
+      outputUsdPerMillion: "40",
+      maxInputTokens: 922000,
+      cachedInputUsdPerMillion: "0.40",
+      cacheWriteUsdPerMillion: "10",
+    },
   });
   await expect(
     providers.resolve("store", "worker", "text", { modelId: "gpt-6-luna" }),
@@ -291,6 +324,13 @@ it.each([
         );
       }
       if (payer === "employee") {
+        expect(groups.find(({ id }) => id === "image")?.models).toContainEqual(
+          expect.objectContaining({
+            id: "gpt-image-2.5-flare-2026-09-08",
+            outputModalities: ["image"],
+            supportsReasoning: false,
+          }),
+        );
         expect(taskLinks).not.toHaveBeenCalled();
         expect(scopeForChat).toHaveBeenCalledWith(
           "buyer",
@@ -353,6 +393,7 @@ it("requires an explicit payer when owner grants are ambiguous and rejects a rev
     model: "gpt-6.2-astra",
     reasoning: "high",
     terms: {
+      maxInputTokens: 922000,
       inputUsdPerMillion: "8",
       cachedInputUsdPerMillion: "0.40",
       outputUsdPerMillion: "40",

@@ -1,9 +1,10 @@
 {
   "id": "b3b31483-f49e-4e2b-83b9-348f96887093",
   "createdAt": "2026-12-14T19:53:15.408Z",
-  "updatedAt": "2026-12-14T19:53:15.408Z",
+  "updatedAt": "2027-01-01T18:21:00.827Z",
   "variant": "default",
   "type": "HTTP",
   "method": "POST",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/publications/[blog.articles.id]/widgets"
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/blog-module/articles/[blog.articles.id]/widgets",
+  "deletedAt": null
 }

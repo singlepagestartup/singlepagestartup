@@ -33,6 +33,11 @@ export abstract class Handler<T> {
     };
   }
 
+  protected empty(c: Context) {
+    z.null().parse(c.req.raw.body);
+    z.strictObject({}).parse(c.req.queries());
+  }
+
   protected async json<T>(c: Context, schema: z.ZodType<T>) {
     if (
       !/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")

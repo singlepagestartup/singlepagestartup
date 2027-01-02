@@ -35,6 +35,8 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Verify a login and password and return the matching identity without its password, salt or verification code. */
   emailAndPassword,
+  /** @summary Change the password of the specified login identity through the credential flow. */
   changePassword,
 };

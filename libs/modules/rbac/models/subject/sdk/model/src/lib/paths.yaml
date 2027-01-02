@@ -920,7 +920,9 @@ paths:
       description: >
         Verify the code and create a password sign-in. Use the same email address,
         purpose, roles and session as the code request. Adding a password to an
-        existing account requires its owner's access token.
+        existing account requires its owner's access token. First registration
+        opens a multicurrency account. A sole published bank is selected
+        automatically. Linking another sign-in method keeps existing accounts.
       security:
         - {}
         - bearerAuth: []
@@ -4528,8 +4530,16 @@ paths:
                   type: object
                   description: Omit fields to retain their values. Clear a date with null.
                   properties:
-                    date: { type: [string, "null"], description: ISO date or timestamp with time zone }
-                    datetime: { type: [string, "null"], description: ISO date or timestamp with time zone }
+                    date:
+                      {
+                        type: [string, "null"],
+                        description: ISO date or timestamp with time zone,
+                      }
+                    datetime:
+                      {
+                        type: [string, "null"],
+                        description: ISO date or timestamp with time zone,
+                      }
       responses:
         "200": { description: Catalogue record }
         "422": { description: Invalid date or attribute values }
@@ -5174,14 +5184,28 @@ paths:
         schema: { type: string, format: uuid }
     get:
       parameters:
-        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100 },
+          }
         - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
         - { name: state, in: query, schema: { type: string, enum: [planned] } }
         - name: timeZone
           in: query
           description: IANA time zone for counting calendar days between the plan and its latest fulfilment. Event timestamps are always returned in UTC.
-          schema: { type: string, maxLength: 100, default: UTC, example: Europe/Moscow }
-        - { name: senderWalletId, in: query, schema: { type: string, format: uuid } }
+          schema:
+            {
+              type: string,
+              maxLength: 100,
+              default: UTC,
+              example: Europe/Moscow,
+            }
+        - {
+            name: senderWalletId,
+            in: query,
+            schema: { type: string, format: uuid },
+          }
       tags: [rbac-subject]
       operationId: billingModuleTransactionFind
       security:
@@ -5204,14 +5228,32 @@ paths:
               oneOf:
                 - type: object
                   additionalProperties: false
-                  required: [state, key, eventAt, currencyId, direction, amount, purpose]
+                  required:
+                    [
+                      state,
+                      key,
+                      eventAt,
+                      currencyId,
+                      direction,
+                      amount,
+                      purpose,
+                    ]
                   properties:
                     state: { type: string, enum: [planned] }
                     key: { type: string, minLength: 1, maxLength: 160 }
-                    eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
+                    eventAt:
+                      {
+                        type: string,
+                        format: date-time,
+                        description: Time with an explicit UTC offset or Z and at most millisecond precision,
+                      }
                     currencyId: { type: string, format: uuid }
                     direction: { type: string, enum: [income, expense] }
-                    amount: { type: string, description: Positive decimal in the currency precision }
+                    amount:
+                      {
+                        type: string,
+                        description: Positive decimal in the currency precision,
+                      }
                     purpose: { type: string, minLength: 1, maxLength: 500 }
                     transfer:
                       type: object
@@ -5223,14 +5265,32 @@ paths:
                         recipientWalletId: { type: string, format: uuid }
                 - type: object
                   additionalProperties: false
-                  required: [state, key, eventAt, currencyId, direction, amount, purpose]
+                  required:
+                    [
+                      state,
+                      key,
+                      eventAt,
+                      currencyId,
+                      direction,
+                      amount,
+                      purpose,
+                    ]
                   properties:
                     state: { type: string, enum: [recorded] }
                     key: { type: string, minLength: 1, maxLength: 160 }
-                    eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
+                    eventAt:
+                      {
+                        type: string,
+                        format: date-time,
+                        description: Time with an explicit UTC offset or Z and at most millisecond precision,
+                      }
                     currencyId: { type: string, format: uuid }
                     direction: { type: string, enum: [income, expense] }
-                    amount: { type: string, description: Positive decimal in the currency precision }
+                    amount:
+                      {
+                        type: string,
+                        description: Positive decimal in the currency precision,
+                      }
                     purpose: { type: string, minLength: 1, maxLength: 500 }
                     allocations:
                       type: array
@@ -5274,7 +5334,12 @@ paths:
               required: [key, eventAt]
               properties:
                 key: { type: string, minLength: 1, maxLength: 160 }
-                eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
+                eventAt:
+                  {
+                    type: string,
+                    format: date-time,
+                    description: Time with an explicit UTC offset or Z and at most millisecond precision,
+                  }
       responses:
         "200": { description: Transaction ID for this command and its retries }
         "400": { description: Invalid terms or amount }
@@ -5372,7 +5437,11 @@ paths:
               required: [key, amount, complete]
               properties:
                 key: { type: string, minLength: 1, maxLength: 160 }
-                amount: { type: string, description: Positive decimal in the currency precision }
+                amount:
+                  {
+                    type: string,
+                    description: Positive decimal in the currency precision,
+                  }
                 complete: { type: boolean }
       responses:
         "200": { description: Transaction ID for this command and its retries }
@@ -5405,10 +5474,19 @@ paths:
               required: [key, eventAt, currencyId, direction, amount, purpose]
               properties:
                 key: { type: string, minLength: 1, maxLength: 160 }
-                eventAt: { type: string, format: date-time, description: Time with an explicit UTC offset or Z and at most millisecond precision }
+                eventAt:
+                  {
+                    type: string,
+                    format: date-time,
+                    description: Time with an explicit UTC offset or Z and at most millisecond precision,
+                  }
                 currencyId: { type: string, format: uuid }
                 direction: { type: string, enum: [income, expense] }
-                amount: { type: string, description: Positive decimal in the currency precision }
+                amount:
+                  {
+                    type: string,
+                    description: Positive decimal in the currency precision,
+                  }
                 purpose: { type: string, minLength: 1, maxLength: 500 }
                 allocations:
                   type: array
@@ -6136,9 +6214,23 @@ paths:
             schema:
               type: object
               properties:
-                planId: { type: string, format: uuid, description: Apply the credited amount to this personal plan in the same transaction }
-                expectedRemaining: { type: string, description: Positive decimal balance shown before editing. Requires planId. An outdated balance returns 409. }
-                complete: { type: boolean, default: false, description: Close the plan even if the credit is below the balance. Requires planId. Paying the full balance always closes the plan. }
+                planId:
+                  {
+                    type: string,
+                    format: uuid,
+                    description: Apply the credited amount to this personal plan in the same transaction,
+                  }
+                expectedRemaining:
+                  {
+                    type: string,
+                    description: Positive decimal balance shown before editing. Requires planId. An outdated balance returns 409.,
+                  }
+                complete:
+                  {
+                    type: boolean,
+                    default: false,
+                    description: Close the plan even if the credit is below the balance. Requires planId. Paying the full balance always closes the plan.,
+                  }
                 quoteId: { type: string, format: uuid }
                 operationKey: { type: string, minLength: 1, maxLength: 160 }
               required:
@@ -6153,7 +6245,10 @@ paths:
         "400": { description: Invalid request fields or path identifiers. }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
-        "409": { description: "Plan closed or changed since it was opened, transfer terms differ from the plan, or retry conflicts with an earlier request" }
+        "409":
+          {
+            description: "Plan closed or changed since it was opened, transfer terms differ from the plan, or retry conflicts with an earlier request",
+          }
   /rbac/subjects/{id}/billing-module/wallets/{walletId}/exchanges/quote:
     parameters:
       - name: id
@@ -6340,7 +6435,8 @@ paths:
       security:
         - { bearerAuth: [] }
       responses:
-        "200": { description: "Account name, current balances and servicing bank" }
+        "200":
+          { description: "Account name, current balances and servicing bank" }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/transfer-offers:
@@ -6364,7 +6460,8 @@ paths:
       security:
         - { bearerAuth: [] }
       responses:
-        "200": { description: "Same-currency transfer offers at the servicing bank" }
+        "200":
+          { description: "Same-currency transfer offers at the servicing bank" }
         "401": { description: Sign in as the subject specified in the path. }
         "403": { description: Permission or resource access denied }
   /rbac/subjects/{id}/ecommerce-module/stores/{storeId}/billing-module/wallets/{walletId}/history:
@@ -8757,6 +8854,12 @@ paths:
       tags: [rbac-subject]
       operationId: ecommerceModuleStoreFindByIdEmployeeCreate
       summary: Create a store employee
+      description: >
+        Hiring creates a private training chat and a multicurrency payout
+        account for the new agent. Reusing the operation key returns the
+        existing employee without opening another account. The profile shows
+        the payout wallet even before a bank is connected. In that case
+        workPayout.bankStoreId is absent.
       requestBody:
         required: true
         content:
@@ -9257,6 +9360,10 @@ paths:
       tags: [rbac-subject]
       operationId: ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate
       summary: Choose an employee payout wallet
+      description: >
+        The owner can select an account held by the employee at the store's
+        bank. Omit walletId to set up payouts if there is no eligible account.
+        The initial payout account is created at hire.
       requestBody:
         required: true
         content:
@@ -10181,7 +10288,7 @@ paths:
         "401": { description: Sign in as the Subject in the URL. }
         "404": { description: File unavailable to this Subject. }
         "422": { description: The file ID is invalid. }
-  /rbac/subjects/{id}/blog-module/publications:
+  /rbac/subjects/{id}/blog-module/articles/workspace:
     parameters:
       - {
           name: id,
@@ -10193,7 +10300,7 @@ paths:
       - { name: articleId, in: query, schema: { type: string, format: uuid } }
     get:
       tags: [rbac-subject]
-      operationId: publicationWorkspace
+      operationId: articleWorkspace
       summary: List owned profiles or read a selected profile and article
       security: [{ bearerAuth: [] }]
       responses:
@@ -10209,7 +10316,7 @@ paths:
         "401": { description: Sign in as the Subject in the path. }
         "404": { description: Resource unavailable to this author. }
         "422": { description: Invalid parameters. }
-  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications:
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles:
     parameters:
       - {
           name: id,
@@ -10225,8 +10332,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
-      operationId: createPublication
-      summary: Publish a public article or the public introduction to a protected article
+      operationId: createArticle
+      summary: Create a draft under an owned author profile
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -10237,18 +10344,6 @@ paths:
               required: [data]
               properties:
                 data: { $ref: "blog-publications.yaml#/newArticle" }
-          multipart/form-data:
-            schema:
-              type: object
-              required: [data]
-              properties:
-                data:
-                  type: string
-                  description: Serialized public article fields, including its creation request ID. Reference each new file by its draft UUID.
-              additionalProperties:
-                type: string
-                format: binary
-                description: Match each draft UUID in the body to an inlineImage:<uuid>, inlineVideo:<uuid> or inlineDownload:<uuid> part.
       responses:
         "201":
           description: Private response for this signed-in author.
@@ -10262,7 +10357,7 @@ paths:
         "401": { description: Sign in as the Subject in the path. }
         "404": { description: Resource unavailable to this author. }
         "422": { description: Invalid parameters. }
-  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}:
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles/{articleId}:
     parameters:
       - {
           name: id,
@@ -10284,8 +10379,8 @@ paths:
         }
     patch:
       tags: [rbac-subject]
-      operationId: updatePublication
-      summary: Update article fields, change the audience or remove private continuation sections
+      operationId: updateArticle
+      summary: Update selected article fields and apply any change of publication status atomically
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -10296,18 +10391,6 @@ paths:
               required: [data]
               properties:
                 data: { $ref: "blog-publications.yaml#/articleUpdate" }
-          multipart/form-data:
-            schema:
-              type: object
-              required: [data]
-              properties:
-                data:
-                  type: string
-                  description: Serialized article updates. Existing files must belong to this article. Use a draft UUID for each new file.
-              additionalProperties:
-                type: string
-                format: binary
-                description: Match each draft UUID in the body to an inlineImage:<uuid>, inlineVideo:<uuid> or inlineDownload:<uuid> part.
       responses:
         "200":
           description: Private response for this signed-in author.
@@ -10323,7 +10406,7 @@ paths:
         "422": { description: Invalid parameters. }
     delete:
       tags: [rbac-subject]
-      operationId: deletePublication
+      operationId: deleteArticle
       summary: Move an owned publication to the trash and revoke the access it granted
       security: [{ bearerAuth: [] }]
       parameters:
@@ -10354,7 +10437,7 @@ paths:
         "404": { description: Resource unavailable to this author. }
         "409": { description: Ownership or role grants are ambiguous. }
         "422": { description: Invalid parameters. }
-  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}/widgets:
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles/{articleId}/widgets:
     parameters:
       - {
           name: id,
@@ -10376,8 +10459,8 @@ paths:
         }
     post:
       tags: [rbac-subject]
-      operationId: createPublicationWidget
-      summary: Create a private block on an owned article
+      operationId: createArticleWidget
+      summary: Create an ordered public or restricted Website Builder widget
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -10401,7 +10484,27 @@ paths:
         "401": { description: Sign in as the Subject in the path. }
         "404": { description: Resource unavailable to this author. }
         "422": { description: Invalid parameters. }
-  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}/widgets/{placementId}:
+    get:
+      tags: [rbac-subject]
+      operationId: socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind
+      summary: "List an owned article’s Website Builder widgets in order, including placementId, websiteBuilderModuleWidgetId, orderIndex, visibility and content."
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "blog-publications.yaml#/widgetDetail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles/{articleId}/widgets/{placementId}:
     parameters:
       - {
           name: id,
@@ -10429,8 +10532,8 @@ paths:
         }
     patch:
       tags: [rbac-subject]
-      operationId: updatePublicationWidget
-      summary: Edit a private block on an owned article
+      operationId: updateArticleWidget
+      summary: Replace the text or material of an owned widget
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -10440,7 +10543,7 @@ paths:
               type: object
               required: [data]
               properties:
-                data: { $ref: "blog-publications.yaml#/widget" }
+                data: { $ref: "blog-publications.yaml#/widgetUpdate" }
       responses:
         "200":
           description: Private response for this signed-in author.
@@ -10454,7 +10557,246 @@ paths:
         "401": { description: Sign in as the Subject in the path. }
         "404": { description: Resource unavailable to this author. }
         "422": { description: Invalid parameters. }
-  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}/files:
+    get:
+      tags: [rbac-subject]
+      operationId: socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFindById
+      summary: "Read one Website Builder widget of the owned article by its placementId from socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind."
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/widgetDetail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+    delete:
+      tags: [rbac-subject]
+      operationId: deleteArticleWidget
+      summary: "Remove this placement from the author’s article and delete its exclusively owned widget and nested content."
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles/{articleId}/cover:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [rbac-subject]
+      operationId: updateArticleCover
+      summary: "Replace the article cover. Match data.coverUploadId to one inlineImages upload ID or pass null to detach it."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/cover" }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: Serialized coverUploadId matching the UUID of one inlineImage multipart field.
+              additionalProperties: { type: string, format: binary }
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles/{articleId}/access-products:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [rbac-subject]
+      operationId: updateArticleAccessProducts
+      summary: "Set the author’s access products for restricted widgets. Pass an empty productIds array for author-only access. Public widgets stay public."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/products" }
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles/{articleId}/widget-order:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [rbac-subject]
+      operationId: reorderArticleWidgets
+      summary: "Reorder all widgets of the selected article. Supply each placementId exactly once, in final display order."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/widgetOrder" }
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles/{articleId}/widgets/{placementId}/visibility:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: placementId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [rbac-subject]
+      operationId: updateArticleWidgetVisibility
+      summary: "Choose public or private for just this placement. Draft widgets stay author-only until published. Checks the author and widget ownership."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/widgetVisibility" }
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles/{articleId}/files:
     parameters:
       - {
           name: id,
@@ -10476,7 +10818,7 @@ paths:
         }
     post:
       tags: [rbac-subject]
-      operationId: uploadPublicationFile
+      operationId: uploadArticleFile
       summary: Upload a private file to an owned article
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -10497,7 +10839,7 @@ paths:
         "401": { description: Sign in as the Subject in the path. }
         "404": { description: Resource unavailable to this author. }
         "422": { description: Invalid parameters. }
-  /rbac/subjects/{id}/social-module/profiles/{profileId}/publication-products:
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/article-access-products:
     parameters:
       - {
           name: id,
@@ -10513,7 +10855,7 @@ paths:
         }
     get:
       tags: [rbac-subject]
-      operationId: publicationProducts
+      operationId: socialModuleProfileFindByIdBlogModuleArticleAccessProductFind
       summary: List offers from the author's available stores and the supported currencies
       security: [{ bearerAuth: [] }]
       responses:
@@ -10531,7 +10873,7 @@ paths:
         "422": { description: Invalid parameters. }
     post:
       tags: [rbac-subject]
-      operationId: createPublicationProduct
+      operationId: createArticleAccessProduct
       summary: Create a paid product and a restricted audience for the selected profile
       security: [{ bearerAuth: [] }]
       requestBody:

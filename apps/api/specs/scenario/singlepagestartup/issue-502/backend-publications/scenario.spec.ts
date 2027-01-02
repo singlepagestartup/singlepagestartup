@@ -9,18 +9,25 @@ import {
   purgePrivateFileFixture,
 } from "../../../../../../../tools/testing/purge-fixture";
 import { createHash, randomUUID } from "node:crypto";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { createMcpServer } from "../../../../../../mcp/actions";
 import { eq } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
 import { getDrizzle } from "@sps/shared-backend-database-config";
+import { withConsistencyTransaction } from "@sps/shared-backend-api";
+import { cleanWallet } from "../../../../../../../tools/testing/browser-cleanup";
 import type { Repository as RoleRepository } from "@sps/rbac/models/role/backend/app/api/src/lib/repository";
 import type { Repository as PermissionRepository } from "@sps/rbac/models/permission/backend/app/api/src/lib/repository";
 import { Table as Placement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
+import { publicationContentPath } from "@sps/file-storage/models/file/sdk/model";
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   route as subjectRoute,
-  publicationWorkspacePath,
-  publicationsPath,
+  articleWorkspacePath,
+  authorArticlesPath,
   protectedFileContentPath,
 } from "@sps/rbac/models/subject/sdk/model";
 import { route as filePlacementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
@@ -124,6 +131,337 @@ afterEach(async () => {
     throw new AggregateError(failures, "Publication fixture cleanup failed");
 });
 
+/**
+ * Given two accounts with different author profiles
+ * When a sender tries to use another author's profile through MCP or the API
+ * Then only the sender can publish the draft and guests see its public text blocks.
+ */
+it("keeps authorship with the sender across the publication and generic relation tools", async () => {
+  const sender = await author();
+  const other = await author();
+  const messageId = randomUUID();
+  const server = createMcpServer();
+  const client = new Client({ name: "publication-scenario", version: "1" });
+  const [reader, writer] = InMemoryTransport.createLinkedPair();
+  const authorization = sender.options.headers.Authorization;
+  const source = { messageId, threadId: randomUUID(), imageIds: [] };
+  const description = rich("Author test");
+  const title = { en: "Article " + messageId };
+  const call = async (
+    name: string,
+    args: Record<string, unknown>,
+    chat = false,
+  ) => {
+    const response = await client.callTool({
+      name,
+      arguments: { ...args, dryRun: false },
+      _meta: {
+        authorization,
+        ...(chat && { "singlepagestartup.com/message": source }),
+      },
+    });
+    const [part] = CallToolResultSchema.parse(response).content;
+    if (part.type !== "text") throw new Error("Missing MCP response");
+    return JSON.parse(part.text);
+  };
+  const draft = (profileId: string, chat: boolean) =>
+    call(
+      "sdk-call",
+      {
+        method: "rbac.subject.createArticle",
+        props: {
+          socialModuleProfileId: profileId,
+          data: {
+            requestId: messageId,
+            title,
+            description,
+          },
+        },
+      },
+      chat,
+    );
+  cleanup.push(async () => {
+    const row =
+      await subject.modules.blog.article.findPublicationRequest(messageId);
+    if (row)
+      await purgeFixture(subject.modules.blog.article.repository, row.id);
+  });
+  try {
+    await server.connect(writer);
+    await client.connect(reader);
+    const workspace = await call("sdk-call", {
+      method: "rbac.subject.articleWorkspace",
+      props: {},
+    });
+    expect(workspace.meta).toEqual({
+      method: "rbac.subject.articleWorkspace",
+      readOnly: true,
+    });
+    expect(workspace.data.profiles.map(({ id }: { id: string }) => id)).toEqual(
+      [sender.socialModuleProfileId],
+    );
+    const deniedRead = await call("sdk-call", {
+      method: "rbac.subject.articleWorkspace",
+      props: { socialModuleProfileId: other.socialModuleProfileId },
+    });
+    expect(deniedRead).toMatchObject({
+      ok: false,
+      type: "sdk-call",
+      status: 404,
+      meta: { method: "rbac.subject.articleWorkspace", readOnly: true },
+    });
+    for (const chat of [false, true]) {
+      await expect(
+        draft(other.socialModuleProfileId, chat),
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { message: expect.stringMatching(/404|not found|unavailable/i) },
+      });
+    }
+    await expect(
+      rbacModuleSubjectApi.createArticle({
+        ...sender,
+        socialModuleProfileId: other.socialModuleProfileId,
+        data: {
+          requestId: messageId,
+          title,
+          description,
+        },
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    const denied = {
+      ok: false,
+      error: { message: expect.stringMatching(/forbidden|permission|403/i) },
+    };
+    // Chat metadata cannot turn a raw Blog write into a Subject action.
+    for (const chat of [false, true])
+      await expect(
+        call(
+          "model-record-create",
+          {
+            module: "blog",
+            model: "article",
+            data: {
+              slug: "article-" + messageId,
+              variant: "hidden",
+              title,
+              description,
+            },
+          },
+          chat,
+        ),
+      ).resolves.toMatchObject(denied);
+    const saved = await draft(sender.socialModuleProfileId, false);
+    expect(saved).toMatchObject({
+      ok: true,
+      data: { id: expect.any(String), variant: "hidden" },
+    });
+    const articleId = saved.data.id;
+    await expect(
+      draft(sender.socialModuleProfileId, true),
+    ).resolves.toMatchObject({ ok: true, data: { id: articleId } });
+    const authorLinks = () =>
+      subject.modules.social.profilesToBlogModuleArticles.find({
+        params: {
+          filters: {
+            and: [
+              { column: "blogModuleArticleId", method: "eq", value: articleId },
+            ],
+          },
+        },
+      });
+    const [existing] = await authorLinks();
+    const forgedAuthor = {
+      module: "social",
+      relation: "profiles-to-blog-module-articles",
+      data: {
+        profileId: other.socialModuleProfileId,
+        blogModuleArticleId: articleId,
+        variant: "default",
+      },
+    };
+    await expect(
+      call("relation-record-create", forgedAuthor),
+    ).resolves.toMatchObject(denied);
+    await expect(
+      call("relation-record-update", { ...forgedAuthor, id: existing.id }),
+    ).resolves.toMatchObject(denied);
+    const authors = await authorLinks();
+    expect(authors.map(({ profileId }) => profileId)).toEqual([
+      sender.socialModuleProfileId,
+    ]);
+
+    const owned = {
+      socialModuleProfileId: sender.socialModuleProfileId,
+      articleId,
+    };
+    const action = (method: string, props: Record<string, unknown> = {}) =>
+      call(
+        "sdk-call",
+        { method: "rbac.subject." + method, props: { ...owned, ...props } },
+        true,
+      );
+    const widget = (
+      orderIndex: number,
+      visibility: string,
+      text: string,
+      profileId = sender.socialModuleProfileId,
+    ) =>
+      action("createArticleWidget", {
+        socialModuleProfileId: profileId,
+        data: { orderIndex, visibility, description: rich(text) },
+      });
+    await expect(
+      widget(0, "public", "Builds", other.socialModuleProfileId),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { message: expect.stringMatching(/404|not found|unavailable/i) },
+    });
+    await expect(widget(0, "public", "Builds")).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(widget(0, "public", "Builds")).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(widget(1, "private", "Paid section")).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(widget(2, "public", "Migration")).resolves.toMatchObject({
+      ok: true,
+    });
+    const list = await action(
+      "socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind",
+    );
+    expect(list).toMatchObject({
+      ok: true,
+      data: [
+        { visibility: "public", orderIndex: 0, description: rich("Builds") },
+        { visibility: "private", orderIndex: 1 },
+        { visibility: "public", orderIndex: 2, description: rich("Migration") },
+      ],
+    });
+    const [first, paid, last] = list.data;
+    const url = host + "/api/blog/articles/" + articleId;
+    const read = async (item: typeof first, status: number) => {
+      for (const path of [
+        widgetRoute + "/" + item.websiteBuilderModuleWidgetId,
+        "/api/blog/articles-to-website-builder-module-widgets/" +
+          item.placementId,
+      ]) {
+        expect((await fetch(host + path)).status).toBe(status);
+      }
+    };
+    expect((await fetch(url)).status).toBe(403);
+    await read(first, 403);
+    await expect(
+      action("updateArticle", {
+        data: { title, description, hidden: false },
+      }),
+    ).resolves.toMatchObject({ ok: false });
+    await expect(
+      action("updateArticle", {
+        socialModuleProfileId: other.socialModuleProfileId,
+        data: { status: "published" },
+      }),
+    ).resolves.toMatchObject({ ok: false });
+    expect((await fetch(url)).status).toBe(403);
+    await expect(
+      action("updateArticle", {
+        data: {
+          status: "published",
+          slug: "guide-" + messageId,
+          seo: { title: { en: "Build guide" } },
+        },
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      data: {
+        variant: "publication-with-private-content",
+        slug: "guide-" + messageId,
+        title,
+        description,
+        seo: { title: { en: "Build guide" } },
+      },
+    });
+    expect((await (await fetch(url)).json()).data.description).toMatchObject(
+      description,
+    );
+    const pageSeo = await call(
+      "sdk-call",
+      {
+        method: "host.page.resolvePageSeo",
+        props: { url: "/ru/blog/articles/guide-" + messageId },
+      },
+      true,
+    );
+    expect(pageSeo).toMatchObject({
+      ok: true,
+      meta: { readOnly: true },
+      data: { metadata: { title: expect.stringContaining("Build guide") } },
+    });
+    await read(first, 200);
+    await read(paid, 403);
+    await read(last, 200);
+    const placementId = first.placementId;
+    await expect(
+      action("updateArticleWidget", {
+        placementId,
+        data: { description: rich("Updated") },
+      }),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(
+      action(
+        "socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFindById",
+        { placementId },
+      ),
+    ).resolves.toMatchObject({
+      ok: true,
+      data: { placementId, description: rich("Updated") },
+    });
+    await expect(
+      action("updateArticleWidgetVisibility", {
+        placementId,
+        data: { visibility: "private" },
+      }),
+    ).resolves.toMatchObject({ ok: true });
+    await read(first, 403);
+    await expect(
+      action("reorderArticleWidgets", {
+        data: {
+          orderedPlacementIds: [
+            last.placementId,
+            placementId,
+            paid.placementId,
+          ],
+        },
+      }),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(
+      action("deleteArticleWidget", { placementId: paid.placementId }),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(
+      action(
+        "socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind",
+      ),
+    ).resolves.toMatchObject({
+      data: [
+        { placementId: last.placementId, orderIndex: 0 },
+        { placementId, orderIndex: 1 },
+      ],
+    });
+    await expect(
+      action("updateArticle", { data: { status: "draft" } }),
+    ).resolves.toMatchObject({
+      ok: true,
+      data: { variant: "hidden" },
+    });
+    await read(last, 403);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
 it("isolates managed publication reads, edits and private bytes across accounts and cache hits", async () => {
   const creator = await author(),
     other = await author();
@@ -161,8 +499,6 @@ it("isolates managed publication reads, edits and private bytes across accounts 
         ],
       }),
     },
-    productIds: [],
-    visibility: "private" as const,
   };
   const marker = "Subscribers-" + randomUUID();
   const detachedWidgetIds = new Set<string>();
@@ -203,50 +539,72 @@ it("isolates managed publication reads, edits and private bytes across accounts 
       await purgePrivateFileFixture(subject.modules.fileStorage.file, file);
     }
   });
-  const workspace = await rbacModuleSubjectApi.publicationWorkspace(creator);
+  const workspace = await rbacModuleSubjectApi.articleWorkspace(creator);
   expect(workspace.profiles).toContainEqual(
     expect.objectContaining({ id: creator.socialModuleProfileId }),
   );
-  const products = await rbacModuleSubjectApi.publicationProducts(creator);
+  const products =
+    await rbacModuleSubjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind(
+      creator,
+    );
   expect(products.products).toEqual([]);
-  const publication = await rbacModuleSubjectApi.createPublication({
+  const publication = await rbacModuleSubjectApi.createArticle({
     ...creator,
     data,
   });
   expect(
-    (await rbacModuleSubjectApi.createPublication({ ...creator, data })).id,
+    (await rbacModuleSubjectApi.createArticle({ ...creator, data })).id,
   ).toBe(publication.id);
   expect(publication.description.ru).toContain("https://example.test/guide");
   expect(publication.description.ru).not.toContain("link underline external");
   expect(publication.description.en).toBe("");
   expect(publication.productIds).toEqual([]);
   const scope = { ...creator, articleId: publication.id };
-  const translated = await rbacModuleSubjectApi.updatePublication({
+  const formerPath =
+    host +
+    "/api/rbac/subjects/" +
+    creator.id +
+    "/social-module/profiles/" +
+    creator.socialModuleProfileId +
+    "/publications/" +
+    publication.id;
+  const formerPublish = await fetch(formerPath + "/publish", {
+    method: "POST",
+    headers: creator.options.headers,
+  });
+  expect([403, 404]).toContain(formerPublish.status);
+  expect(
+    (await rbacModuleSubjectApi.articleWorkspace(scope)).article?.variant,
+  ).toBe("hidden");
+  const translated = await rbacModuleSubjectApi.updateArticle({
     ...scope,
     data: {
-      visibility: "private",
       title: { ...data.title, en: "Preview" },
       description: { ...data.description, ...rich("English introduction") },
       subtitle: data.subtitle,
-      productIds: [],
     },
   });
   expect(translated.description.en).toContain("English introduction");
   expect(translated.description.ru).toBe(publication.description.ru);
   const widget = {
+    visibility: "private" as const,
     title: { ru: "Продолжение" },
     description: { ru: rich(marker).en },
     orderIndex: 0,
   };
-  const first = await rbacModuleSubjectApi.createPublicationWidget({
+  const first = await rbacModuleSubjectApi.createArticleWidget({
     ...scope,
     data: widget,
   });
-  expect(first.privateWidgets).toHaveLength(1);
+  expect(first.widgets).toHaveLength(1);
   const file = new File([new Uint8Array(png)], name, { type: "image/png" });
-  const uploaded = await rbacModuleSubjectApi.uploadPublicationFile({
+  const uploaded = await rbacModuleSubjectApi.uploadArticleFile({
     ...scope,
     data: { file, orderIndex: 0 },
+  });
+  await rbacModuleSubjectApi.updateArticle({
+    ...scope,
+    data: { status: "published" },
   });
   const path = protectedFileContentPath("me", uploaded.privateFiles[0].id);
   const fileId = uploaded.privateFiles[0].id;
@@ -309,7 +667,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     (await fetch(`${host}${filePlacementsRoute}/${privatePlacement.id}`))
       .status,
   ).toBe(403);
-  const detail = publicationWorkspacePath(scope);
+  const detail = articleWorkspacePath(scope);
   const widgetUrl = async (placementId: string) => {
     const link =
       host +
@@ -323,7 +681,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     expect(data.articleId).toBe(publication.id);
     return "/api/website-builder/widgets/" + data.websiteBuilderModuleWidgetId;
   };
-  const widgets = await widgetUrl(first.privateWidgets[0].placementId);
+  const widgets = await widgetUrl(first.widgets[0].placementId);
   for (const url of [detail, widgets]) {
     const own = await fetch(host + url, creator.options);
     expect(own.headers.get("cache-control")).toBe("private, no-store");
@@ -389,53 +747,62 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     { ...wrong, socialModuleProfileId: creator.socialModuleProfileId },
   ]) {
     await expect(
-      rbacModuleSubjectApi.publicationWorkspace(target),
+      rbacModuleSubjectApi.articleWorkspace(target),
     ).rejects.toMatchObject({
       status: 404,
     });
     await expect(
-      rbacModuleSubjectApi.updatePublication({
+      rbacModuleSubjectApi.updateArticle({
         ...target,
         data: {
           title: data.title,
           description: data.description,
-          visibility: "private",
-          removedPlacementIds: [first.privateWidgets[0].placementId],
         },
       }),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
-      rbacModuleSubjectApi.updatePublicationWidget({
+      rbacModuleSubjectApi.updateArticleWidget({
         ...target,
-        placementId: first.privateWidgets[0].placementId,
-        data: widget,
+        placementId: first.widgets[0].placementId,
+        data: { title: { ru: "Чужая правка" } },
       }),
     ).rejects.toMatchObject({ status: 404 });
   }
-  const illegal = await fetch(host + publicationsPath(creator), {
+  const illegal = await fetch(host + authorArticlesPath(creator), {
     method: "POST",
     headers: { ...creator.options.headers, "Content-Type": "application/json" },
     body: JSON.stringify({ data: { ...data, roleId: randomUUID() } }),
   });
   expect(illegal.status).toBe(422);
   const update = { title: data.title, description: data.description };
-  await expect(
-    rbacModuleSubjectApi.updatePublication({
-      ...scope,
-      data: { ...update, visibility: "public" },
-    }),
-  ).rejects.toMatchObject({ status: 409 });
+  const bypass = await fetch(
+    host + authorArticlesPath(creator, publication.id),
+    {
+      method: "PATCH",
+      headers: {
+        ...creator.options.headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        data: {
+          ...update,
+          visibility: "public",
+          removedPlacementIds: [first.widgets[0].placementId],
+        },
+      }),
+    },
+  );
+  expect(bypass.status).toBe(422);
   expect(
-    (await rbacModuleSubjectApi.publicationWorkspace(scope)).article
-      ?.privateWidgets,
-  ).toEqual(first.privateWidgets);
+    (await rbacModuleSubjectApi.articleWorkspace(scope)).article?.widgets,
+  ).toEqual(first.widgets);
   expect(
     JSON.stringify(
-      (await rbacModuleSubjectApi.publicationWorkspace(creator)).articles,
+      (await rbacModuleSubjectApi.articleWorkspace(creator)).articles,
     ),
   ).not.toContain(marker);
 
-  const kept = await rbacModuleSubjectApi.createPublicationWidget({
+  const kept = await rbacModuleSubjectApi.createArticleWidget({
     ...scope,
     data: {
       ...widget,
@@ -444,29 +811,20 @@ it("isolates managed publication reads, edits and private bytes across accounts 
       title: { en: "Kept" },
     },
   });
-  const placementId = first.privateWidgets[0].placementId;
+  const placementId = first.widgets[0].placementId;
   const [unlinked] = await db
     .select({ id: Placement.websiteBuilderModuleWidgetId })
     .from(Placement)
     .where(eq(Placement.id, placementId));
   detachedWidgetIds.add(unlinked.id);
-  const removal = {
-    ...scope,
-    data: {
-      ...update,
-      visibility: "private" as const,
-      removedPlacementIds: [placementId],
-    },
-  };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const changed = await rbacModuleSubjectApi.updatePublication(removal);
-    expect(changed.privateWidgets).toEqual(kept.privateWidgets.slice(1));
-    expect(changed.privateFiles).toEqual(uploaded.privateFiles);
-  }
-  for (const url of [
-    detail,
-    await widgetUrl(kept.privateWidgets[1].placementId),
-  ]) {
+  const removal = { ...scope, placementId };
+  const changed = await rbacModuleSubjectApi.deleteArticleWidget(removal);
+  expect(changed.widgets).toEqual(kept.widgets.slice(1));
+  expect(changed.privateFiles).toEqual(uploaded.privateFiles);
+  await expect(
+    rbacModuleSubjectApi.deleteArticleWidget(removal),
+  ).rejects.toMatchObject({ status: 404 });
+  for (const url of [detail, await widgetUrl(kept.widgets[1].placementId)]) {
     const response = await fetch(host + url, creator.options);
     expect(response.status).toBe(200);
     const payload = await response.text();
@@ -479,6 +837,181 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   expect(orphan.status).toBe(403);
   expect((await fetch(host + widgets, creator.options)).status).toBe(403);
   expect(await orphan.text()).not.toContain(marker);
+
+  // The same photo must stop loading on a copied URL as soon as the author locks its carousel.
+  const media = await rbacModuleSubjectApi.uploadArticleFile({
+    ...scope,
+    data: { file, orderIndex: 1, purpose: "material" },
+  });
+  const photo = media.privateFiles.find((row) => row.orderIndex === 1)!;
+  const url = host + publicationContentPath(photo.id);
+  const denied = async () => {
+    for (const options of [other.options, undefined]) {
+      const response = await fetch(url, options);
+      expect([401, 403, 404]).toContain(response.status);
+      expect(Buffer.from(await response.arrayBuffer())).not.toEqual(png);
+    }
+  };
+  await denied();
+
+  // A photo attached to text follows that section's audience, including after a cache hit.
+  const [section] = changed.widgets;
+  const sectionScope = { ...scope, placementId: section.placementId };
+  const picture = {
+    kind: "media" as const,
+    items: [{ fileStorageModuleFileId: photo.id }],
+  };
+  await expect(
+    rbacModuleSubjectApi.updateArticleWidget({
+      ...sectionScope,
+      id: other.id,
+      options: other.options,
+      data: { material: picture },
+    }),
+  ).rejects.toMatchObject({ status: 404 });
+  expect(
+    (await rbacModuleSubjectApi.articleWorkspace(scope)).article?.widgets,
+  ).toEqual([section]);
+  const illustrated = await rbacModuleSubjectApi.updateArticleWidget({
+    ...sectionScope,
+    data: { material: picture, caption: { en: "Build times" } },
+  });
+  expect(illustrated.widgets).toMatchObject([
+    { ...section, material: picture, caption: { en: "Build times" } },
+  ]);
+  await denied();
+  await rbacModuleSubjectApi.updateArticleWidgetVisibility({
+    ...sectionScope,
+    data: { visibility: "public" },
+  });
+  expect(Buffer.from(await (await fetch(url)).arrayBuffer())).toEqual(png);
+  await expect(
+    rbacModuleSubjectApi.updateArticleCover({
+      ...wrong,
+      socialModuleProfileId: creator.socialModuleProfileId,
+      data: { fileStorageModuleFileId: photo.id },
+    }),
+  ).rejects.toMatchObject({ status: 404 });
+  expect(
+    (await rbacModuleSubjectApi.articleWorkspace(scope)).article?.cover,
+  ).toBeUndefined();
+  // Keep the text placement, file order and bilingual caption on each relation.
+  const secondFile = await rbacModuleSubjectApi.uploadArticleFile({
+    ...scope,
+    data: {
+      file: new File([new Uint8Array(png)], "second.png", {
+        type: "image/png",
+      }),
+      orderIndex: 2,
+      purpose: "material",
+    },
+  });
+  const second = secondFile.privateFiles.find((row) => row.orderIndex === 2)!;
+  const secondUrl = host + publicationContentPath(second.id);
+  const pictures = {
+    kind: "media" as const,
+    items: [
+      {
+        fileStorageModuleFileId: second.id,
+        description: { en: "Second", ru: "Второе" },
+      },
+      {
+        fileStorageModuleFileId: photo.id,
+        description: { en: "Build times", ru: "Время сборки" },
+      },
+    ],
+  };
+  await rbacModuleSubjectApi.updateArticleWidget({
+    ...sectionScope,
+    data: { material: pictures, caption: {} },
+  });
+  const loaded = (await rbacModuleSubjectApi.articleWorkspace(scope)).article!;
+  expect(loaded.widgets).toMatchObject([
+    { ...section, visibility: "public", material: pictures },
+  ]);
+  expect((await fetch(secondUrl)).status).toBe(200);
+  expect((await fetch(url)).status).toBe(200);
+  await rbacModuleSubjectApi.updateArticleWidget({
+    ...sectionScope,
+    data: { material: { ...pictures, items: pictures.items.slice(1) } },
+  });
+  expect((await fetch(secondUrl)).status).toBe(403);
+  expect((await fetch(url)).status).toBe(200);
+  const detached = await rbacModuleSubjectApi.updateArticleWidget({
+    ...sectionScope,
+    data: { material: null },
+  });
+  expect(detached.widgets).toEqual([{ ...section, visibility: "public" }]);
+  await denied();
+  const textWidget = await fetch(
+    host + widgetRoute + "/" + section.websiteBuilderModuleWidgetId,
+  );
+  expect(textWidget.status).toBe(200);
+  expect(await textWidget.text()).not.toContain("Build times");
+  await rbacModuleSubjectApi.updateArticleWidgetVisibility({
+    ...sectionScope,
+    data: { visibility: "private" },
+  });
+
+  const carousel = await rbacModuleSubjectApi.createArticleWidget({
+    ...scope,
+    data: {
+      orderIndex: 2,
+      visibility: "public",
+      title: {},
+      description: {},
+      material: {
+        kind: "slider",
+        items: [{ fileStorageModuleFileId: photo.id }],
+      },
+    },
+  });
+  const slide = carousel.widgets.find((item) => item.orderIndex === 2)!;
+  const target = { ...scope, placementId: slide.placementId };
+  const image = await fetch(url);
+  expect(image.status).toBe(200);
+  expect(image.headers.get("content-type")).toContain("image/png");
+  expect(Buffer.from(await image.arrayBuffer())).toEqual(png);
+  const children =
+    await subject.modules.websiteBuilder.widget.publicationRecordPaths(
+      slide.websiteBuilderModuleWidgetId,
+    );
+  expect(children.length).toBeGreaterThan(0);
+  for (const path of children)
+    expect((await fetch(host + path)).status).toBe(200);
+  await expect(
+    rbacModuleSubjectApi.updateArticleWidgetVisibility({
+      ...target,
+      options: other.options,
+      data: { visibility: "private" },
+    }),
+  ).rejects.toMatchObject({ status: expect.any(Number) });
+  expect((await fetch(url)).status).toBe(200);
+  await rbacModuleSubjectApi.updateArticleWidgetVisibility({
+    ...target,
+    data: { visibility: "private" },
+  });
+  await denied();
+  for (const path of children)
+    expect((await fetch(host + path)).status).toBe(403);
+  expect(
+    (
+      await fetch(
+        host + protectedFileContentPath("me", photo.id),
+        creator.options,
+      )
+    ).status,
+  ).toBe(200);
+  await rbacModuleSubjectApi.updateArticleWidgetVisibility({
+    ...target,
+    data: { visibility: "public" },
+  });
+  expect((await fetch(url)).status).toBe(200);
+  await rbacModuleSubjectApi.updateArticle({
+    ...scope,
+    data: { status: "draft" },
+  });
+  await denied();
 });
 
 it("provisions a personal author profile on local account registration without assigning paid roles", async () => {
@@ -540,7 +1073,15 @@ it("provisions a personal author profile on local account registration without a
             profile.socialModuleProfileId,
           );
         }
-        await purgeFixture(subject.repository, id);
+        const wallets =
+          await subject.module.subjectsToBillingModuleWallets.find(
+            by("subjectId", id),
+          );
+        await withConsistencyTransaction(getDrizzle({}), async () => {
+          for (const link of wallets)
+            await cleanWallet(link.billingModuleWalletId);
+          await purgeFixture(subject.repository, id);
+        });
       }
       await purgeFixture(identity.repository, address.id);
     }
@@ -553,18 +1094,21 @@ it("provisions a personal author profile on local account registration without a
   const me = await rbacModuleSubjectApi.authenticationMe({ host, options });
   if (!me?.authenticated) throw new Error("New account is not signed in");
   const id = me.id;
-  const { profiles } = await rbacModuleSubjectApi.publicationWorkspace({
+  const { profiles } = await rbacModuleSubjectApi.articleWorkspace({
     host,
     id,
     options,
   });
   expect(profiles).toHaveLength(1);
-  const context = await rbacModuleSubjectApi.publicationProducts({
-    host,
-    id,
-    options,
-    socialModuleProfileId: profiles[0].id,
-  });
+  const context =
+    await rbacModuleSubjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind(
+      {
+        host,
+        id,
+        options,
+        socialModuleProfileId: profiles[0].id,
+      },
+    );
   expect(context.products).toEqual([]);
   expect(context.stores).toEqual([]);
   const grants = await subjectsToRoles.find(by("subjectId", id));

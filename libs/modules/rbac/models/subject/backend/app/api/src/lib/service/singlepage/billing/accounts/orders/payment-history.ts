@@ -1,4 +1,3 @@
-import { WorkPayment } from "../../../../startup/billing/work-payment";
 import { criteria } from "../../../ecommerce/customer-work/utils";
 import { Buyer } from "../../../../startup/billing/accounts/access/buyer";
 import { Seller } from "../../../../startup/billing/accounts/access/seller";
@@ -59,7 +58,7 @@ export abstract class PaymentHistory extends WalletOrder {
       refundedAmount: row.refundedAmount,
     }));
     if (c.storeId) {
-      const earlier = await new WorkPayment(this.subject).legacyExpenses(
+      const earlier = await this.subject.workPayment.legacyExpenses(
         c.storeId,
         c.orderId,
       );

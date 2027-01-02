@@ -20,6 +20,7 @@ export function Component(props: IContentProps) {
                 method: "eq",
                 value: data,
               },
+              { column: "variant", method: "ne", value: "hidden" },
             ],
           },
         },

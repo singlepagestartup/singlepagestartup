@@ -148,7 +148,7 @@ afterEach(() => {
 
 const article = "/api/rbac/subjects/blog-module/articles/aabbcc";
 const publications =
-  "/api/rbac/subjects/aaaa/social-module/profiles/bbbb/publications";
+  "/api/rbac/subjects/aaaa/social-module/profiles/bbbb/blog-module/articles";
 
 it.each([
   ["POST", article + "/private-files"],

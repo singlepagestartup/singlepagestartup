@@ -34,6 +34,8 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Process a Telegram bot event recorded as an RBAC action and return the agent's text response. */
   telegramBot,
+  /** @summary List the bot commands and descriptions that Telegram can display to users. */
   telegramCommands,
 };

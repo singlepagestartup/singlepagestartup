@@ -85,19 +85,24 @@ has no reading-time field.
 The comments slot carries a supplied Social composition; Blog does not own a
 comment model or invent persisted discussions. An absent slot stays empty.
 
-The author workspace stores a private article as `publication-with-private-content`.
-The public article renderer uses the existing protected layout. The public
-fields contain the introduction only. The server renders the publicly readable blocks in order. The browser
-uses the current session to read remaining placements and widgets by ID.
-A denied read shows the article’s access prompt. Files follow the same
-placement and metadata checks, with a separate authorized stream for bytes. Manage this article through its
-author profile to preserve the audience and file links.
+The author workspace creates a `hidden` draft. On publication its variant is
+`default` or `publication-with-private-content`. The subtitle summarizes the
+article. The description introduces it to all readers, including guests
+on a paid article. Each body block is a Website Builder Widget with an
+ordered `articles-to-website-builder-module-widgets` placement.
 
-### Author access to private blocks
+The server renders the guest-readable prefix. The browser requests the
+remaining placements, widgets and media by ID in the current session.
+A denied placement displays an access prompt in its original position.
+The placement variant records the author's selection. Exact GET Permissions
+control access to the placement, Widget, nested records, files and bytes.
+See the [author SDK](../../../rbac/models/subject/README.md#author-sdk).
+
+### Author access to article widgets
 
 The My publications editor checks the registered Subject, the active profile
 and both article links. The Subject owns the article through a `publication` link.
-The profile is the sole author. A private block also needs a
+The profile is the sole author. Every managed block needs a
 `publication-owner` link from that profile to the Website Builder Widget in
 `profiles-to-website-builder-module-widgets`. The placement must point to the
 article being edited. Authors can edit the Widget itself while it has a single placement.

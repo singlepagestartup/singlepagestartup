@@ -39,9 +39,9 @@ jest.mock(
 );
 jest.mock("@sps/ecommerce/models/product/frontend/component", () => ({
   Component: (props: any) => {
-    if (props.variant === "find") {
-      mockProductFind(props.apiProps);
-      return props.children({ data: [product] });
+    if (props.variant === "find-by-id") {
+      mockProductFind(props.id);
+      return props.children({ data: product });
     }
     return <section>Product</section>;
   },
@@ -86,7 +86,12 @@ it.each([Overview, PrivateContent, Products])(
     );
     expect(mockArticleFind).toHaveBeenCalledWith({
       params: {
-        filters: { and: [{ column: "slug", method: "eq", value: "a%2Fb" }] },
+        filters: {
+          and: [
+            { column: "slug", method: "eq", value: "a%2Fb" },
+            { column: "variant", method: "ne", value: "hidden" },
+          ],
+        },
       },
     });
     if (View === PrivateContent) {
@@ -96,11 +101,7 @@ it.each([Overview, PrivateContent, Products])(
     if (View === Products) {
       expect(renderProduct).toHaveBeenCalledWith({ data: product });
       expect(html).toContain("Scoped purchase");
-      expect(mockProductFind).toHaveBeenCalledWith({
-        params: {
-          filters: { and: [{ column: "id", method: "eq", value: product.id }] },
-        },
-      });
+      expect(mockProductFind).toHaveBeenCalledWith(product.id);
     }
   },
 );

@@ -3,11 +3,8 @@ import { articleUnavailable } from "./utils";
 export class Service {
   constructor(protected readonly publications: Publications) {}
   async execute(scope: IWidgetScope) {
-    const article = await this.publications.privateArticle(scope);
-    const placements =
-      await this.publications.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
-        article.id,
-      );
+    const article = await this.publications.managedArticle(scope);
+    const placements = await this.publications.managedPlacements(article.id);
     const placement = placements.find(({ id }) => id === scope.placementId);
     if (!placement) {
       return articleUnavailable();

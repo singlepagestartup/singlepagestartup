@@ -101,7 +101,7 @@ To create a wallet or update its currencies with `PATCH …/currency-policy`, se
 
 A transfer between accounts at the same bank, an exchange or a paid deposit can credit a currency for the first time. Billing links the currency when it posts the credit. Checking a recipient, requesting a quote and selecting a deposit account leave the wallet’s currencies unchanged.
 
-Registration creates one primary personal wallet. The owner chooses the servicing bank in account settings. Linking another sign-in method leaves existing wallets unchanged.
+Registration opens one primary personal account with zero balances in the configured default currencies and in RUB, USD and EUR when installed. If exactly one bank offers a published service, the account starts there. Otherwise the owner can select a bank in account settings. Linking another sign-in method leaves existing accounts unchanged.
 
 For each deposit, choose a personal account serviced by the bank that sells the deposit. Checkout requires the receiving wallet ID even when only one account qualifies. Accounts designated for agent payouts and accounts with a current or past Store settlement assignment are ineligible. Before posting, Subject rechecks ownership, the payout designation and settlement history.
 
@@ -130,6 +130,26 @@ reading rights through a role.
 Archived exact permissions still mask the
 template, and archived role links still restrict it. Verify the effective
 routes before rollout. Keep custom restrictions and unrelated personal grants.
+
+In an employee conversation, the reply picker lists the text and image
+models available to that employee. The default text model remains GPT-6.2
+Astra. Owners can also choose GPT-6.3 Astra. The provider determines the
+length of direct replies. Each paid call uses the store’s USD reserve,
+which defaults to 1 USD. See [direct employee payments](../execution/README.md#direct-employee-messages)
+and [image delivery](../execution/README.md#images-in-an-employee-conversation).
+
+The employee holds a Social typing lease in the active thread while preparing
+a reply, calling tools and delivering the result. Each turn renews its own
+lease. A stopped worker leaves at most eight seconds of stale presence.
+
+For text-only follow-ups, Subject lists images from the sender’s messages and
+the employee’s replies to that sender in the same discussion. The list ends
+at the question. [Execution](../execution/README.md#images-in-an-employee-conversation)
+asks the employee’s Decision model which image the sender means. Subject
+checks the selected message, chat, thread, author, file ID and digest again
+before handing the image to the model and [MCP](../../../../apps/mcp/README.md).
+Current uploads take precedence. An explicit save-with-image command still
+uses the sender’s own uploads.
 
 ### Upgrading Subject actions and audiences
 
@@ -166,6 +186,8 @@ Grant each action by method and full path. Creating an employee uses
 Subject ID. This operation grants no authority to debit the store. A manager
 can advance a task with `POST …/crm-module/tasks/:taskId/transitions`.
 Funnel edits require an owner. The service rechecks ownership under lock.
+
+Hiring opens a multicurrency payout account for the new agent in the same transaction. The store’s USD work account determines the bank, with the USD revenue account as fallback. If neither account is ready, the first payment connects the original payout account once the store has a bank. Reading the employee profile never changes servicing. An explicit selection or a previous bank closure is preserved.
 
 The payout operation takes the agent's wallet lock and locks the owner and
 employee links. It rechecks both relationships before opening or selecting
@@ -407,7 +429,10 @@ also maintains the corresponding record and content grants.
 
 ### Attachments in customer conversations
 
-The standard Social thread composer accepts files with or without a message.
+In customer and employee chats, choose files with **Attach files** or drop
+them onto the message form. Both actions append files to the draft and
+preserve the text and earlier attachments. Files upload when you send the
+message. A caption is optional.
 The API accepts any extension or declared media type and keeps the bytes in
 private storage. The default limits are 50 MiB per file and 128 MiB per
 multipart request. Set `FILE_STORAGE_MAX_UPLOAD_BYTES` and
@@ -1325,8 +1350,20 @@ employee into a new private chat with an empty discussion. The invitation uses
 the employee’s existing Social profile. The server verifies both memberships,
 the chat owner and the current `owner` and `crm-agent` links to the same store.
 The owner's explicit `Запомни` instruction saves knowledge for the employee.
-Ordinary messages stay in that discussion. Inviting a personal agent to a group gives
-participants no editing rights. Only the agent uses its identity as sender.
+Ordinary messages stay in that discussion. Before each direct reply, the
+server reads the employee’s current name, profile description and linked
+skills. The model receives the description as its role and the first 12
+eligible skills in profile order, with up to 2,000 characters per skill
+description. Changes apply to the next reply in the same discussion.
+
+The employee can also consult their sources and the requesting manager’s
+personal notes.
+A Decision selects whether to search, then checks any matches for relevance.
+Subject rechecks the source links, audience and content versions before
+including the selected excerpts in the reply context. See
+[direct employee messages](../execution/README.md#direct-employee-messages).
+
+Inviting a personal agent to a group gives participants no editing rights. Only the agent uses its identity as sender.
 
 The [thread-to-task relation](../../../social/relations/threads-to-crm-module-tasks/README.md)
 identifies an order discussion. The task supplies its assigned employee and
@@ -1488,8 +1525,9 @@ The store owner configures OpenRouter or OpenAI on a technical Subject. The chat
 
 ### Thread context and exact working drafts
 
-AI Chat and Telegram use `socialModuleProfileAiContextCreate` on the public
-Subject service. `createSocialModuleProfileAiContextService` is the protected
+Employee and CRM replies use [Execution context management](../execution/README.md#context-in-employee-and-crm-chats).
+The separate experimental `socialModuleProfileAiContextCreate` method remains
+available on the public Subject service. `createSocialModuleProfileAiContextService` is the protected
 factory for startup overrides. Its `IAiContextService` return contract permits
 project implementations without inheriting internal state. Social supplies persisted messages and generic
 Thread metadata; RBAC owns the versioned `rbacAiThreadContext` contract, with a
@@ -2060,7 +2098,7 @@ existing policies.
    **Draft** under **Publication status** and choose **Save draft**.
    Reopen the draft in **My publications**. To publish, select **Published**
    and choose **Publish article**. Each published translation needs a title
-   and body. The title and summary become public. Selecting **Draft** and
+   and public introduction. The title and summary become public. Selecting **Draft** and
    saving again takes the article offline at the same address.
    Switch languages to translate each text block and photo caption in place.
    The order, media and lock on each block apply to both languages.
@@ -2096,68 +2134,57 @@ existing policies.
 5. Check **Preview** as a guest and as a reader with access. In the published
    article a guest sees an access notice in place of each locked block.
    When there is an access product the notice links to it.
-6. Save the article. The editor sends public fields and uploads first, then
-   writes private files and widgets. If a private upload fails, retry it in
-   the editor. When publishing a saved draft, the editor waits for pending
-   private uploads and blocks before making the article available.
+6. Save the article. The editor saves a draft first and publishes only after
+   all uploads, widgets and ordering changes succeed. Retry a failed step
+   from the editor.
 
-The Subject SDK accepts `hidden: true` to save a draft and `hidden: false`
-to publish. Omitting the flag keeps the current status on update. The list
-and detail return the saved Article `variant`. In a draft, `variant` is
-`hidden` and `metadata.publicationVisibility` remembers whether the
-article has restricted blocks. The author retains access. Product links
-stay in place and grant access to restricted blocks and files only on
-publication. Covers and public inline media still use public file URLs.
+#### Author SDK
 
-Press **Enter** for a new paragraph in the same block. An empty paragraph
-adds one blank line. Use **+ → Text** to start a block with its own access
-control. The editor keeps the TipTap document flat. When two public text
-blocks are adjacent, `doc.attrs.textBlockStarts` records the zero-based
-position of the first node in the next block. If a translation skips a text
-block, `doc.attrs.missingTextBlocks` records its position in the editor
-without adding an empty paragraph for readers. In older articles, contiguous
-text stays together until media, a divider or a restricted block.
+Call `articleWorkspace` to choose a Social profile owned by the signed-in
+Subject. Each write requires its own HTTP Permission and checks the profile,
+article and, where applicable, the placement and Widget ownership links.
+Purchased access grants reading rights only.
 
-An article body stores only the position of a restricted block as
-`{"type":"protectedBlock","attrs":{"orderIndex":0}}`. The position matches
-the private Article-to-Widget relation. The reader checks the Subject's
-permissions separately for each placement, widget and file. Changing a
-file's audience creates a copy in the appropriate storage area on save.
-
-New files stay in the browser until save. The Subject SDK accepts
-`inlineImages` alongside `data` on create and update. Pass
-`{ id, file, kind }` with kind `image`, `video` or `download`.
-The SDK uses the multipart fields `inlineImage:<uuid>`, `inlineVideo:<uuid>`
-and `inlineDownload:<uuid>`. Each public media block refers to its upload by
-`draft:<uuid>`. A download also carries the suggested file name.
-Updates without new public media use JSON.
-
-A top-level `slider` block carries an ordered `photos` array while editing.
-A new block starts with a null ID. When the author saves it, the article
-stores the position of its `inline-slider` placement. The editor looks up
-the current placement ID on each installation. Website Builder stores the
-Slider and its photo slides. Reordering updates the `orderIndex` of the
-Slider-to-Slide links. Reopening the article loads the photos in this order.
-
-To set a cover, send its image in the same multipart request and pass its
-UUID as `coverUploadId`. The cover uses the default article-to-file relation.
-Omit the field to keep the current cover or send `null` to remove it.
-The optional `seo` object contains localized `title` and `description` maps.
-Omit it on update to keep both fields. Supply an empty object to reset them.
-
-An article can contain six distinct public files, including the cover and carousel photos. A save accepts 50 MiB
-in total, including up to 24 MiB of photos and downloads. Each photo or download
-is limited to 8 MiB. The editor accepts JPEG, PNG, WebP and AVIF photos.
-Public photos must be single-frame images of at most 24 megapixels and 8192 pixels per side.
-The API converts public photos to WebP
-and keeps videos in the uploaded format. Keep `publication-images`, `publication-downloads`
-and `publication-videos` on the persistent API volume under
-`apps/api/public/file-storage/dynamic`.
-
-An existing file must belong to this article. Removing its last use from
-both translations removes the corresponding public file placement.
-The file keeps its own lifecycle. Readers who downloaded a public file
-may still have a copy.
+- `createArticle` takes a stable `requestId`, localized `title`, optional
+  `subtitle` and `description`. It always creates a draft. The description
+  is the public TipTap introduction, including on paid articles.
+- `updateArticle` accepts a nonempty subset of `title`, `subtitle`, `description`,
+  `slug`, `seo` and `status` in one PATCH. Omitted fields stay unchanged.
+  Each supplied localized field replaces its translation map. Send `seo: {}`
+  to clear the search title and description. A status change updates access
+  to the article, widgets and files in the same transaction.
+- For `updateArticleCover`, pass a cover UUID as `coverUploadId`
+  with one matching image in `inlineImages`, or send `null` to remove it.
+  Cover URLs are public. Use widget uploads for restricted photos.
+- Each body block is a Website Builder Widget. `createArticleWidget`
+  requires `orderIndex` and `visibility` (`public` or `private`).
+  `socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind` returns the ordered placements with their Widget
+  IDs. Pass a returned `placementId` to `socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFindById`,
+  `updateArticleWidget`, `updateArticleWidgetVisibility` or
+  `deleteArticleWidget`. `reorderArticleWidgets` accepts all
+  remaining placement IDs exactly once in `orderedPlacementIds`.
+  To add a picture to an existing section, upload it with `uploadArticleFile`
+  and `purpose: "material"`. Call `updateArticleWidget` on that placement with
+  `data: { material: { kind: "media", items: [{ fileStorageModuleFileId }] } }`.
+  Photos appear in a column below the text and share the section’s audience.
+  To add or remove a photo, send the complete ordered list of up to 20
+  distinct file IDs. Keep each photo’s optional `description` alongside its
+  `fileStorageModuleFileId`, for example `description: { en: "Morning" }`.
+  Omit the read-only `relationId` when writing. Omit the widget’s `title`
+  and `description` to preserve both translations and links.
+  Use `material: null` to detach all photos. Carousels use their own blocks.
+  To use an image from a public widget on this published article as its link
+  preview, pass `data: { fileStorageModuleFileId }` to `updateArticleCover`.
+  This makes a separate public copy. Locking the widget later only restricts
+  the original. Drafts, restricted sections and unrelated files cannot supply
+  a public cover this way.
+  Older documents can still contain inline media and `protectedBlock`
+  positions. New introductions cannot contain them.
+- `updateArticleAccessProducts` selects which product roles may read restricted
+  widgets. Use `updateArticle` with `status: "published"` to open the
+  introduction and public blocks, or `status: "draft"` to take the article offline. A draft has variant `hidden`.
+  Published articles use `default` or `publication-with-private-content`.
+  Read permissions on individual records determine who can read them.
 
 The optional `material` field on a section contains a single
 [Website Builder composition](../../../website-builder/models/widget/README.md#nested-publication-materials).
@@ -2166,41 +2193,30 @@ or send the new composition. File slots accept only attachments of this
 article. The editor uploads private media with `purpose: "material"` and
 download blocks with `purpose: "download"`. Previously saved standalone
 attachments remain at the end of the article. The server checks each stream
-separately. Opening the last protected block removes the private placements
-when the article becomes public. A standalone private attachment prevents
-that change.
-
-After saving new sections, the editor sends `orderedPlacementIds` if the
-order changed. Supply every remaining private placement ID exactly once.
-A missing or foreign ID causes a conflict. Omit the field to leave the
-order unchanged. Retrying the ordering step reuses the saved placements.
-
-To remove a continuation, select **Remove section** in that section.
-An empty draft disappears immediately. For saved or filled sections,
-**Restore section** remains available until you save. The editor sends
-only the selected `removedPlacementIds` with the publication update.
-The server removes private links scoped to this article and keeps the
-detached Website Builder Widgets protected. Other sections and attachments
-remain in place. A paid continuation needs at least one section or file.
+separately. A public widget file has an exact GET Permission on
+`/api/file-storage/files/{id}/publication-content` while published. Locking
+the widget or returning to draft removes that Permission. Use distinct files
+for different audiences. Readers may keep previously downloaded copies.
 
 To move an article to the trash, choose **Delete article** in **My publications**
 or below **Save changes** in the editor sidebar. Check the title in the dialog
-and confirm deletion. The editor calls `deletePublication` with the signed-in
+and confirm deletion. The editor calls `deleteArticle` with the signed-in
 Subject ID, profile ID, article ID and `cascade: true`. The SDK sends
-`DELETE /api/rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}?cascade=true`.
+`DELETE /api/rbac/subjects/{id}/social-module/profiles/{profileId}/blog-module/articles/{articleId}?cascade=true`.
 The server verifies the profile and article ownership links and checks the
 author's personal GET grants on each private placement and its Widget.
 An author cannot remove someone else's Widget by attaching it to an article.
 
-With `cascade=true`, the article, its private section and file placements,
+With `cascade=true`, the article, its section and file placements,
 and the Widgets used only by those sections move to the trash together.
 Restoring the article restores the same group. Shared Widgets, ordinary
 placements and files stay in place. Omitting `cascade` or passing `false` moves only the article.
 The route returns HTTP 422 for a request body, repeated or unknown query
 parameters, or values other than `true` and `false`.
 
-Both modes revoke access through this article to private sections, nested
-records, file metadata and streams in the same transaction. A role keeps
+Both modes revoke public and restricted reads of the article’s managed
+widgets, their placements, nested records, file metadata and streams in
+the same transaction. A role keeps
 access to a shared Widget and its children if it has an explicit GET grant
 on another surviving placement of that Widget, including a `default` placement.
 
@@ -2223,11 +2239,10 @@ bank. Configure servicing separately in Wallets.
 
 A registered Subject must own the selected profile and the managed
 Subject–Article link. Profile–Article attribution must be unambiguous.
-Send up to 100 distinct UUIDs in `productIds`. On update, omit that field
-to preserve the selection or send `[]` to remove all product grants.
-Legacy clients can send `productId` alone. An edit through that field
-returns HTTP 409 if the article has multiple products. Responses include
-`productIds` and set `productId` to the sole selection or `null`.
+Call `updateArticleAccessProducts` with up to 100 distinct UUIDs in
+`productIds`. Send `[]` to remove all product grants. The other editing
+methods preserve the selection. Responses include `productIds` and set
+`productId` to the sole selection or `null`.
 When an author first links a store product, the server creates a dedicated
 role excluded from registration and a `publication` Role–Product link.
 Other articles using that product share the role. Products created through
@@ -2243,7 +2258,7 @@ Use [the Subject SDK](sdk/model/src/lib/blog-publications.ts) for reading
 and writing. The API [paths](sdk/model/src/lib/paths.yaml) require the
 authenticated Subject ID. The workspace response omits private text and
 file details until an individual article is selected. Private responses
-bypass shared caching. Extend the [article service](backend/app/api/src/lib/service/startup/blog/article/publications.ts)
+bypass shared caching. Extend the [article service](backend/app/api/src/lib/service/startup/blog/article/publications/index.ts)
 or [product service](backend/app/api/src/lib/service/startup/ecommerce/publication-products.ts)
 in Startup to customize profile eligibility or product selection.
 Keep server-side ownership checks in each replacement. The

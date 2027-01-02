@@ -49,7 +49,7 @@ export interface IPublicationSectionProps {
 
 export interface IMaterialViewProps extends Pick<
   IPublicationSectionProps,
-  "language" | "media" | "preview"
+  "language" | "media" | "preview" | "subtitle"
 > {
   material: IPublicationMaterial;
 }

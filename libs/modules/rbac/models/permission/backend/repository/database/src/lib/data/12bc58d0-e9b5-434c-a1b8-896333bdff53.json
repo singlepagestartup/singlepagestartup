@@ -1,9 +1,10 @@
 {
   "id": "12bc58d0-e9b5-434c-a1b8-896333bdff53",
   "createdAt": "2026-12-14T19:53:15.369Z",
-  "updatedAt": "2026-12-14T19:53:15.369Z",
+  "updatedAt": "2027-01-01T18:21:01.114Z",
   "variant": "default",
   "type": "HTTP",
   "method": "HEAD",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/blog-module/publications"
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/blog-module/articles/workspace",
+  "deletedAt": null
 }

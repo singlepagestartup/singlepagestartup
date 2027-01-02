@@ -76,12 +76,20 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Read the checkout amount and whether the charge is one-off or recurring, including the billing interval when applicable. */
   checkoutAttributes,
+  /** @summary Run the cleanup of orders that meet the application's age and status criteria. */
   clearOldOrders,
+  /** @summary Calculate order totals by currency from the order lines. */
   total,
+  /** @summary Read the total item quantity for the order across its product lines. */
   quantity,
+  /** @summary Change an existing order line by its order-to-product link ID within the given order. */
   ordersToProductsUpdate,
+  /** @summary Check payment for an order and advance its status when payment succeeds. This can change the order. */
   check,
+  /** @summary Calculate checkout amount and recurrence for the order in the selected billing currency. */
   checkoutAttributesByCurrency,
+  /** @summary Load the order and its related records for a detailed order view. */
   findByIdExtended,
 };

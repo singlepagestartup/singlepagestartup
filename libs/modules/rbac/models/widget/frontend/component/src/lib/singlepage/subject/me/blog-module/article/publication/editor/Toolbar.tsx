@@ -31,7 +31,9 @@ interface IToolbarProps {
   hasPrivateAttachments: boolean;
   publicAccessBlocked: boolean;
   productIds: string[];
-  productQuery: ReturnType<typeof subjectApi.publicationProducts>;
+  productQuery: ReturnType<
+    typeof subjectApi.socialModuleProfileFindByIdBlogModuleArticleAccessProductFind
+  >;
   hidden: boolean;
   onHiddenChange: (hidden: boolean) => void;
   locked: boolean;

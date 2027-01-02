@@ -23,14 +23,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   privatePlacements(articleId: string) {
+    return this.publicationPlacements(articleId, ["private"]);
+  }
+
+  publicationPlacements(articleId: string, variants = ["default", "private"]) {
     return this.find({
       params: {
         filters: {
           and: [
             {
               column: "variant",
-              method: "eq",
-              value: "private",
+              method: "inArray",
+              value: variants,
             },
             { column: "articleId", method: "eq", value: articleId },
           ],
@@ -68,7 +72,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  async lockPrivatePlacements(articleId: string, placementIds: string[]) {
+  async lockPublicationPlacements(articleId: string, placementIds: string[]) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "inArray", value: placementIds }],
     });
@@ -79,7 +83,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           isNull(Table.deletedAt),
           eq(Table.articleId, articleId),
-          eq(Table.variant, "private"),
+          inArray(Table.variant, ["default", "private"]),
           inArray(Table.id, placementIds),
         ),
       )
@@ -87,19 +91,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .for("update");
   }
 
-  createPrivatePlacement(
-    data: Pick<
-      typeof Table.$inferInsert,
-      "articleId" | "websiteBuilderModuleWidgetId" | "orderIndex"
-    >,
-  ) {
-    return this.insert({
-      ...data,
-      variant: "private",
-    });
-  }
-
-  async updatePrivatePlacement(props: {
+  async updatePublicationPlacement(props: {
     id: string;
     articleId: string;
     orderIndex: number;
@@ -112,8 +104,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and: [
           {
             column: "variant",
-            method: "eq",
-            value: "private",
+            method: "inArray",
+            value: ["default", "private"],
           },
           { column: "articleId", method: "eq", value: props.articleId },
         ],

@@ -106,12 +106,10 @@ if (process.env.LIVE_EMPLOYEE_DIALOGUE === "1") {
       const visitor = await steps.session(buyer, false);
       await steps.register(buyer, servers, account);
       expect(await steps.session(buyer, true)).toBe(visitor);
-      const wallet = await steps.fundPersonalWallet(buyer, {
-        title: "Клиент " + run,
+      const wallet = await steps.fundRegistrationWallet(buyer, {
         bank: store.bank,
         email: account.email,
         cents: 10000,
-        currencies: ["RUB", "USD"],
       });
       const usd = await steps.exchangeRubleToUSD(buyer, wallet, 10000);
       expect(usd.usdAfter).toBe(1e8);

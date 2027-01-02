@@ -12,10 +12,147 @@ The public toolset is intentionally small for AI chat clients:
 - `model-record-count`, `model-record-find`, `model-record-get`, `model-record-create`, `model-record-update`, `model-record-delete-preview`, `model-record-delete-apply`, `model-record-restore`, `model-record-destroy-preview`, `model-record-destroy-apply`
 - `relation-record-count`, `relation-record-find`, `relation-record-get`, `relation-record-create`, `relation-record-update`, `relation-record-delete-preview`, `relation-record-delete-apply`, `relation-record-restore`, `relation-record-destroy-preview`, `relation-record-destroy-apply`
 - `page-preview`
+- `sdk-methods`, `sdk-call`
+- `ecommerce-offer-create`, `ecommerce-catalogue-attribute-set`
 
 Generated per-model/per-relation CRUD tools are not part of `apps/mcp`. Select records with explicit selectors such as `{ "module": "blog", "model": "article" }` or `{ "module": "blog", "relation": "categories-to-articles" }`.
 
 For the required read, impact-check, dry-run, commit, and verification procedure, see [`USAGE.md`](./USAGE.md).
+
+## Discover and call server SDK methods
+
+`sdk-methods` searches public server SDK names and English descriptions.
+For example, use the following arguments to find how to choose an author.
+
+```json
+{ "query": "author profiles", "includeDescriptions": true }
+```
+
+Name matches come first. By default a search returns a page of names.
+`includeDescriptions` adds a description for each method on that page.
+Pass an exact name to see its purpose, tool, arguments and authorization.
+The initial tool list stays small because the client requests details on demand.
+
+- The eight standard record operations use the existing model and relation tools.
+  For example, `blog.article.create` directs clients to `model-record-create`.
+  Its API Permission is unchanged in an employee chat. Delete and destroy keep
+  their preview and confirmation steps.
+- For other user operations, pass the exact `method` and `props` to `sdk-call`.
+  Sign in through the connector. The server verifies the session, binds the
+  acting Subject ID and passes the caller's authorization to the SDK. The API
+  checks the operation's Permission and any required relationships. An operator
+  key alone cannot act as a user.
+- Operations that require the native login, credential setup or service
+  transport have `tool: null`. Use the indicated transport. Keep passwords,
+  provider keys and session tokens out of model arguments.
+
+A failed `sdk-call` reports `ok: false` and includes the HTTP status when the
+SDK supplies it. The server marks read-only calls and previews with
+`meta.readOnly` and the exact `meta.method`, including on failure. The chat
+can repeat a marked read after correcting a conflict. An identical write in
+the same turn remains blocked. Check the saved record before deciding what
+to change next. Earlier successful calls stay in effect unless explicitly
+reversed.
+
+### Example from My publications
+
+Use `rbac.subject.createArticle` for articles that need an author selection,
+a draft or a body of Website Builder widgets. The older
+`rbac.subject.blogModuleArticleCreate` publishes immediately under the caller's
+personal profile and cannot assemble these widgets.
+
+1. Inspect `rbac.subject.articleWorkspace` and `rbac.subject.createArticle`
+   with `sdk-methods`. Call the workspace to list the signed-in user's profiles.
+
+   ```json
+   { "method": "rbac.subject.articleWorkspace", "props": {}, "dryRun": false }
+   ```
+
+2. Choose a returned profile. If the intended author is unclear, ask the user.
+   Pass `socialModuleProfileId` and `data` to `rbac.subject.createArticle`.
+   Use a fresh UUID for `data.requestId` and reuse it for retries. This creates
+   a draft with a title, optional subtitle and public TipTap introduction.
+   Add body sections with `rbac.subject.createArticleWidget`. Set each
+   placement's `orderIndex` and `visibility` explicitly. Inspect
+   `rbac.subject.socialModuleProfileFindByIdBlogModuleArticleFindByIdWidgetPlacementFind` to verify the result. Call
+   `rbac.subject.updateArticle` with `data.status` set to `published` only when the author requests publication.
+3. Preview the arguments with `dryRun: true` (the default). This checks the
+   session, argument names and supported input schemas. It does not execute
+   the operation or establish access to a profile. Use `dryRun: false` for
+   reads and the approved write. Check the result in `articleWorkspace`
+   with the same profile ID and the returned article ID.
+
+For SDK File inputs, send `{fileName, mimeType, contentBase64}` or select a
+photo supplied with the current request with `{attachment: 1}`. Count only
+images, starting at one. An HTML file has no image number. A follow-up can
+reuse a photo from the sender or a generated image from the employee’s reply
+in the same thread. The chat verifies the source and passes its message and
+image IDs to the connector. The Subject SDK retrieves
+the requested file under the sender's session on execution. Use `rbac.subject.uploadArticleFile` with `purpose: "material"`
+for carousel photos. Draft photos require the author’s session. Only use images the
+sender explicitly requested.
+
+To use the image from an already published public widget as a cover, call
+`rbac.subject.updateArticleCover` with the profile ID, article ID and
+`data: { fileStorageModuleFileId }` from that widget. The cover is a separate
+public copy. Use this method for the cover even if the caller can edit file
+relations directly. Check the article workspace for the new cover and the
+original widget, then call `host.page.resolvePageSeo` with the localized
+path in `props.url` to verify the title, description and link preview.
+The standard Russian article path is `/ru/blog/articles/{slug}`.
+
+To edit an offer, search for `AttributeSet` and inspect
+`rbac.subject.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet`.
+The same tool passes the store ID, offer ID and attribute data to that SDK
+method. The API verifies the caller's management rights and the parent store.
+
+### Keep the index current
+
+The developer adding or changing a server SDK operation owns its English
+JSDoc `@summary`. Explain when to choose it, what it returns or changes, and
+any consequential side effects. Mention the scope or a similar method when
+that helps the caller choose. Keep credentials and private examples out of
+these public descriptions.
+
+Put the comment on the property in the public `api` object. When the SDK
+spreads a namespace, put it on the exported function, as in
+[publications.ts](../../libs/modules/rbac/models/subject/sdk/server/src/lib/singlepage/blog-module/publications.ts).
+The shared CRUD factory supplies its own descriptions. Give each specialized
+alias and each Startup replacement its own summary.
+
+For a write with a JSON payload, attach the SDK Model schema to the exported
+method, for example `updateArticle.dataSchema = articleUpdateSchema`. Use the
+same schema to parse `props.data` in the SDK. The connector checks it before
+resolving attachments for both previews and writes. A Startup replacement
+supplies its own schema. The API still checks the request and its permissions.
+
+Add `@mcpReadOnly` to an SDK method only after verifying that it has no
+side effects. The chat can then call it again after a write to check the
+result under the current session. A successful preview also permits another
+preview. Unmarked operations retain duplicate write protection.
+
+```ts
+/** @summary List the caller's author profiles. Select one to read its articles and drafts. */
+export function articleWorkspace(props: IRequest & IPublicationSelection) {
+  return request<IPublicationWorkspace>(articleWorkspacePath(props), props);
+}
+```
+
+Run `npm run mcp:sdk:generate` after changing exports, arguments or summaries.
+Review the generated index, session requirements and any nonstandard calling
+conventions. The generator rejects undocumented methods. Both
+`npm run mcp:sdk:check` and `npm run lint` detect a stale index and compare
+the catalog with the installed SDK functions.
+Run `npx jest --config apps/mcp/jest.config.ts --runInBand` and exercise the
+action against the API under the intended role.
+
+`npm run mcp:sdk:measure` compares the actual tool list with in-memory
+prototypes that register each SDK method separately. It counts serialized
+function definitions and selected discovery responses using `o200k_base`.
+The prototypes use only top-level argument shapes. A long SDK method name
+may trigger a warning during prototype registration. The installed adapter
+carries the name as a string argument. This offline estimate excludes
+conversation history and provider-specific formatting and tokenization.
 
 ## Page preview scope
 
@@ -812,7 +949,7 @@ features without a fallback need separate support.
 | Kimi Code                                         | HTTP server configuration and `/mcp-config login <name>`. This does not establish custom-connector support in the Kimi consumer chat. [Kimi Code MCP](https://moonshotai.github.io/kimi-code/en/customization/mcp.html).                                                                    |
 | DeepSeek and other models in an MCP-capable agent | The agent handles MCP and OAuth. DeepSeek's Responses API currently ignores the built-in `mcp` tool; configure an agent adapter such as OpenCode instead. [DeepSeek tool types](https://api-docs.deepseek.com/guides/responses_api/), [OpenCode MCP](https://opencode.ai/docs/mcp-servers). |
 
-All 28 tools declare `readOnlyHint`, `destructiveHint` and `openWorldHint`.
+All 29 tools declare `readOnlyHint`, `destructiveHint` and `openWorldHint`.
 Reads and previews have no mutation or external-effect flags. The ten generic
 mutation tools apply across modules. They can overwrite, delete, restore or
 permanently remove records, publish content, create notification deliveries

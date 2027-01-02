@@ -1087,7 +1087,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return createWorkParticipants(this.appAssembly);
   }
 
-  get workPayment() {
+  get workPayment(): WorkPayment {
     return new WorkPayment(this);
   }
 

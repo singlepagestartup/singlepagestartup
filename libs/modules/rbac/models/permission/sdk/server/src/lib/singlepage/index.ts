@@ -34,6 +34,8 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Find the HTTP Permission matching a route and method. This lookup alone does not establish a user's access. */
   findByRoute,
+  /** @summary Resolve the matching and root Permissions for an HTTP request, optionally including billing requirements. */
   resolveByRoute,
 };

@@ -1,3 +1,4 @@
+import { RegistrationWallet } from "../../../startup/billing/accounts/registration";
 import { PersonalWallet } from "../../../startup/billing/accounts/access/personal-wallet";
 import Decimal from "decimal.js";
 import { currencyPrecision } from "@sps/shared-utils";
@@ -32,10 +33,23 @@ interface IStoreWork {
   requestHoldId?: string;
 }
 
+export class WorkConfigurationError extends Error {
+  constructor(
+    readonly causeType: "store" | "payout" | "choice",
+    detail: string,
+  ) {
+    super("Configuration error. " + detail);
+  }
+}
+
 export class WorkPayment {
   constructor(
     private readonly subject: SubjectServiceDependencies<
-      "repository" | "findById"
+      | "repository"
+      | "findById"
+      | "billingModuleWalletCreate"
+      | "billingModuleWalletIdServicingStart"
+      | "storeEmployees"
     >,
   ) {}
 
@@ -77,15 +91,96 @@ export class WorkPayment {
     );
   }
 
-  private async agentWallet(agentId: string, bankStoreId: string) {
-    const accounts = await this.eligibleWallets(agentId, bankStoreId);
-    const designated = accounts.filter((row) => row.workPayout);
-    const available = designated.length ? designated : accounts;
-    if (available.length !== 1)
-      throw new Error(
-        "Configuration error. Select one account for the assigned agent at the store’s bank",
-      );
-    return { subjectId: agentId, walletId: available[0].billingModuleWalletId };
+  async registerEmployee(storeId: string, agentId: string) {
+    return this.subject.repository.withWalletLocks(
+      ["owner:" + agentId],
+      async () => {
+        const owners = this.subject.module.subjectsToBillingModuleWallets;
+        if ((await owners.accessible(agentId)).length) return;
+        const bank = await this.storeBank(storeId);
+        await new RegistrationWallet(this.subject).openPayout(
+          agentId,
+          bank?.bankStoreId,
+        );
+      },
+    );
+  }
+
+  // The store may choose its funding bank after hiring. Only an untouched
+  // primary payout can follow that choice. Closed or moved accounts stay put.
+  private async pendingPayout(storeId: string, agentId: string) {
+    const owned = await new PersonalWallet(this.subject).read(agentId);
+    const pending = owned.find(
+      (row) => row.workPayout && row.variant === "default",
+    );
+    if (!pending) return;
+    if (!(await this.subject.storeEmployees.employee(storeId, agentId))) return;
+    const assignments =
+      this.subject.modules.ecommerce.storesToBillingModuleWallets;
+    const filter = criteria({ walletId: pending.billingModuleWalletId });
+    if (
+      (await assignments.find(filter)).length ||
+      (
+        await assignments.find({
+          params: { ...filter.params, deleted: "only" },
+        })
+      ).length
+    )
+      return;
+    return pending;
+  }
+
+  private async startPendingPayout(
+    storeId: string,
+    agentId: string,
+    bankStoreId: string,
+    selectedId?: string,
+  ) {
+    const members = this.subject.module.subjectsToEcommerceModuleStores;
+    await members.lockMemberships(agentId, [storeId]);
+    const pending = await this.pendingPayout(storeId, agentId);
+    if (
+      !pending ||
+      (selectedId && selectedId !== pending.billingModuleWalletId)
+    )
+      return;
+    const walletId = pending.billingModuleWalletId;
+    const assignments =
+      this.subject.modules.ecommerce.storesToBillingModuleWallets;
+    const scope = { walletId, role: "servicing" as const };
+    return assignments.withAssignmentLocks([scope], async () => {
+      if ((await assignments.find(criteria({ walletId }))).length)
+        throw new Error("Conflict error. Employee account servicing changed");
+      await assignments.assign({ storeId: bankStoreId, ...scope });
+      return walletId;
+    });
+  }
+
+  private async agentWallet(
+    storeId: string,
+    agentId: string,
+    bankStoreId: string,
+  ) {
+    return this.subject.repository.withWalletLocks(
+      ["owner:" + agentId],
+      async () => {
+        const accounts = await this.eligibleWallets(agentId, bankStoreId);
+        const designated = accounts.filter((row) => row.workPayout);
+        const available = designated.length ? designated : accounts;
+        const walletId =
+          available.length === 1
+            ? available[0].billingModuleWalletId
+            : !available.length
+              ? await this.startPendingPayout(storeId, agentId, bankStoreId)
+              : undefined;
+        if (!walletId)
+          throw new WorkConfigurationError(
+            available.length ? "choice" : "payout",
+            "Select one account for the assigned agent at the store’s bank",
+          );
+        return { subjectId: agentId, walletId };
+      },
+    );
   }
 
   private async storeBank(storeId: string) {
@@ -101,13 +196,19 @@ export class WorkPayment {
       walletId: storeWallet.walletId,
       role: "servicing",
     });
-    return bank ? { bankStoreId: bank.storeId, currencyId: usd.id } : undefined;
+    return bank ? { bankStoreId: bank.storeId } : undefined;
   }
 
   async agentPayoutOptions(storeId: string, agentId: string) {
     const bank = await this.storeBank(storeId);
-    if (!bank) return;
-    const accounts = await this.eligibleWallets(agentId, bank.bankStoreId);
+    const accounts = bank
+      ? await this.eligibleWallets(agentId, bank.bankStoreId)
+      : [];
+    if (!accounts.length) {
+      const pending = await this.pendingPayout(storeId, agentId);
+      if (pending) accounts.push(pending);
+      else if (!bank) return;
+    }
     const designated = accounts.filter((row) => row.workPayout);
     const selected =
       designated.length === 1
@@ -116,7 +217,7 @@ export class WorkPayment {
           ? accounts[0]
           : undefined;
     return {
-      bankStoreId: bank.bankStoreId,
+      bankStoreId: bank?.bankStoreId,
       selectedWalletId: selected?.billingModuleWalletId,
       wallets: accounts.map((row) => ({
         id: row.billingModuleWalletId,
@@ -141,32 +242,26 @@ export class WorkPayment {
             "Configuration error. Assign a bank-serviced USD account to the store",
           );
         const accounts = await this.eligibleWallets(agentId, bank.bankStoreId);
-        const { billing, ecommerce } = this.subject.modules;
-        let walletId =
+        const walletId =
           selectedId ??
           (accounts.length === 1
             ? accounts[0].billingModuleWalletId
             : undefined);
-        if (!accounts.length && !selectedId) {
-          const wallet = await billing.wallet.createWithCurrencies([
-            bank.currencyId,
-          ]);
-          walletId = wallet.id;
-          await this.subject.module.subjectsToBillingModuleWallets.create({
-            data: {
-              subjectId: agentId,
-              billingModuleWalletId: walletId,
-              variant: "secondary",
-              title: "USD",
-              workPayout: true,
-            },
-          });
-          await ecommerce.storesToBillingModuleWallets.assign({
-            storeId: bank.bankStoreId,
-            role: "servicing",
-            walletId,
-          });
-          return { walletId };
+        if (!accounts.length) {
+          const pending = await this.startPendingPayout(
+            storeId,
+            agentId,
+            bank.bankStoreId,
+            selectedId,
+          );
+          if (pending) return { walletId: pending };
+          if (!selectedId)
+            return {
+              walletId: await new RegistrationWallet(this.subject).openPayout(
+                agentId,
+                bank.bankStoreId,
+              ),
+            };
         }
         if (
           !walletId ||
@@ -285,6 +380,20 @@ export class WorkPayment {
     });
   }
 
+  async employeeChatReserveUsd(
+    storeId: string,
+    currencyId: string,
+    precision: number,
+  ) {
+    const fallback = process.env.EMPLOYEE_CHAT_RESERVE_USD?.trim() || "1";
+    return this.subject.modules.ecommerce.storesToProducts.storeWorkReserveUsd(
+      storeId,
+      currencyId,
+      precision,
+      fallback,
+    );
+  }
+
   async storePayment(input: IStoreWork) {
     const { billing, ecommerce } = this.subject.modules;
     const assignments = ecommerce.storesToBillingModuleWallets;
@@ -323,8 +432,9 @@ export class WorkPayment {
       });
       const walletId = sources.length ? sources[0] : current?.walletId;
       if (!walletId || sources.some((id) => id !== walletId)) {
-        throw new Error(
-          "Configuration error. Assign a USD work-funding account to the paying store",
+        throw new WorkConfigurationError(
+          "store",
+          "Assign a USD work-funding account to the paying store",
         );
       }
       const accepted = orders[0]?.workFundingWallets?.find(
@@ -339,13 +449,19 @@ export class WorkPayment {
         assignments.current({ walletId, role: "servicing" }),
       ]);
       if (!bank || !supported)
-        throw new Error(
-          "Configuration error. Configure a bank-serviced work-funding USD account for the store",
+        throw new WorkConfigurationError(
+          "store",
+          "Configure a bank-serviced work-funding USD account for the store",
         );
-      const agent = await this.agentWallet(input.recipientId, bank.storeId);
+      const agent = await this.agentWallet(
+        input.storeId,
+        input.recipientId,
+        bank.storeId,
+      );
       if (walletId === agent.walletId)
-        throw new Error(
-          "Configuration error. The assigned agent needs a separate receiving account",
+        throw new WorkConfigurationError(
+          "payout",
+          "The assigned agent needs a separate receiving account",
         );
       const workFunding: IWorkFundingSnapshot = {
         payer: "store-owner",

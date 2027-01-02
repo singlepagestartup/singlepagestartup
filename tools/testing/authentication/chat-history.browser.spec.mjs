@@ -1,6 +1,6 @@
 /**
  * BDD Scenario: выбор истории при приглашении в чат.
- * Given: владелец отправил сообщение с файлом до приглашения второго пользователя.
+ * Given: владелец перетащил два файла на набранный текст, убрал фото и отправил оставшийся файл до приглашения второго пользователя.
  * When: участник без доступа к истории открывает чат. Владелец отправляет ещё одно сообщение.
  *       Затем он приглашает того же человека со всей историей и отзывает доступ.
  * Then: в открытом чате без перезагрузки появляется только новое сообщение. Со всей историей он читает
@@ -91,7 +91,24 @@ test("chat.history · Приглашённый участник получает
       buffer: Buffer.from("Draft " + randomUUID()),
     };
     await steps.openHistoryChat(owner.page, chat.title);
-    await steps.sendChatMessage(owner.page, previous, attachment);
+    const { default: sharp } = await import("sharp");
+    const photo = {
+      name: "reference.avif",
+      mimeType: "image/avif",
+      buffer: await sharp({
+        create: { width: 72, height: 48, channels: 3, background: "coral" },
+      })
+        .avif()
+        .toBuffer(),
+    };
+    const draft = await steps.dropChatFiles(owner.page, previous, [
+      photo,
+      attachment,
+    ]);
+    expect(draft.text).toBe(previous);
+    expect(draft.files).toEqual([photo.name, attachment.name]);
+    await steps.removeDraftAttachment(owner.page, photo.name);
+    await steps.submitChatDraft(owner.page, previous);
     const url = await downloadFile(owner.page, attachment);
     expect(new URL(url).origin).toBe(visitors.servers.host);
     expect(new URL(url).pathname).toStartWith("/api/private-media/files/");

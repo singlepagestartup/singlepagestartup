@@ -1,6 +1,9 @@
 import type { SubjectServiceDependencies } from "../../../index";
 export type AccountServices = SubjectServiceDependencies<
-  "repository" | "findById" | "ecommerceModuleOrderCancelSubscriptionRenewal"
+  | "repository"
+  | "findById"
+  | "ecommerceModuleOrderCancelSubscriptionRenewal"
+  | "workPayment"
 >;
 
 export type AccessServices = Pick<

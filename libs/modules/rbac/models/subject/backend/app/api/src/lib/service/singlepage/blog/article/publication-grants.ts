@@ -1,4 +1,9 @@
-import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
+import { route as widgetOwnerRoute } from "@sps/social/relations/profiles-to-website-builder-module-widgets/sdk/model";
+import { filter } from "./publications/utils";
+import {
+  publicationContentPath,
+  route as fileRoute,
+} from "@sps/file-storage/models/file/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -64,15 +69,92 @@ export class Service {
     }
   }
 
+  // Keep the exact public Permission in the trash with its placement. An
+  // unrelated deletion or a missing grant must never turn into public access.
+  async synchronizePublicRead(path: string, restore: boolean) {
+    const permission = this.subject.module.role.module.permission;
+    if (restore) {
+      const [saved] = await permission.find({
+        params: {
+          ...filter({
+            type: "HTTP",
+            method: "GET",
+            path,
+            variant: "archived-publication",
+          }).params,
+          deleted: "only",
+        },
+      });
+      if (!saved?.deletedAt) return false;
+      await permission.restore({
+        id: saved.id,
+        deletedAt: saved.deletedAt.toISOString(),
+      });
+      await permission.update({ id: saved.id, data: { variant: "default" } });
+      return true;
+    }
+    const { permissions, links } = await this.subject.protectedContent.grants(
+      [path],
+      ["GET"],
+    );
+    if (
+      permissions.length !== 1 ||
+      links.length ||
+      permissions[0].variant !== "default"
+    )
+      return false;
+    await permission.update({
+      id: permissions[0].id,
+      data: { variant: "archived-publication" },
+    });
+    await permission.delete({ id: permissions[0].id });
+    return true;
+  }
+
   async synchronizeWidget(
     placement: Pick<IPlacement, "id" | "websiteBuilderModuleWidgetId">,
     restore: boolean,
     deletedArticleId?: string,
   ) {
-    const { links } = await this.subject.protectedContent.grants(
+    const { permissions, links } = await this.subject.protectedContent.grants(
       [placementPath(placement.id)],
       ["GET"],
     );
+    if (
+      !links.length &&
+      (restore ? !permissions.length : permissions.length === 1)
+    ) {
+      const id = placement.websiteBuilderModuleWidgetId;
+      const owners =
+        await this.subject.modules.social.profilesToWebsiteBuilderModuleWidgets.find(
+          filter({
+            websiteBuilderModuleWidgetId: id,
+            variant: "publication-owner",
+          }),
+        );
+      if (
+        owners.length !== 1 ||
+        !(await this.placements.isExclusivePlacement(id, {
+          route: widgetOwnerRoute,
+          id: owners[0].id,
+        }))
+      )
+        return;
+      if (
+        !(await this.synchronizePublicRead(
+          placementPath(placement.id),
+          restore,
+        ))
+      )
+        return;
+      const widgets = this.subject.modules.websiteBuilder.widget;
+      const paths = [
+        widgetPath(id),
+        ...(await widgets.publicationRecordPaths(id)),
+      ];
+      for (const path of paths) await this.synchronizePublicRead(path, restore);
+      return;
+    }
     const roles = links.map(({ roleId }) => roleId);
     await this.setPlacementRoles(
       [placement],
@@ -86,6 +168,7 @@ export class Service {
   async synchronizeFile(
     id: string,
     fileId: string,
+    variant: string,
     restore: boolean,
     deletedArticleId?: string,
   ) {
@@ -97,7 +180,28 @@ export class Service {
           [filePlacementRoute + "/" + id],
           ["GET"],
         );
-        if (!links.length) return;
+        if (!links.length) {
+          if (
+            !["publication-private", "publication-private-download"].includes(
+              variant,
+            )
+          )
+            return;
+          if (
+            !(await this.synchronizePublicRead(
+              filePlacementRoute + "/" + id,
+              restore,
+            ))
+          )
+            return;
+          const paths = [
+            fileRoute + "/" + fileId,
+            publicationContentPath(fileId),
+          ];
+          for (const path of paths)
+            await this.synchronizePublicRead(path, restore);
+          return;
+        }
         const remaining =
           await this.subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
             [fileId],

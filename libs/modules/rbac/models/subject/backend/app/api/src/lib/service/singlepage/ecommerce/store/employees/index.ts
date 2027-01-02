@@ -690,6 +690,7 @@ export class Service {
           variant: "crm-agent",
         },
       });
+      await this.subject.workPayment.registerEmployee(storeId, agent.id);
       return this.openChat(actorId, storeId, {
         id: agent.id,
         name: input.name,
