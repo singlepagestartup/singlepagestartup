@@ -11,7 +11,6 @@ export function Component({
   discussion,
   order,
   delivery,
-  onBackToOffer,
 }: IComponentProps) {
   const screenRef = useRef<HTMLDivElement>(null);
   const lastScreen = useRef(screen);
@@ -34,20 +33,10 @@ export function Component({
       className="min-h-screen bg-muted text-foreground"
     >
       <header className="border-b border-border bg-background">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
+        <div className="mx-auto flex max-w-6xl items-center px-4 py-3 sm:px-8">
           <p className="flex items-center gap-2 text-sm font-semibold">
             <SharedIcon variant="phosphor" name="package" size={20} /> {store}
           </p>
-          {screen !== "offer" && screen !== "access-denied" && (
-            <button
-              type="button"
-              onClick={onBackToOffer}
-              className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <SharedIcon variant="phosphor" name="arrow-left" size={20} /> К
-              предложению
-            </button>
-          )}
         </div>
       </header>
       <div

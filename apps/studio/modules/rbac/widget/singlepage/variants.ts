@@ -1,3 +1,4 @@
+import { Component as SubjectMeProfileNavigation } from "./subject-me-profile-navigation";
 import { Component as SubjectMeCrmModuleStoreWorkspace } from "./subject-me-crm-module-store-workspace";
 import { Component as SubjectMeWalletAccounts } from "./subject-me-wallet-accounts";
 import { Component as SubjectMeCustomerOrder } from "./subject-me-customer-order";
@@ -19,6 +20,7 @@ import { Component as SubjectMeStoreCustomerWork } from "./subject-me-store-cust
 import { Component as SubjectMeStoreProviderSettings } from "./subject-me-store-provider-settings";
 
 export const variants = {
+  "subject-me-profile-navigation": SubjectMeProfileNavigation,
   "subject-me-crm-module-store-workspace": SubjectMeCrmModuleStoreWorkspace,
   "subject-me-wallet-accounts": SubjectMeWalletAccounts,
   "subject-me-customer-order": SubjectMeCustomerOrder,

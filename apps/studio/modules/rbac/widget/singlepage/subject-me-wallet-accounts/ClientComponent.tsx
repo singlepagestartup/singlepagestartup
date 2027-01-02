@@ -1,35 +1,40 @@
 "use client";
 
-import { ArrowDownToLine } from "lucide-react";
-import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import { Component as BillingModuleWallet } from "../../../../billing/wallet";
+import { Component as BillingModuleTransaction } from "../../../../billing/transaction";
+
+import { WorkspaceNotice } from "../../../../shared/record-table";
+import { LockKeyhole, Landmark, Receipt, ArrowDownToLine } from "lucide-react";
+import { useWorkspaceHistory } from "../../../useWorkspaceHistory";
 import { useEffect, useRef, useState } from "react";
 import { Component as SharedIcon } from "../../../../shared/icon";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
-import { AccountOperationPreview } from "./AccountOperationPreview";
-import { StoreHeader, storeTitle } from "../shared/StoreHeader";
-import { CreateRevenueAccount } from "./CreateRevenueAccount";
-import { AccountAssignments } from "./AccountAssignments";
-import { CopyIdentifier } from "./CopyIdentifier";
-import { AccountSettings } from "./AccountSettings";
-import { WalletList } from "./WalletList";
+
+import { StoreTab, StoreTabs } from "../shared/StoreTabs";
+import { Component as EcommerceModuleStore } from "../../../../ecommerce/store";
+import { storeTitle } from "../../../../ecommerce/store/shared/sections";
+
+import { CopyIdentifier } from "../../../../billing/wallet/shared/CopyIdentifier";
+
 import {
   banks,
-  currencies,
   formatted,
   initialWallets,
   personalWallet,
   type Wallet,
 } from "./fixture";
-import { styles } from "./styles";
+import { styles } from "../../../../billing/wallet/shared/styles";
 import type { IComponentProps } from "./interface";
 
 export function Component({
   variant = "subject-me-wallet-accounts",
-  view = "balance",
   language = "ru",
   scenario,
   funded,
   company = false,
+  walletId,
+  transactionId,
+  view = scenario || company || walletId ? "balance" : "list",
   storeId,
   role,
   onNavigate,
@@ -47,17 +52,19 @@ export function Component({
   const [wallets, setWallets] = useState<Wallet[]>(() =>
     empty || role === "revoked" || (company && storeId && storeId !== "forma")
       ? []
-      : store || scenario || longValues || funded
+      : store || scenario || longValues || funded !== false
         ? initialWallets(en, store, longValues)
         : [personalWallet(en)],
   );
-  const [account, setAccount] = useState(
+  const [account, setAccount] = useState<string | null>(() =>
     view === "list"
       ? null
-      : view === "no-bank" && wallets.length > 1
-        ? "2064"
-        : wallets[0]?.id,
+      : (walletId ??
+        (view === "no-bank" && wallets.length > 1
+          ? "2064"
+          : (wallets[0]?.id ?? null))),
   );
+  const wallet = wallets.find((w) => w.id === account);
   const [unavailable, setUnavailable] = useState(
     scenario === "access-denied" || role === "revoked",
   );
@@ -66,7 +73,10 @@ export function Component({
     scenario === "access-revoked"
       ? "transfer"
       : view === "transaction"
-        ? (wallets[0]?.history[0]?.id ?? "transaction")
+        ? ((transactionId
+            ? wallet?.history.find((item) => item.id === transactionId)
+            : wallet?.history[0]
+          )?.id ?? "transaction")
         : view === "settings" ||
             view === "transactions" ||
             view === "transfer" ||
@@ -75,7 +85,6 @@ export function Component({
           : null,
   );
   const [message, setMessage] = useState("");
-  const wallet = wallets.find((w) => w.id === account);
   const heading = useRef<HTMLHeadingElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const previousRow = useRef<string | null>(null);
@@ -87,15 +96,15 @@ export function Component({
   const title =
     editing && !wallet
       ? create
-      : wallet && !unavailable
-        ? wallet.title
-        : store
-          ? en
+      : store
+        ? wallet && !unavailable
+          ? wallet.title
+          : en
             ? "Company accounts"
             : "Счета компании"
-          : en
-            ? "Personal accounts"
-            : "Личные счета";
+        : en
+          ? "Money"
+          : "Деньги";
   const active =
     wallet?.balances.find((b) => b.code === currency) ?? wallet?.balances[0];
   const bank = banks.find((b) => b.id === wallet?.bank)?.[language];
@@ -118,8 +127,11 @@ export function Component({
     navigated.current = false;
     const node = root.current;
     if (!node) return;
+    // A previous tab can be scrolled well past the sticky wallet header.
+    const insideWallet = Boolean(account && !store);
+    if (insideWallet) node.scrollIntoView?.({ block: "start" });
     if (detail && !editing && heading.current) {
-      heading.current.focus();
+      heading.current.focus({ preventScroll: insideWallet });
       return;
     }
     if (editing) return;
@@ -143,7 +155,7 @@ export function Component({
       h1.tabIndex = -1;
       h1.focus();
     }
-  }, [account, detail, editing, unavailable]);
+  }, [account, detail, editing, store, unavailable]);
 
   function open(value: string | null, source?: HTMLButtonElement) {
     setMessage("");
@@ -164,13 +176,22 @@ export function Component({
     setAccount(next?.id ?? null);
     setCurrency(next?.balances[0].code ?? "RUB");
     returnFocus.current = null;
-    open(null);
+    setDetail(null);
+    setMessage("");
+    navigated.current = true;
     onNavigate?.(next ? "balance" : "list");
   }
   function update(next: Wallet) {
     setWallets((current) => current.map((w) => (w.id === next.id ? next : w)));
   }
+  const record = useWorkspaceHistory(account, (id) =>
+    select(wallets.find((item) => item.id === id)),
+  );
   function save(next: Wallet) {
+    if (!wallet) {
+      previousRow.current = next.id;
+      record(next.id);
+    }
     if (wallet) update(next);
     else setWallets((current) => [...current, next]);
     const previousCurrency = currency;
@@ -187,33 +208,20 @@ export function Component({
           : "Счёт создан.",
     );
   }
-  const backLink = wallet && !store && !unavailable && (
-    <button
-      type="button"
-      className={settingsFormStyles.plain}
-      onClick={() => select()}
-    >
-      {en ? "Personal accounts" : "Личные счета"}
-    </button>
-  );
+  function showWallets() {
+    previousRow.current = wallet?.id ?? null;
+    record(null);
+    select();
+  }
   const action =
     !unavailable &&
     (wallet ? (
-      <div className="flex flex-wrap items-center gap-3">
+      store && (
         <CopyIdentifier key={wallet.id} id={wallet.id} language={language} />
-        {store && (
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={() => select()}
-          >
-            <SharedIcon variant="phosphor" name="arrow-left" size={20} />
-            {en ? "All accounts" : "Все счета"}
-          </button>
-        )}
-      </div>
+      )
     ) : editing ? null : store ? (
-      <CreateRevenueAccount
+      <BillingModuleWallet
+        variant="money-create-revenue"
         language={language}
         wallets={wallets}
         onCreate={save}
@@ -241,164 +249,44 @@ export function Component({
       </div>
     ));
   const notice = unavailable && (
-    <p role="alert" className={styles.panel + " text-sm text-destructive"}>
-      {en
-        ? "Access to the store account is closed."
-        : "Доступ к счёту магазина закрыт."}
-    </p>
+    <WorkspaceNotice
+      icon={LockKeyhole}
+      role="alert"
+      title={
+        en
+          ? "Access to the store account is closed."
+          : "Доступ к счёту магазина закрыт."
+      }
+    />
   );
+  const connectBank = {
+    label: en ? "Open account settings" : "Открыть настройки счёта",
+    onClick: () => open("settings"),
+  };
+  const noExchange = !bank
+    ? en
+      ? "Connect a bank to exchange currencies."
+      : "Для обмена валют подключите банк."
+    : bidOnly && active?.code === "RUB"
+      ? en
+        ? "The bank is not selling USD right now."
+        : "Банк временно не продаёт USD."
+      : en
+        ? "Choose a wallet with RUB and USD to exchange currencies."
+        : "Для обмена выберите кошелёк с RUB и USD.";
   const records = exchange
     ? wallet?.history.filter((item) => item.icon === "currency-circle-dollar")
     : wallet?.history;
-  const history = records?.length ? (
-    <ul className="divide-y divide-border">
-      {records.map((item) => (
-        <li
-          key={item.id}
-          data-module="billing"
-          data-model="transaction"
-          data-id={item.id}
-          data-variant={variant}
-        >
-          <button
-            type="button"
-            className={styles.row + " py-3"}
-            onClick={(event) => open(item.id, event.currentTarget)}
-          >
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
-              <SharedIcon variant="phosphor" name={item.icon} size={20} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <strong className="block text-sm font-medium">{item.name}</strong>
-              <span className="block text-xs text-muted-foreground">
-                {item.detail}
-              </span>
-            </span>
-            <span className="max-w-1/2 text-end text-sm font-semibold tabular-nums">
-              {item.icon === "arrow-down" ? item.credit : item.debit}
-              {item.icon === "currency-circle-dollar" && (
-                <span className="block text-xs font-medium text-muted-foreground">
-                  {item.credit}
-                </span>
-              )}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p className="text-sm text-muted-foreground">
-      {exchange
-        ? en
-          ? "No exchanges yet."
-          : "Обменов пока нет."
-        : en
-          ? "No transactions yet."
-          : "Операций пока нет."}
-    </p>
-  );
-  const currenciesList = wallet?.balances.map((balance) => {
-    const item = currencies.find((c) => c.code === balance.code)!;
-    const selected = active?.code === balance.code;
-    return (
-      <button
-        type="button"
-        className={styles.row + " aria-pressed:bg-muted"}
-        key={balance.code}
-        aria-pressed={selected}
-        data-id={balance.code}
-        data-model="currency"
-        data-module="billing"
-        data-variant={variant}
-        onClick={() => {
-          setCurrency(balance.code);
-          setDetail(null);
-          setMessage("");
-        }}
-      >
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-background text-lg font-semibold">
-          {item.symbol}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1 text-sm font-semibold">
-            {item.code}{" "}
-            {selected && (
-              <SharedIcon variant="phosphor" name="check" size={20} />
-            )}
-          </span>
-          <span className="block text-xs text-muted-foreground">
-            {item[language]}
-          </span>
-        </span>
-        <span className="max-w-1/2 text-end text-sm font-medium tabular-nums">
-          {amount(balance.available)}&nbsp;{balance.code}
-        </span>
-      </button>
-    );
-  });
-  const balance = wallet && active && (
-    <>
-      {!store && (
-        <h2 className="mb-5 text-sm font-semibold">
-          {bank ?? (en ? "No servicing bank" : "Без обслуживающего банка")}
-        </h2>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          {!store && (
-            <p className="text-sm text-muted-foreground">
-              {en ? "Available" : "Доступно"}
-            </p>
-          )}
-          <p className="my-2 break-words text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
-            {amount(active.available)} {active.code}
-          </p>
-          <p className="text-sm text-muted-foreground tabular-nums">
-            {en ? "Balance" : "На счёте"}{" "}
-            {amount(active.available + active.reserved)} {active.code} ·{" "}
-            {en ? "Held" : "В резерве"} {amount(active.reserved)} {active.code}
-          </p>
-        </div>
-        {bank ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {!store && (
-              <a
-                href={depositHref}
-                target={linkTarget}
-                className={styles.primary}
-              >
-                <ArrowDownToLine aria-hidden className="size-5" />
-                {en ? "Top up" : "Пополнить"}
-              </a>
-            )}
-            <button
-              type="button"
-              className={store ? styles.primary : styles.secondary}
-              onClick={(event) => open("transfer", event.currentTarget)}
-            >
-              {en ? "Transfer" : "Перевести"}
-            </button>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {en
-              ? "Choose a bank in account settings to top up this account."
-              : "Чтобы пополнить счёт, выберите банк в настройках счёта."}
-          </p>
-        )}
-      </div>
-      {!store && bank && !canExchange && (
-        <p className="mt-4 text-sm text-muted-foreground">
-          {bidOnly && active.code === "RUB"
-            ? en
-              ? "The bank is not selling USD right now."
-              : "Банк временно не продаёт USD."
-            : en
-              ? "This account has no currency pair available for exchange."
-              : "Для этой валюты счёта нет доступной пары для обмена."}
-        </p>
-      )}
-    </>
+  const history = (
+    <BillingModuleTransaction
+      variant="money-list"
+      records={records}
+      language={language}
+      exchange={exchange}
+      onOpen={open}
+      description={exchange && !canExchange ? noExchange : undefined}
+      action={exchange && !bank ? connectBank : undefined}
+    />
   );
   const rates = bank ? (
     <div className="space-y-4">
@@ -443,7 +331,7 @@ export function Component({
           <h2
             tabIndex={-1}
             ref={heading}
-            className="text-xl font-semibold tracking-tight"
+            className="scroll-mt-64 text-xl font-semibold tracking-tight"
           >
             {receipt
               ? (en ? "Receipt #" : "Квитанция № ") + receipt.id
@@ -465,34 +353,15 @@ export function Component({
           </button>
         </div>
         {receipt ? (
-          <>
-            <div className="mt-4">
-              <CopyIdentifier
-                id={receipt.id}
-                key={receipt.id}
-                language={language}
-                transaction
-              />
-            </div>
-            <dl className="mt-4 divide-y divide-border text-sm">
-              {[
-                [en ? "Bank" : "Исполнитель", receipt.bank],
-                [en ? "Debited" : "Списано", receipt.debit],
-                [en ? "Credited" : "Поступило", receipt.credit],
-                [en ? "Fee" : "Комиссия", receipt.fee],
-              ].map(([label, value]) => (
-                <div key={label} className="flex justify-between gap-3 py-3">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="text-end font-semibold tabular-nums">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </>
+          <BillingModuleTransaction
+            variant="money-receipt"
+            receipt={receipt}
+            language={language}
+          />
         ) : (
-          <AccountOperationPreview
-            key={active.code + detail}
+          <BillingModuleWallet
+            variant="money-operation"
+            key={wallet.id + active.code + detail}
             language={language}
             bank={bank}
             kind={exchange ? "exchange" : "transfer"}
@@ -579,9 +448,9 @@ export function Component({
         ? "Recent transactions"
         : "Последние операции";
   const historyPanel = (
-    <section className={styles.panel} aria-label={historyTitle}>
+    <section className="grid min-w-0 gap-4" aria-label={historyTitle}>
       <h2
-        className="mb-3 text-xl font-semibold tracking-tight"
+        className="scroll-mt-64 text-xl font-semibold tracking-tight"
         tabIndex={-1}
         ref={transactions || (exchange && !canExchange) ? heading : undefined}
       >
@@ -590,55 +459,63 @@ export function Component({
       {history}
     </section>
   );
+  const accountTabs =
+    wallet && !notice ? (
+      <StoreTabs label={en ? "Account sections" : "Разделы счёта"}>
+        {tabs.map((tab) => (
+          <StoreTab
+            key={tab.key ?? "balance"}
+            aria-current={
+              (receipt || detail === "transaction"
+                ? "transactions"
+                : detail === "transfer"
+                  ? null
+                  : detail) === tab.key
+                ? "page"
+                : undefined
+            }
+            onClick={(event) => open(tab.key, event.currentTarget)}
+          >
+            {tab.label}
+          </StoreTab>
+        ))}
+      </StoreTabs>
+    ) : null;
   const content =
     notice ||
-    (!wallet ? (
+    (account && !wallet ? (
+      <WorkspaceNotice
+        icon={Landmark}
+        role="alert"
+        title={en ? "Wallet not found" : "Кошелёк не найден"}
+        action={{
+          label: en ? "All wallets" : "Все кошельки",
+          onClick: showWallets,
+        }}
+      />
+    ) : !wallet ? (
       editing ? (
-        <AccountSettings
+        <BillingModuleWallet
+          variant="money-settings"
           language={language}
           onClose={() => select()}
           onSave={save}
         />
       ) : (
-        <WalletList
+        <BillingModuleWallet
+          variant="money-list"
+          personal={!store}
           wallets={wallets}
           language={language}
           onSelect={(next) => {
             previousRow.current = next.id;
+            record(next.id);
             select(next);
           }}
         />
       )
     ) : (
-      <div
-        data-module="billing"
-        data-model="wallet"
-        data-id={wallet.id}
-        data-variant={variant}
-        className="grid min-w-0 gap-6"
-      >
-        <nav
-          className="flex flex-wrap gap-x-3 border-b border-border sm:gap-x-5"
-          aria-label={en ? "Account sections" : "Разделы счёта"}
-        >
-          {tabs.map((tab) => (
-            <button
-              type="button"
-              key={tab.key ?? "balance"}
-              aria-current={
-                (receipt || detail === "transaction"
-                  ? "transactions"
-                  : detail) === tab.key
-                  ? "page"
-                  : undefined
-              }
-              className="min-h-11 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 border-b-2 border-transparent py-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
-              onClick={(event) => open(tab.key, event.currentTarget)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
+      <div data-wallet-id={wallet.id} className="grid min-w-0 gap-6">
         {message && (
           <p role="status" className="text-sm">
             {message}
@@ -646,8 +523,10 @@ export function Component({
         )}
         {editing ? (
           <>
-            <AccountSettings
+            <BillingModuleWallet
+              variant="money-settings"
               language={language}
+              key={wallet.id}
               wallet={wallet}
               onClose={() => open(null)}
               onSave={(next) => {
@@ -656,41 +535,47 @@ export function Component({
               }}
             />
             {store && (
-              <AccountAssignments
+              <BillingModuleWallet
+                variant="money-assignments"
+                key={wallet.id}
                 wallet={wallet}
                 update={update}
                 language={language}
               />
             )}
           </>
-        ) : transactions ? (
-          <>
-            {!store && (
-              <section className={styles.panel}>
-                <h2 className="mb-3 text-xl font-semibold">
-                  {en ? "Scheduled transfers" : "Плановые переводы"}
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  {en
-                    ? "Scheduling requires an account with an available transfer rate."
-                    : "Для планирования нужен счёт с доступным тарифом на перевод."}
-                </p>
-              </section>
-            )}
-            {historyPanel}
-          </>
-        ) : exchange && !canExchange ? (
+        ) : transactions || (exchange && !canExchange) ? (
           historyPanel
-        ) : detail === "transaction" || (detail === "transfer" && !bank) ? (
-          <p className={styles.panel}>
-            {detail === "transaction"
-              ? en
-                ? "Transaction unavailable."
-                : "Транзакция недоступна."
-              : en
-                ? "This operation is unavailable for this account."
-                : "Операция недоступна для этого счёта."}
-          </p>
+        ) : detail === "transaction" ? (
+          <WorkspaceNotice
+            icon={Receipt}
+            role="alert"
+            title={en ? "Transaction unavailable." : "Транзакция недоступна."}
+            description={
+              en
+                ? "This wallet has no matching transaction."
+                : "В этом кошельке такой операции нет."
+            }
+            action={{
+              label: en ? "All transactions" : "Все транзакции",
+              onClick: () => open("transactions"),
+            }}
+          />
+        ) : detail === "transfer" && !bank ? (
+          <WorkspaceNotice
+            icon={Landmark}
+            title={
+              en
+                ? "Connect a bank to make a transfer"
+                : "Для перевода подключите банк"
+            }
+            description={
+              en
+                ? "Choose a bank in wallet settings or switch to another wallet."
+                : "Выберите банк в настройках или переключитесь на другой кошелёк."
+            }
+            action={connectBank}
+          />
         ) : detail ? (
           <>
             <section
@@ -717,17 +602,23 @@ export function Component({
           </>
         ) : (
           <>
-            <section
-              className={styles.panel}
-              aria-label={en ? "Account balance" : "Остаток счёта"}
-            >
-              {balance}
-              {wallet.balances.length > 1 && (
-                <div className="mt-5 grid gap-2 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {currenciesList}
-                </div>
-              )}
-            </section>
+            <BillingModuleWallet
+              variant="money-balance"
+              wallet={wallet}
+              active={active}
+              language={language}
+              store={store}
+              bank={bank}
+              noExchange={canExchange ? undefined : noExchange}
+              depositHref={depositHref}
+              linkTarget={linkTarget}
+              onTransfer={(trigger) => open("transfer", trigger)}
+              onSettings={() => open("settings")}
+              onCurrency={(code) => {
+                setCurrency(code);
+                setMessage("");
+              }}
+            />
             {(scenario === "history-only" || scenario === "lost-response") &&
               historyPanel}
           </>
@@ -740,17 +631,20 @@ export function Component({
       data-model="widget"
       data-variant={variant}
       data-ds-block="rbac.widget.subject-me-wallet-accounts"
+      className="scroll-mt-20"
       ref={root}
     >
       {store ? (
         <section className="mx-auto grid w-full min-w-0 max-w-7xl gap-6 px-4 py-8 text-foreground [overflow-wrap:anywhere] sm:px-6 lg:px-8">
-          <StoreHeader
+          <EcommerceModuleStore
+            variant="store-header"
             language={language}
             title={storeTitle(storeId, en)}
             storeId={storeId}
-            role={role}
             section="wallets"
-          />
+          >
+            {accountTabs}
+          </EcommerceModuleStore>
           {(scenario === "first-owner" || scenario === "second-owner") && (
             <p className="text-sm text-muted-foreground">
               {en ? "Owner" : "Владелец"} ·{" "}
@@ -772,10 +666,22 @@ export function Component({
       ) : (
         <WebsiteBuilderModuleWidget
           variant="content-wallet-accounts"
-          backLink={backLink}
           title={title}
           language={language}
           action={action}
+          walletHeader={
+            wallet && active && !notice ? (
+              <BillingModuleWallet
+                variant="money-header"
+                wallet={wallet}
+                balance={active}
+                bank={bank}
+                language={language}
+                onBack={showWallets}
+              />
+            ) : undefined
+          }
+          tabs={accountTabs}
         >
           {content}
         </WebsiteBuilderModuleWidget>

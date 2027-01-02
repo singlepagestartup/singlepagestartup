@@ -34,6 +34,7 @@ function Icon(props: {
 }
 
 export interface SocialMessageAttachment {
+  file?: File;
   id?: string;
   name: string;
   size: string;

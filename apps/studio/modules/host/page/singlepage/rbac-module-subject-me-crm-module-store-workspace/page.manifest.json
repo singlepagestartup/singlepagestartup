@@ -3,7 +3,7 @@
   "title": "Компании",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Компании и разделы магазина. Список компаний, обзор, каталог, заказы, клиенты, сотрудники, задачи, воронки и настройки.",
+  "description": "Компании и разделы магазина. Список компаний, обзор, каталог, заказы, клиенты, сотрудники, задачи, воронки, счета и настройки.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"
@@ -32,6 +32,14 @@
     {
       "id": "crm.widget.workflow-editor",
       "path": "../../../../crm/widget/singlepage/workflow-editor"
+    },
+    {
+      "id": "rbac.widget.subject-me-wallet-accounts",
+      "path": "../../../../rbac/widget/singlepage/subject-me-wallet-accounts"
+    },
+    {
+      "id": "social.widget.chat-overview-default",
+      "path": "../../../../social/widget/singlepage/chat-overview-default"
     }
   ],
   "figma": {

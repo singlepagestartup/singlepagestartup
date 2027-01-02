@@ -1,0 +1,27 @@
+{
+  "id": "billing.wallet.money-header",
+  "title": "Выбранный кошелёк",
+  "description": "Баланс, адрес и возврат к списку.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "wallet",
+    "variant": "money-header"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.wallet",
+    "pageName": "billing",
+    "variantName": "money-header",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

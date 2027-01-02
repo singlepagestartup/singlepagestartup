@@ -1,6 +1,6 @@
 {
   "id": "rbac-module-subject-me-blog-module-publication-workspace",
-  "title": "My publications",
+  "title": "Articles",
   "layer": "singlepage",
   "state": "draft",
   "description": "Publication list and article editor with public, private and paid blocks.",

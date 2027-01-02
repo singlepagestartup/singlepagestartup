@@ -1,0 +1,27 @@
+{
+  "id": "crm.funnel.store-list",
+  "title": "Воронки",
+  "description": "Цель и число активных этапов воронки.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "crm",
+    "entityType": "model",
+    "entity": "funnel",
+    "variant": "store-list"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "crm.funnel",
+    "pageName": "crm",
+    "variantName": "store-list",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

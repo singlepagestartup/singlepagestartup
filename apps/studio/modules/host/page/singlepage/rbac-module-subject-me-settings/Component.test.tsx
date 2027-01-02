@@ -10,23 +10,20 @@ test("settings use the plural route and full-page navigation in both languages",
     );
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     expect(html).toContain('data-ds-route="/rbac/subjects/settings"');
-    expect(html).toContain(
-      language === "en" ? "Account settings" : "Настройки аккаунта",
-    );
+    expect(html).toContain(language === "en" ? "Account" : "Аккаунт");
     expect(html).toContain(
       language === "en" ? "Save profile" : "Сохранить профиль",
     );
     for (const story of [
-      "social-module-chat-list",
-      "rbac-module-subject-me-blog-module-publication-workspace",
-      "rbac-module-subject-me-wallet-accounts",
+      "rbac-module-subject-me-money",
       "rbac-module-subject-me-customer-orders",
     ]) {
       expect(html).toContain(
         "modules-host-models-page-singlepage-" +
           story +
           "--default" +
-          (language === "ru" ? "&amp;args=language:ru" : ""),
+          "&amp;args=language:" +
+          language,
       );
     }
   }

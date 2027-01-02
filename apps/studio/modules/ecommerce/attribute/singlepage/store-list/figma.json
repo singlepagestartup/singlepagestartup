@@ -1,0 +1,21 @@
+{
+  "componentName": "ecommerce.attribute",
+  "pageName": "ecommerce",
+  "variantName": "store-list",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "ecommerce.attribute.store-list",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "ecommerce/attribute/singlepage/store-list",
+    "sps.figma.component": "ecommerce.attribute",
+    "sps.figma.variant": "store-list",
+    "sps.source.module": "ecommerce",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "attribute",
+    "sps.source.variant": "store-list",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/ecommerce/attribute/singlepage/store-list/Component.tsx",
+    "sps.code.story": "apps/studio/modules/ecommerce/attribute/singlepage/store-list/Component.stories.tsx"
+  }
+}

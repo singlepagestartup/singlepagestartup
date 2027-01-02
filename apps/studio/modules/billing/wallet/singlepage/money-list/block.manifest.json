@@ -1,0 +1,27 @@
+{
+  "id": "billing.wallet.money-list",
+  "title": "Кошельки",
+  "description": "Личные и корпоративные кошельки.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "wallet",
+    "variant": "money-list"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.wallet",
+    "pageName": "billing",
+    "variantName": "money-list",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

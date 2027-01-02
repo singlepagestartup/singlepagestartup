@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { SocialWidgetChatOverviewDefaultProps } from "../../../widget/singlepage/chat-overview-default/interface";
-import type { SocialPreviewAttachment } from "../../../widget/singlepage/chat-overview-default/utils";
+import type { SocialPreviewAttachment } from "../../../chat/singlepage/chat-overview-default/utils";
 
 export const variant = "customer-work";
 

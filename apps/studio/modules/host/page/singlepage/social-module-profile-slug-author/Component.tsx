@@ -1,5 +1,8 @@
 import type { IComponentProps, IComponentVariantProps } from "./interface";
 export type { IComponentVariantProps } from "./interface";
+import { WorkspacePage } from "../shared/WorkspacePage";
+import { PublicProfile, publicProfilePath } from "../shared/PublicProfile";
+import { studioAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
 import { Component as Layout } from "../../../layout";
 import { frameworkArticlePreviews } from "../../../../blog/article";
 import { Component as BlogModuleWidget } from "../../../../blog/widget";
@@ -9,8 +12,21 @@ import { Component as WebsiteBuilderModuleButton } from "../../../../website-bui
 
 export function SocialProfileFindByIdOverviewAuthor({
   variant = "social-module-profile-slug-author",
+  language = "ru",
   authorSlug = frameworkArticlePreviews[0].authorSlug,
 }: IComponentProps = {}) {
+  if (authorSlug === studioAccount.subject.slug) {
+    return (
+      <WorkspacePage
+        variant={variant}
+        path={publicProfilePath}
+        title={studioAccount.profile.title}
+        language={language}
+      >
+        <PublicProfile />
+      </WorkspacePage>
+    );
+  }
   const articles = frameworkArticlePreviews.filter(
     (article) => article.authorSlug === authorSlug,
   );
@@ -21,7 +37,7 @@ export function SocialProfileFindByIdOverviewAuthor({
         variant="website"
         activeHref="/authors"
         footer="default"
-        language="ru"
+        language={language}
         signedIn={false}
       >
         <div

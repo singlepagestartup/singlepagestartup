@@ -1,5 +1,6 @@
 import { Component as RbacModuleWidget } from "../../../../rbac/widget";
 import { resolveFrameworkLink } from "../framework/navigation";
+import { hostPages, storyHref } from "../framework/routes";
 import { WorkspacePage } from "../shared/WorkspacePage";
 
 import { variant, type IComponentProps } from "./interface";
@@ -27,9 +28,19 @@ export function Component({
       variant={variant}
       path={paths[screen]}
       signedIn={access !== "guest"}
-      title={language === "en" ? "My publications" : "Мои публикации"}
+      isAdmin={access !== "denied" && access !== "guest"}
+      title={language === "en" ? "Articles" : "Статьи"}
       language={language}
-      state={state}
+      guestContent={
+        <RbacModuleWidget
+          variant="subject-me-blog-module-publication-workspace"
+          language={language}
+          accessState="guest"
+          signInHref={storyHref(
+            hostPages["/rbac/subject/authentication/select-method"],
+          )}
+        />
+      }
     >
       <RbacModuleWidget
         key={JSON.stringify([
@@ -40,6 +51,7 @@ export function Component({
           access,
           saveError,
         ])}
+        state={state}
         settingsHref={typeof settings === "string" ? settings : settings.href}
         accessState={access === "guest" ? undefined : access}
         articleId={screen === "edit" ? articleId : undefined}

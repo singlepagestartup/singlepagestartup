@@ -10,7 +10,6 @@ export interface CategoryOverviewProps {
   media?: ReactNode;
   widgets?: ReactNode;
   children?: ReactNode;
-  backHref?: string;
 }
 export interface IComponentProps extends CategoryOverviewProps {
   variant?: "overview-default";

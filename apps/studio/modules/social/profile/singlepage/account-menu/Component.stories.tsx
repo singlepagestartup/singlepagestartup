@@ -1,9 +1,16 @@
+import { accountNavigation } from "../../../../host/page/singlepage/framework/navigation";
 import { Component as Profile } from "../../index";
 import { studioAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
 import type { IAccountMenuProps } from "./interface";
 import type { Meta, StoryObj } from "@storybook/react";
 function Component(props: IAccountMenuProps) {
-  return <Profile {...props} variant="account-menu" />;
+  return (
+    <Profile
+      {...accountNavigation(props.language ?? "ru")}
+      {...props}
+      variant="account-menu"
+    />
+  );
 }
 const meta = {
   id: "modules-social-models-profile-singlepage-account-menu",

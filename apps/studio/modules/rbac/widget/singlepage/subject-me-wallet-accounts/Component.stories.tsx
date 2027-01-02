@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import type { ComponentProps } from "react";
 import { Component as Widget } from "../..";
 const meta = {
-  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Billing/Wallet/Accounts",
+  title: "Modules/RBAC/Widget/Singlepage/Subject/Me/Money",
   id: "modules-rbac-models-widget-singlepage-subject-me-wallet-accounts",
   component: Widget,
   args: { language: "en", variant: "subject-me-wallet-accounts" },
@@ -41,7 +41,9 @@ export const AccessDenied: StoryObj<typeof meta> = {
 export const HistoryOnly: StoryObj<typeof meta> = {
   args: { scenario: "history-only" },
 };
-export const List: StoryObj<typeof meta> = { args: { view: "list" } };
+export const List: StoryObj<typeof meta> = {
+  args: { view: "list", funded: false },
+};
 export const Funded: StoryObj<typeof meta> = {
   args: { funded: true, view: "list" },
 };

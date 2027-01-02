@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.store.store-overview",
+  "title": "Обзор магазина",
+  "description": "Число предложений, заказов и задач магазина.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "store",
+    "variant": "store-overview"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.store",
+    "pageName": "ecommerce",
+    "variantName": "store-overview",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

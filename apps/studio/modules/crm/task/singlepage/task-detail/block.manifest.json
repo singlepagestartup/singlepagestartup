@@ -1,0 +1,27 @@
+{
+  "id": "crm.task.task-detail",
+  "title": "Карточка задачи",
+  "description": "Чат, материалы, расходы и смена ответственного.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "crm",
+    "entityType": "model",
+    "entity": "task",
+    "variant": "task-detail"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "crm.task",
+    "pageName": "crm",
+    "variantName": "task-detail",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

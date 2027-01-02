@@ -1,3 +1,4 @@
+import { Component as RbacModuleSubject } from "../../../../rbac/subject";
 import type { Meta, StoryObj } from "@storybook/react";
 import { Component as Widget } from "../..";
 
@@ -9,8 +10,12 @@ const meta = {
   args: {
     language: "en",
     variant: "deposit-find",
-    walletHref: "/rbac/subjects/billing-module/wallets",
-    linkTarget: "_top",
+    purchase: (
+      <RbacModuleSubject
+        variant="ecommerce-module-order-create-default"
+        language="en"
+      />
+    ),
   },
 } satisfies Meta<
   Extract<React.ComponentProps<typeof Widget>, { variant: "deposit-find" }>
@@ -18,5 +23,3 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-export const NoAccount: Story = { args: { unavailable: true } };
-export const Empty: Story = { args: { empty: true } };

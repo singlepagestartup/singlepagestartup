@@ -69,13 +69,11 @@ const panel =
 const action = "rounded-lg px-3 py-2 font-medium hover:bg-muted";
 const primary =
   "rounded-lg bg-primary px-3 py-2 font-semibold text-primary-foreground hover:brightness-95";
-type Access = "full" | "edit-only" | "delete-error";
 
 interface IPreviewProps {
-  access?: Access;
   children: React.ReactNode;
 }
-export function EditModePreview({ access = "full", children }: IPreviewProps) {
+export function EditModePreview({ children }: IPreviewProps) {
   const page = useRef<HTMLDivElement>(null);
   const menu = useId();
   const toggleButton = useRef<HTMLButtonElement>(null);
@@ -141,7 +139,6 @@ export function EditModePreview({ access = "full", children }: IPreviewProps) {
           target={selected}
           pinned={pinned}
           records={records}
-          access={access}
           values={values}
           hold={() => pin(true)}
           clear={clear}
@@ -239,7 +236,6 @@ interface ISelectionProps {
   pinned: boolean;
   records: ITarget[];
   values: Record<string, string>;
-  access: Access;
   hold(): void;
   clear(): void;
   choose(item: ITarget): void;
@@ -252,7 +248,6 @@ function Selection({
   pinned,
   records,
   values,
-  access,
   hold,
   clear,
   choose,
@@ -261,7 +256,6 @@ function Selection({
 }: ISelectionProps) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [box, setBox] = useState(() => target.node.getBoundingClientRect());
   const picker = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -411,7 +405,6 @@ function Selection({
           onOpenChange={(state) => {
             hold();
             setForm(state);
-            setFailed(false);
           }}
         >
           <Dialog.Trigger className={primary}>Edit</Dialog.Trigger>
@@ -452,53 +445,42 @@ function Selection({
                     readOnly
                   />
                 </label>
-                {failed && (
-                  <p role="alert" className="text-destructive">
-                    Право на удаление отозвано. Запись осталась на странице.
-                  </p>
-                )}
                 <div className="mt-auto flex justify-end gap-3 border-t border-border pt-4">
-                  {access !== "edit-only" && (
-                    <AlertDialog.Root>
-                      <AlertDialog.Trigger
-                        type="button"
-                        className="mr-auto text-destructive"
+                  <AlertDialog.Root>
+                    <AlertDialog.Trigger
+                      type="button"
+                      className="mr-auto text-destructive"
+                    >
+                      Удалить
+                    </AlertDialog.Trigger>
+                    <AlertDialog.Portal>
+                      <AlertDialog.Overlay className="fixed inset-0 z-50 bg-default/60" />
+                      <AlertDialog.Content
+                        className={`${panel} fixed inset-4 z-50 m-auto h-fit max-w-md space-y-4 p-5`}
                       >
-                        Удалить
-                      </AlertDialog.Trigger>
-                      <AlertDialog.Portal>
-                        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-default/60" />
-                        <AlertDialog.Content
-                          className={`${panel} fixed inset-4 z-50 m-auto h-fit max-w-md space-y-4 p-5`}
-                        >
-                          <AlertDialog.Title className="font-semibold">
-                            Удалить {target.name}?
-                          </AlertDialog.Title>
-                          <p className="break-all font-mono text-sm">
-                            {target.id}
-                          </p>
-                          <AlertDialog.Description>
-                            {impact}
-                          </AlertDialog.Description>
-                          <div className="flex justify-end gap-3">
-                            <AlertDialog.Cancel className={action}>
-                              Отмена
-                            </AlertDialog.Cancel>
-                            <AlertDialog.Action
-                              className="rounded-lg bg-destructive px-3 text-destructive-foreground"
-                              onClick={() =>
-                                access === "delete-error"
-                                  ? setFailed(true)
-                                  : remove()
-                              }
-                            >
-                              Удалить
-                            </AlertDialog.Action>
-                          </div>
-                        </AlertDialog.Content>
-                      </AlertDialog.Portal>
-                    </AlertDialog.Root>
-                  )}
+                        <AlertDialog.Title className="font-semibold">
+                          Удалить {target.name}?
+                        </AlertDialog.Title>
+                        <p className="break-all font-mono text-sm">
+                          {target.id}
+                        </p>
+                        <AlertDialog.Description>
+                          {impact}
+                        </AlertDialog.Description>
+                        <div className="flex justify-end gap-3">
+                          <AlertDialog.Cancel className={action}>
+                            Отмена
+                          </AlertDialog.Cancel>
+                          <AlertDialog.Action
+                            className="rounded-lg bg-destructive px-3 text-destructive-foreground"
+                            onClick={remove}
+                          >
+                            Удалить
+                          </AlertDialog.Action>
+                        </div>
+                      </AlertDialog.Content>
+                    </AlertDialog.Portal>
+                  </AlertDialog.Root>
                   <button className={kit.button}>Save Changes</button>
                 </div>
               </form>

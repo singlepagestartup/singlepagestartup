@@ -4,7 +4,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-blog-module-publication-workspace",
-  title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Blog/Publication/Find",
+  title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Blog/Articles/Find",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: {

@@ -6,16 +6,14 @@ import type { IComponentProps } from "./interface";
 import { ArrowLeft, MessagesSquare, Plus } from "lucide-react";
 import { ChatWorkspace as Workspace } from "@sps/ui-adapter/chat-workspace";
 import { Component as RbacModuleWidget } from "../../../../rbac/widget";
+import { Component as RbacModuleSubject } from "../../../../rbac/subject";
 import { studioAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
 import { WorkspacePage } from "../shared/WorkspacePage";
-import {
-  Component as SocialModuleWidget,
-  defaultSocialWidgetChatListDefaultProps,
-} from "../../../../social/widget/index";
+import { defaultSocialWidgetChatListDefaultProps } from "../../../../social/widget/index";
 import {
   createPreviewAttachmentStore,
   type SocialPreviewAttachment,
-} from "../../../../social/widget/singlepage/chat-overview-default/utils";
+} from "../../../../social/chat/singlepage/chat-overview-default/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const labels = {
@@ -146,31 +144,24 @@ export function ChatWorkspace({
   const selectedChat = chats.find((chat) => chat.id === selectedId);
   const navigation = (
     <RbacModuleWidget variant="subject-me-social-module-profile-chat-list-default">
-      <div
-        ref={list}
-        data-module="rbac"
-        data-model="subject"
-        data-id={studioAccount.subject.id}
-        data-variant="social-module-profile-chat-list-default"
-        className="h-full min-h-0"
-      >
-        <SocialModuleWidget
-          variant="chat-list-default"
-          compact={compact}
-          language={language}
-          creating={creating}
-          onCreatingChange={setCreating}
-          onSettings={
-            compact && !denied ? () => setSettingsOpen(true) : undefined
-          }
-          onDialogClose={compact ? undefined : () => trigger.current?.focus()}
-          chats={chats}
-          chatImages={chatImages}
-          selectedId={selectedId}
-          onSelectChat={selectChat}
-          onCreateChat={createChat}
-        />
-      </div>
+      <RbacModuleSubject
+        id={studioAccount.subject.id}
+        listRef={list}
+        variant="social-module-profile-chat-list-default"
+        compact={compact}
+        language={language}
+        creating={creating}
+        onCreatingChange={setCreating}
+        onSettings={
+          compact && !denied ? () => setSettingsOpen(true) : undefined
+        }
+        onDialogClose={compact ? undefined : () => trigger.current?.focus()}
+        chats={chats}
+        chatImages={chatImages}
+        selectedId={selectedId}
+        onSelectChat={selectChat}
+        onCreateChat={createChat}
+      />
     </RbacModuleWidget>
   );
   const backButton = (
@@ -191,7 +182,7 @@ export function ChatWorkspace({
       navigation={navigation}
       navigationClassName={
         compact
-          ? "w-full flex-col overflow-hidden bg-card p-0 text-card-foreground lg:flex lg:w-80 lg:border-r lg:border-border"
+          ? "w-full flex-col overflow-hidden bg-card p-0 text-card-foreground lg:flex lg:w-[max(14rem,30%)] lg:border-r lg:border-border"
           : "flex w-full flex-col overflow-hidden bg-card p-0 text-card-foreground md:w-[max(16rem,30%)] md:border-r md:border-border lg:flex"
       }
     >
@@ -203,43 +194,23 @@ export function ChatWorkspace({
       >
         {selectedChat ? (
           <RbacModuleWidget variant="subject-me-social-module-profile-chat-overview-default">
-            <div
-              className="flex h-full min-h-0 flex-col"
-              data-module="rbac"
-              data-model="subject"
-              data-id={studioAccount.subject.id}
-              data-variant="social-module-profile-chat-overview-default"
-            >
-              {denied ? (
-                <>
-                  {backButton}
-                  <div
-                    role="alert"
-                    className="m-auto p-5 text-sm text-muted-foreground"
-                  >
-                    {en
-                      ? "You no longer have access to this chat."
-                      : "Доступ к этой беседе закрыт."}
-                  </div>
-                </>
-              ) : (
-                <SocialModuleWidget
-                  variant="chat-overview-default"
-                  language={language}
-                  embedded
-                  navigation={backButton}
-                  settingsOpen={settingsOpen}
-                  onSettingsClose={() => setSettingsOpen(false)}
-                  onThreadSelect={() => setThreadSelected(true)}
-                  chat={selectedChat}
-                  chatImage={chatImages[selectedChat.id]}
-                  onChatImageChange={(file) =>
-                    changeChatImage(selectedChat.id, file)
-                  }
-                  onChatChange={updateChat}
-                />
-              )}
-            </div>
+            <RbacModuleSubject
+              id={studioAccount.subject.id}
+              denied={denied}
+              variant="social-module-profile-chat-overview-default"
+              language={language}
+              embedded
+              navigation={backButton}
+              settingsOpen={settingsOpen}
+              onSettingsClose={() => setSettingsOpen(false)}
+              onThreadSelect={() => setThreadSelected(true)}
+              chat={selectedChat}
+              chatImage={chatImages[selectedChat.id]}
+              onChatImageChange={(file) =>
+                changeChatImage(selectedChat.id, file)
+              }
+              onChatChange={updateChat}
+            />
           </RbacModuleWidget>
         ) : (
           <div className="m-auto grid max-w-sm justify-items-center gap-3 p-5 text-center">
@@ -278,8 +249,8 @@ export function ChatWorkspace({
     >
       <div
         className={twMerge(
-          "mx-auto flex h-[calc(100dvh-126px)] w-full min-w-0 max-w-7xl flex-col px-4 py-3 sm:px-6 lg:px-8",
-          !compact && "gap-6 py-8",
+          "mx-auto flex h-[calc(100dvh-5rem)] min-h-[36rem] w-full max-w-7xl min-w-0 flex-col px-4 py-8 sm:px-6 lg:px-8",
+          !compact && "gap-6",
         )}
       >
         <header
@@ -296,7 +267,10 @@ export function ChatWorkspace({
             <button
               type="button"
               ref={trigger}
-              className={twMerge(settingsFormStyles.primary, "w-full")}
+              className={twMerge(
+                settingsFormStyles.primary,
+                "w-full sm:w-auto",
+              )}
               onClick={() => setCreating(true)}
             >
               <Plus className="size-5" aria-hidden="true" />

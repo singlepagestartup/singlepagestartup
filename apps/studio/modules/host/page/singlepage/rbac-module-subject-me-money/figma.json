@@ -1,0 +1,26 @@
+{
+  "componentName": "host.page",
+  "pageName": "host",
+  "variantName": "rbac-module-subject-me-money",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "host.page.rbac-module-subject-me-money",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "host/page/singlepage/rbac-module-subject-me-money",
+    "sps.figma.component": "host.page",
+    "sps.figma.variant": "rbac-module-subject-me-money",
+    "sps.source.module": "host",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "page",
+    "sps.source.variant": "rbac-module-subject-me-money",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-money/Component.tsx",
+    "sps.code.story": "apps/studio/modules/host/page/singlepage/rbac-module-subject-me-money/Component.stories.tsx"
+  },
+  "imports": [
+    "host.layout.website",
+    "rbac.widget.subject-me-wallet-accounts",
+    "website-builder.widget.content-wallet-accounts"
+  ]
+}

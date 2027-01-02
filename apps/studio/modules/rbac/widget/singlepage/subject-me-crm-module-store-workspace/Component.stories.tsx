@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
 import { Component as Widget } from "../..";
-import { companies } from "./fixture";
+import { companies } from "../../../../ecommerce/store/shared/fixture";
 import { demoWorkflows } from "../../../../crm/shared/demo-workflows";
 
 const meta = {

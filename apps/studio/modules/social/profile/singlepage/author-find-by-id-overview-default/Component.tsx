@@ -233,14 +233,6 @@ export function ProfileAuthorFindByIdOverviewDefault(props?: IComponentProps) {
               )}
 
               {/* Back */}
-              <a
-                href={blogIndexStoryHref}
-                target="_top"
-                className="flex items-center gap-2 rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground transition hover:border-border hover:bg-muted"
-              >
-                <ArrowLeft className="h-5 w-5" />
-                Back to all articles
-              </a>
             </aside>
           </div>
         </div>
@@ -253,9 +245,6 @@ const ThumbsUp = createIcon("thumbs-up");
 const Newspaper = createIcon("newspaper");
 const MessageSquare = createIcon("chat");
 const Clock = createIcon("clock");
-const ArrowLeft = createIcon("arrow-left");
-const blogIndexStoryHref =
-  "/?path=/story/modules-host-models-page-singlepage-blog-module-article-find--default";
 const authorOverviewStoryHref =
   "/?path=/story/modules-host-models-page-singlepage-social-module-profile-slug-author--default";
 const jamesAvatar =

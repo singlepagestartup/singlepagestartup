@@ -1,0 +1,27 @@
+{
+  "id": "crm.funnel.workflow-editor",
+  "title": "Редактор воронки",
+  "description": "Этапы, переходы и исполнители.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "crm",
+    "entityType": "model",
+    "entity": "funnel",
+    "variant": "workflow-editor"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "crm.funnel",
+    "pageName": "crm",
+    "variantName": "workflow-editor",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

@@ -97,7 +97,7 @@ export interface WorkflowStage {
   id: string;
   title: string;
   instruction: string;
-  output?: "chat" | "pdf" | "image";
+  output?: "chat" | "file" | "image" | "audio" | "video";
   provider?: IOpenAIWorkModelSelection;
   evidence: string;
   missingData: string;
@@ -146,7 +146,26 @@ export interface TaskCost {
   transfer?: string;
 }
 
+type ChatProps = Extract<
+  import("../../social/widget").IComponentProps,
+  { variant: "chat-overview-default" }
+>;
+type Attachment = NonNullable<ChatProps["chatImage"]>;
 export interface WorkflowTask {
+  description?: string;
+  participants?: string[];
+  source?: string;
+  productId?: string;
+  relatedIds?: string[];
+  files?: { name: string; url: string }[];
+  messages?: {
+    id: string;
+    body: string;
+    time: string;
+    attachments: Attachment[];
+    discussion?: { id: string; title: string };
+    modelName?: string;
+  }[];
   id: string;
   shopId: string;
   workflowId: string;
@@ -162,7 +181,12 @@ export interface WorkflowTask {
   updatedAt: string;
   history: TaskHistoryEntry[];
   assignments: TaskAssignment[];
-  thread?: { id: string; title: string; latestMessage: string };
+  thread?: {
+    id: string;
+    title: string;
+    latestMessage: string;
+    sentAt?: string;
+  };
   order?: { id: string; title: string; state: string };
   costs: TaskCost[];
   terms?: string;
@@ -170,10 +194,28 @@ export interface WorkflowTask {
 }
 
 export interface WorkflowPerson {
+  slug?: string;
+  photo?: string;
+  email?: string;
+  phone?: string;
+  payout?: string;
+  adminTitle?: string;
+  metadata?: Record<string, unknown>;
+  profile?: Record<
+    string,
+    { title?: string; subtitle?: string; description?: string }
+  >;
   id: string;
   name: string;
   initials: string;
   kind: "human" | "agent";
+}
+
+export function chatMembers(task: WorkflowTask, people: WorkflowPerson[]) {
+  const ids = new Set(
+    task.participants ?? task.assignmentCandidateIds ?? [task.assignee],
+  );
+  return people.filter((person) => ids.has(person.id));
 }
 
 export interface WorkflowFixture {
@@ -188,6 +230,12 @@ export interface RequestMove {
   toStageId?: string;
 }
 
+export const taskStateLabelsEn: Record<TaskState, string> = {
+  active: "Active",
+  waiting: "Waiting",
+  completed: "Completed",
+  closed: "Closed",
+};
 export const taskStateLabels: Record<TaskState, string> = {
   active: "В работе",
   waiting: "Ожидание",
@@ -210,8 +258,8 @@ export const workflowEventLabels: Record<WorkflowEvent, string> = {
   "run-completed": "Работа исполнителя завершена",
 };
 
-export function timestampLabel(date: string, withYear = false) {
-  return new Intl.DateTimeFormat("ru-RU", {
+export function timestampLabel(date: string, withYear = false, en = false) {
+  return new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", {
     day: "numeric",
     month: "short",
     ...(withYear ? { year: "numeric" } : {}),

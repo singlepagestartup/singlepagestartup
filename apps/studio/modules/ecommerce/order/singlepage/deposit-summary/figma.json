@@ -1,0 +1,24 @@
+{
+  "componentName": "ecommerce.order",
+  "pageName": "ecommerce",
+  "variantName": "deposit-summary",
+  "nodeId": null,
+  "variantNodeId": null,
+  "syncStatus": "not-created",
+  "metadataFile": "figma.json",
+  "metadata": {
+    "singlepagestartup.studio.blockId": "ecommerce.order.deposit-summary",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "ecommerce/order/singlepage/deposit-summary",
+    "sps.source.module": "ecommerce",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "order",
+    "sps.source.variant": "deposit-summary",
+    "sps.code.component": "apps/studio/modules/ecommerce/order/singlepage/deposit-summary/Component.tsx",
+    "sps.code.story": "apps/studio/modules/ecommerce/order/singlepage/deposit-summary/Component.stories.tsx",
+    "sps.figma.component": "ecommerce.order",
+    "sps.figma.variant": "deposit-summary",
+    "sps.contractVersion": "0.1.0"
+  },
+  "imports": []
+}

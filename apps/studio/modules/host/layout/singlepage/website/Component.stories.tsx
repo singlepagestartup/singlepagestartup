@@ -1,3 +1,4 @@
+import { websiteArgs, websiteControls } from "../website/story";
 import { Component as Layout } from "../..";
 import type { Meta, StoryObj } from "@storybook/react";
 
@@ -6,20 +7,8 @@ const meta = {
   title: "Modules/Host/Layout/Singlepage/Website",
   component: Layout,
   parameters: { layout: "fullscreen" },
-  args: {
-    children: (
-      <div className="mx-auto max-w-7xl p-6">
-        <h1 className="text-3xl font-semibold">Page content</h1>
-      </div>
-    ),
-    footer: "compact",
-    signedIn: false,
-    variant: "website",
-  },
-  argTypes: {
-    signedIn: { control: "boolean" },
-    footer: { control: "select", options: ["compact", "default"] },
-  },
+  args: { ...websiteArgs, variant: "website" },
+  argTypes: websiteControls,
 } satisfies Meta<
   Extract<React.ComponentProps<typeof Layout>, { variant: "website" }>
 >;

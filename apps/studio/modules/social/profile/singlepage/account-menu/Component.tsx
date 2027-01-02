@@ -12,12 +12,8 @@ export function Component(props: IComponentProps = {}) {
       onNavigate={props.onNavigate}
       email={props.email}
       data={props.data}
-      settingsHref={props.settingsHref}
-      createArticleHref={props.createArticleHref}
-      authorHref={props.authorHref}
-      ordersHref={props.ordersHref}
-      chatsHref={props.chatsHref}
-      settingsTarget={props.settingsTarget}
+      profileHref={props.profileHref}
+      onOpenProfile={props.onOpenProfile}
       onSignOut={props.onSignOut}
     />
   );

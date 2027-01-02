@@ -21,19 +21,29 @@ export function Component({
   variant = "account-menu",
   data = studioAccount.profile,
   email = studioAccount.email,
-  settingsHref = "/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-settings--default",
-  settingsTarget,
-  createArticleHref,
-  authorHref,
-  ordersHref,
-  chatsHref,
-  workspaceLinks,
+  profileHref,
+  onOpenProfile,
+  workspaceLinks = [],
   language = "ru",
   onNavigate,
   onSignOut,
 }: IComponentProps = {}) {
   const [avatarFailed, setAvatarFailed] = useState(false);
   useEffect(() => setAvatarFailed(false), [data.avatar]);
+  const identity = (
+    <span className="grid min-w-0 flex-1 gap-1">
+      <span className="truncate text-sm font-semibold">{data.title}</span>
+      {email && (
+        <span className="break-all text-xs text-muted-foreground">{email}</span>
+      )}
+      {(profileHref || onOpenProfile) && (
+        <span className="mt-1 flex items-center gap-1 text-xs font-medium">
+          {language === "en" ? "Public profile" : "Публичный профиль"}
+          <Icon name="arrow-up-right" className="size-3.5" />
+        </span>
+      )}
+    </span>
+  );
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
@@ -82,91 +92,35 @@ export function Component({
           data-model="profile"
           data-variant={variant}
         >
-          <DropdownMenu.Label className="px-3 py-2">
-            <span className="block truncate text-sm font-semibold">
-              {data.title}
-            </span>
-            {email && (
-              <span className="mt-1 block break-all text-xs text-muted-foreground">
-                {email}
-              </span>
-            )}
-          </DropdownMenu.Label>
-          <DropdownMenu.Separator className="my-1 h-px bg-border" />
-          {createArticleHref ? (
+          {onOpenProfile ? (
+            <DropdownMenu.Item
+              className={menuItemClassName}
+              onSelect={onOpenProfile}
+            >
+              {identity}
+            </DropdownMenu.Item>
+          ) : profileHref ? (
             <DropdownMenu.Item asChild>
-              <a
-                href={createArticleHref}
-                target={settingsTarget}
-                className={menuItemClassName}
-              >
-                <Icon name="file-text" />
-                {language === "en" ? "Create article" : "Создать статью"}
+              <a href={profileHref} target="_top" className={menuItemClassName}>
+                {identity}
               </a>
             </DropdownMenu.Item>
-          ) : null}
-          {authorHref ? (
-            <DropdownMenu.Item asChild>
-              <a
-                href={authorHref}
-                target={settingsTarget}
-                className={menuItemClassName}
-              >
-                <Icon name="user-circle" />
-                {language === "en" ? "My author page" : "Моя страница автора"}
-              </a>
-            </DropdownMenu.Item>
-          ) : null}
-          {workspaceLinks ? (
-            workspaceLinks.map(({ href, label }) => (
-              <DropdownMenu.Item asChild key={href}>
-                <a
-                  href={href}
-                  target={settingsTarget}
-                  className={menuItemClassName}
-                >
-                  {label}
-                </a>
-              </DropdownMenu.Item>
-            ))
           ) : (
-            <>
-              {ordersHref && (
-                <DropdownMenu.Item asChild>
-                  <a
-                    href={ordersHref}
-                    target={settingsTarget}
-                    className={menuItemClassName}
-                  >
-                    <Icon name="shopping-cart" />
-                    Заказы
-                  </a>
-                </DropdownMenu.Item>
-              )}
-              {chatsHref ? (
-                <DropdownMenu.Item asChild>
-                  <a
-                    href={chatsHref}
-                    target={settingsTarget}
-                    className={menuItemClassName}
-                  >
-                    <Icon name="chat-circle" />
-                    Чаты
-                  </a>
-                </DropdownMenu.Item>
-              ) : null}
-              <DropdownMenu.Item asChild>
-                <a
-                  href={settingsHref}
-                  target={settingsTarget}
-                  className={menuItemClassName}
-                >
-                  <Icon name="gear-six" />
-                  Настройки
-                </a>
-              </DropdownMenu.Item>
-            </>
+            <DropdownMenu.Label className="px-3 py-2">
+              {identity}
+            </DropdownMenu.Label>
           )}
+          {workspaceLinks.length > 0 && (
+            <DropdownMenu.Separator className="my-1 h-px bg-border" />
+          )}
+          {workspaceLinks.map(({ href, label, icon }) => (
+            <DropdownMenu.Item asChild key={href}>
+              <a href={href} target="_top" className={menuItemClassName}>
+                <Icon name={icon} />
+                {label}
+              </a>
+            </DropdownMenu.Item>
+          ))}
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <DropdownMenu.Item asChild>
             <button

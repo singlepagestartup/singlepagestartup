@@ -217,6 +217,9 @@ reviewTask.assignments = [
     reason: "Мария передала согласование ассистенту.",
   },
 ];
+reviewTask.description =
+  "Подготовить иллюстрацию для обложки, согласовать финальную версию с редактором и отправить файл в печать.";
+reviewTask.participants = ["studio-assistant", "maria"];
 reviewTask.assignmentCandidateIds = ["studio-assistant", "maria"];
 reviewTask.thread = {
   id: "thread-124",

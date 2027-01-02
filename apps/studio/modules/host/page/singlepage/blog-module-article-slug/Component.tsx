@@ -1,10 +1,12 @@
 import { Component as Layout } from "../../../layout";
 import { frameworkArticlePreviews } from "../../../../blog/article";
-import { frameworkCategoryPreviews } from "../../../../blog/category";
+import {
+  Component as BlogModuleCategory,
+  frameworkCategoryPreviews,
+} from "../../../../blog/category";
 import { Component as BlogModuleWidget } from "../../../../blog/widget";
 import { Component as SocialModuleProfile } from "../../../../social/profile";
 import { Component as SocialModuleWidget } from "../../../../social/widget";
-import { Component as SharedIcon } from "../../../../shared/icon";
 import { hostPages, storyHref } from "../framework/routes";
 import type { IComponentProps } from "./interface";
 
@@ -36,14 +38,6 @@ export function Component({
               aria-label="Article categories"
               className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
             >
-              <a
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg hover:text-foreground hover:underline"
-                href={storyHref(hostPages["/blog"])}
-                target="_top"
-              >
-                <SharedIcon variant="phosphor" name="arrow-left" />
-                All articles
-              </a>
               {category && (
                 <div
                   data-module="blog"
@@ -52,18 +46,13 @@ export function Component({
                   data-variant="default"
                   className="flex items-center gap-2"
                 >
-                  <span aria-hidden="true">/</span>
-                  <a
-                    data-module="blog"
-                    data-model="category"
-                    data-id={category.id}
-                    data-variant="default"
+                  <BlogModuleCategory
+                    variant="breadcrumb"
+                    id={category.id}
                     href={category.href}
                     target={category.target}
-                    className="inline-flex min-h-11 items-center rounded-lg hover:text-foreground hover:underline"
-                  >
-                    {category.title}
-                  </a>
+                    title={category.title}
+                  />
                 </div>
               )}
             </nav>

@@ -1,8 +1,14 @@
 "use client";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import { WorkspaceNotice } from "../../../../shared/record-table";
+import { ShoppingBag } from "lucide-react";
 import { useState } from "react";
-import { ArrowLeft } from "lucide-react";
-import { Component as RbacModuleWidget } from "../../../../rbac/widget";
+import { useWorkspaceHistory } from "../../../../rbac/useWorkspaceHistory";
+import {
+  Component as RbacModuleWidget,
+  type IComponentProps as WidgetProps,
+} from "../../../../rbac/widget";
+import { storyHref, checkoutPages } from "../framework/routes";
 import { orderHistory } from "./fixture";
 import { WorkspacePage } from "../shared/WorkspacePage";
 import { variant, type IComponentProps } from "./interface";
@@ -13,14 +19,32 @@ export function Component({
   empty,
   longValues,
   view,
+  orderId,
 }: IComponentProps = {}) {
   const en = language === "en";
   const [selectedId, select] = useState<string | undefined>(
-    view === "detail"
-      ? "a6df304c"
-      : view === "subscription"
-        ? "b8fa1001"
-        : undefined,
+    orderId ??
+      (view === "detail"
+        ? "a6df304c"
+        : view === "subscription"
+          ? "b8fa1001"
+          : undefined),
+  );
+  const record = useWorkspaceHistory(selectedId, (id) => {
+    select(id);
+    if (!id && selectedId)
+      requestAnimationFrame(() =>
+        document.getElementById("order-" + selectedId)?.focus(),
+      );
+  });
+  type Messages = NonNullable<
+    Extract<
+      WidgetProps,
+      { variant: "subject-me-customer-order" }
+    >["supportMessages"]
+  >;
+  const [conversations, setConversations] = useState<Record<string, Messages>>(
+    {},
   );
   const [page, setPage] = useState(0);
   const perPage = 20;
@@ -51,43 +75,53 @@ export function Component({
     );
   }
   const selected = list.find((order) => order.id === selectedId);
+  const repeatHref = selected?.checkout?.canRepeatPayment
+    ? storyHref(checkoutPages["/checkout"]) +
+      "&args=language:" +
+      language +
+      ";orderId:" +
+      selected.id
+    : undefined;
   return (
     <WorkspacePage
       variant={variant}
       path={
-        selected
+        selectedId
           ? "/rbac/subjects/orders/[ecommerce.orders.id]"
           : "/rbac/subjects/orders"
       }
       language={language}
       title={title}
       state={state}
+      list={!selectedId ? "orders" : undefined}
     >
-      {selected ? (
-        <>
-          <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
-            <button
-              autoFocus
-              type="button"
-              className={settingsFormStyles.plain}
-              onClick={() => {
-                select(undefined);
-                requestAnimationFrame(() =>
-                  document.getElementById("order-" + selected.id)?.focus(),
-                );
-              }}
-            >
-              <ArrowLeft size={16} aria-hidden />
-              {title}
-            </button>
-          </div>
-          <RbacModuleWidget
-            variant="subject-me-customer-order"
-            order={selected}
-            canOpenSupport
-            language={language}
-          />
-        </>
+      {selectedId && !selected ? (
+        <WorkspaceNotice
+          icon={ShoppingBag}
+          role="alert"
+          title={en ? "Order unavailable." : "Заказ недоступен."}
+          action={{
+            label: en ? "All orders" : "Все заказы",
+            onClick: () => {
+              record(undefined);
+              select(undefined);
+            },
+          }}
+        />
+      ) : selected ? (
+        <RbacModuleWidget
+          variant="subject-me-customer-order"
+          order={selected}
+          repeatHref={repeatHref}
+          supportMessages={conversations[selected.id]}
+          onMessage={(message) =>
+            setConversations((prev) => ({
+              ...prev,
+              [selected.id]: [...(prev[selected.id] ?? []), message],
+            }))
+          }
+          language={language}
+        />
       ) : (
         <>
           <RbacModuleWidget
@@ -97,7 +131,10 @@ export function Component({
             detailHrefs={Object.fromEntries(
               rows.map((o) => [o.id, "#order-" + o.id]),
             )}
-            onOpen={select}
+            onOpen={(id) => {
+              record(id);
+              select(id);
+            }}
           />
           {list.length > perPage && (
             <nav

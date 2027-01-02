@@ -5,8 +5,9 @@ const heading = "mb-4 text-xl font-semibold tracking-tight";
 export function Component({
   language = "ru",
   title,
-  backLink,
   action,
+  tabs,
+  walletHeader,
   userName,
   notice,
   selector,
@@ -28,22 +29,29 @@ export function Component({
       data-model="widget"
       data-variant="content-wallet-accounts"
       lang={language}
-      className={
-        "mx-auto w-full min-w-0 max-w-7xl px-4 py-8 text-foreground [overflow-wrap:anywhere] sm:px-6 lg:px-8 " +
-        (backLink ? "space-y-3" : "space-y-6")
-      }
+      className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-8 text-foreground [overflow-wrap:anywhere] sm:px-6 lg:px-8"
     >
-      <header className="flex min-w-0 flex-wrap items-center justify-between gap-4">
-        <div className="grid min-w-0 justify-items-start gap-1">
-          {backLink}
-          <h1 className="text-3xl leading-9 font-semibold tracking-tight">
-            {title ?? (en ? "Personal accounts" : "Личные счета")}
-          </h1>
-          {userName && (
-            <p className="mt-2 text-sm text-muted-foreground">{userName}</p>
-          )}
-        </div>
-        {action}
+      <header
+        className={
+          tabs
+            ? "min-w-0 rounded-2xl border border-border bg-card sticky top-20 z-10 [@media(max-height:640px)]:static"
+            : undefined
+        }
+      >
+        {walletHeader ?? (
+          <div className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-3">
+            <div className="grid min-w-0 justify-items-start gap-1">
+              <h1 className="text-3xl leading-9 font-semibold tracking-tight">
+                {title ?? (en ? "Money" : "Деньги")}
+              </h1>
+              {userName && (
+                <p className="mt-2 text-sm text-muted-foreground">{userName}</p>
+              )}
+            </div>
+            {action}
+          </div>
+        )}
+        {tabs}
       </header>
       {notice || children || (
         <>

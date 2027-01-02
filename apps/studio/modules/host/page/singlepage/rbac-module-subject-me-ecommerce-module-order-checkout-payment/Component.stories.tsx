@@ -3,9 +3,13 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-ecommerce-module-order-checkout-payment",
-  title:
-    "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Ecommerce/Order/Checkout/Payment",
+  title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Checkout/Payment",
   component: Page,
+  argTypes: {
+    cartQuantity: { control: "number" },
+    orderId: { control: "text" },
+    language: { control: "text" },
+  },
   parameters: {
     layout: "fullscreen",
   },

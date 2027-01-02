@@ -1,0 +1,24 @@
+{
+  "componentName": "rbac.subject",
+  "pageName": "rbac",
+  "variantName": "ecommerce-module-order-create-default",
+  "nodeId": null,
+  "variantNodeId": null,
+  "syncStatus": "not-created",
+  "metadataFile": "figma.json",
+  "metadata": {
+    "singlepagestartup.studio.blockId": "rbac.subject.ecommerce-module-order-create-default",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "rbac/subject/singlepage/ecommerce-module/order/create-default",
+    "sps.source.module": "rbac",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "subject",
+    "sps.source.variant": "ecommerce-module-order-create-default",
+    "sps.code.component": "apps/studio/modules/rbac/subject/singlepage/ecommerce-module/order/create-default/Component.tsx",
+    "sps.code.story": "apps/studio/modules/rbac/subject/singlepage/ecommerce-module/order/create-default/Component.stories.tsx",
+    "sps.figma.component": "rbac.subject",
+    "sps.figma.variant": "ecommerce-module-order-create-default",
+    "sps.contractVersion": "0.1.0"
+  },
+  "imports": []
+}

@@ -1,12 +1,9 @@
-import type { IComponentProps as IEcommerceModuleWidgetProps } from "../../../../ecommerce/widget";
-
+import type { IComponentProps as SubjectProps } from "../../../subject";
 export const variant = "subject-me-ecommerce-module-deposit-find" as const;
-
 export interface IComponentProps extends Omit<
-  Extract<IEcommerceModuleWidgetProps, { variant: "deposit-find" }>,
+  Extract<SubjectProps, { variant: "ecommerce-module-order-create-default" }>,
   "variant"
 > {
   variant?: typeof variant;
 }
-
 export interface IComponentPropsExtended extends IComponentProps {}

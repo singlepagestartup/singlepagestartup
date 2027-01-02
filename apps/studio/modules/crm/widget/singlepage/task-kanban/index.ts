@@ -1,3 +1,6 @@
 export { Component } from "./Component";
-export type { IComponentProps, IComponentPropsExtended } from "./interface";
-export { variant } from "./interface";
+export {
+  variant,
+  type IComponentProps,
+  type IComponentPropsExtended,
+} from "./interface";

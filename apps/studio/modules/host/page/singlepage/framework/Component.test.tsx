@@ -154,8 +154,14 @@ describe("Module-owned Framework pages", () => {
   });
   for (const { path, variant, action, photos } of [
     {
+      path: "/rbac/subject/authentication/select-method",
+      variant: "rbac-module-subject-me-authentication-select-method",
+      action: "Войти",
+      photos: 1,
+    },
+    {
       path: "/rbac/subject/authentication/email-and-password",
-      variant: "rbac-module-subject-me-authentication-select-method-split",
+      variant: "rbac-module-subject-me-authentication-select-method",
       action: "Войти",
       photos: 1,
     },
@@ -187,8 +193,9 @@ describe("Module-owned Framework pages", () => {
       language: "ru",
     });
     expect(html).toContain("Пополнить счёт");
-    expect(html).toContain("/rbac/subjects/billing-module/wallets");
-    expect(html).toContain("0,01 ₽");
-    expect(html).toContain("Демо-банк #448");
+    expect(html).toContain("/rbac/subjects/money");
+    expect(html).toMatch(/1\s000 ₽/);
+    expect(html).toContain("Банк А");
+    expect(html).toContain("Банк Б");
   });
 });

@@ -1,6 +1,6 @@
 {
   "id": "rbac-module-subject-me-settings",
-  "title": "Account settings",
+  "title": "Account",
   "layer": "singlepage",
   "state": "draft",
   "description": "Host page recipe for the /rbac/subjects/settings route.",
@@ -12,6 +12,18 @@
     {
       "id": "host.layout.website",
       "path": "../../../layout/singlepage/website"
+    },
+    {
+      "id": "host.layout.profile",
+      "path": "../../../layout/singlepage/profile"
+    },
+    {
+      "id": "host.widget.profile-navigation",
+      "path": "../../../widget/singlepage/profile-navigation"
+    },
+    {
+      "id": "rbac.widget.subject-me-profile-navigation",
+      "path": "../../../../rbac/widget/singlepage/subject-me-profile-navigation"
     },
     {
       "id": "rbac.widget.subject-me-profile-settings",

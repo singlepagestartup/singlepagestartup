@@ -6,6 +6,8 @@ export const variant = "checkout-payment-default";
 export interface OrderCheckoutPaymentDefaultProps {
   variant?: "checkout-payment-default";
   initialMethod: PaymentMethod;
+  onBack?: () => void;
+  onConfirm?: () => void;
   agreementLabel: string;
   actionLabel: string;
   backLabel: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
-import type { IComponentProps, SocialChatSettingsProps } from "./interface";
+import type { IComponentProps } from "./interface";
 export type { SocialChatSettingsProps } from "./interface";
 
 import { Component as SharedIcon } from "../../../../shared/icon";
@@ -22,11 +22,6 @@ import {
   ChatImagePicker,
   ChatParticipantPicker,
 } from "../list-default/ChatControls";
-import type {
-  SocialThreadListDefaultProps,
-  SocialPreviewProfile,
-} from "../list-default/Component";
-import type { SocialPreviewAttachment } from "../../../widget/singlepage/chat-overview-default/utils";
 interface IModuleIconProps extends SVGProps<SVGSVGElement> {
   size?: number;
 }

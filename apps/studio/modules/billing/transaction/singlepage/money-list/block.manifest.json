@@ -1,0 +1,27 @@
+{
+  "id": "billing.transaction.money-list",
+  "title": "История кошелька",
+  "description": "Зачисления, списания и обмен валют.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "billing",
+    "entityType": "model",
+    "entity": "transaction",
+    "variant": "money-list"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "billing.transaction",
+    "pageName": "billing",
+    "variantName": "money-list",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

@@ -22,24 +22,16 @@ const pages = {
   ],
   publications: [
     "rbac-module-subject-me-blog-module-publication-workspace",
-    "Мои публикации",
-    "My publications",
+    "Статьи",
+    "Articles",
   ],
-  settings: [
-    "rbac-module-subject-me-settings",
-    "Настройки аккаунта",
-    "Account settings",
-  ],
+  settings: ["rbac-module-subject-me-settings", "Аккаунт", "Account"],
   topup: [
     "ecommerce-module-product-slug",
     "Пополнить счёт",
-    "Top up your RUB wallet",
+    "Top up your wallet",
   ],
-  wallets: [
-    "rbac-module-subject-me-wallet-accounts",
-    "Личные счета",
-    "Personal accounts",
-  ],
+  wallets: ["rbac-module-subject-me-money", "Деньги", "Money"],
   chats: ["social-module-chat-list", "Чаты", "Chats"],
   orders: ["rbac-module-subject-me-customer-orders", "Заказы", "Orders"],
 };
@@ -87,9 +79,43 @@ async function openExample(story, example = "default", args = "") {
   await main.locator("h1").waitFor();
   await page.evaluate(() => document.fonts.ready);
 }
+async function exerciseFaq() {
+  await openExample("framework");
+  const item = main.locator('[data-variant="content-faq"] details').first();
+  const question = item.locator("summary");
+  const answer = item.locator("summary + div");
+  const lineWidth = () =>
+    answer.evaluate((node) => getComputedStyle(node).borderTopWidth);
+  assert.equal(await lineWidth(), "0px");
+  await question.click();
+  await answer.waitFor();
+  assert.equal(await lineWidth(), "1px");
+  assert.equal(
+    await answer.evaluate((node) => getComputedStyle(node).borderTopColor),
+    await question
+      .locator(":scope > span")
+      .last()
+      .evaluate((node) => getComputedStyle(node).backgroundColor),
+  );
+  await question.press("Enter");
+  await answer.waitFor({ state: "hidden" });
+  assert.equal(await lineWidth(), "0px");
+}
+
 async function exerciseProductAndArticle() {
   await openExample("ecommerce-module-product-slug");
   await checkLayout();
+  const care = main.getByRole("heading", { name: "Caring for your mug" });
+  await care.waitFor();
+  const inset = await care.evaluate((heading) => {
+    const card = heading.closest(
+      '[data-relation="products-to-website-builder-module-widgets"]',
+    );
+    return (
+      heading.getBoundingClientRect().left - card.getBoundingClientRect().left
+    );
+  });
+  assert(inset >= 20, "Product text needs space inside the widget card");
   await button("Show gallery image 2").click();
   await main.getByText("Gift box", { exact: false }).first().click();
   await button("Increase quantity").click();
@@ -116,7 +142,24 @@ async function exerciseProductAndArticle() {
   assert.equal(await main.locator("h1").innerText(), "Website development");
   assert.match(await purchase.innerText(), /\$4,999/);
 
+  await openExample("blog-module-article-slug");
+  assert.equal(await role("link", "All articles").count(), 0);
   await openExample("rbac-module-subject-me-blog-module-publication-editor");
+  assert.equal(await button("Articles").count(), 0);
+  assert.equal(await role("link", "Articles").count(), 0);
+  const controls = main.locator('[data-slot="content-with-sidebar"] > aside');
+  assert(
+    await controls.evaluate((panel) => {
+      const parent = panel.parentElement.getBoundingClientRect();
+      const box = panel.getBoundingClientRect();
+      return (
+        box.bottom <= parent.bottom + 1 &&
+        panel.scrollHeight <= panel.clientHeight + 1 &&
+        getComputedStyle(panel).maxHeight === "none" &&
+        getComputedStyle(panel).overflowY === "visible"
+      );
+    }),
+  );
   assert(await role("radio", "Paid blocks").isChecked());
   await button("Preview").click();
   await role("tab", "Guest").click();
@@ -129,7 +172,7 @@ async function exerciseProductAndArticle() {
   );
   await role("tab", "With access").click();
   await main.getByText("Pre-release checklist", { exact: true }).waitFor();
-  await button("Back to editing").click();
+  await button("Edit article").click();
   await button("Make block public 2").click();
   assert(await role("radio", "Public article").isChecked());
 }
@@ -899,7 +942,13 @@ async function checkEmptyCollection(label) {
       const title = document.querySelector("main h1");
       const text = node.querySelector("h2");
       const style = getComputedStyle(text);
+      const card = node.closest("section");
+      const panel = getComputedStyle(card);
       return (
+        panel.borderRadius === "16px" &&
+        panel.borderTopWidth === "1px" &&
+        panel.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        style.textAlign === "center" &&
         style.color !== getComputedStyle(title).color &&
         Number(style.fontWeight) <= 500 &&
         parseFloat(style.fontSize) <
@@ -908,6 +957,470 @@ async function checkEmptyCollection(label) {
       );
     }),
   );
+  await checkLayout();
+}
+
+async function exerciseStore() {
+  const view = (story) => open("companies", story, "en");
+  const field = (name) => main.getByLabel(name, { exact: true });
+  const choose = async (label, option, search) => {
+    await role("combobox", label).click();
+    if (search) await page.locator("[cmdk-input]").fill(search);
+    await page.getByRole("option", { name: option }).click();
+  };
+  await view("product-create");
+  const block = (name) => main.locator('[data-ds-block="' + name + '"]');
+  await block("ecommerce.product.store-form").waitFor();
+  await block("ecommerce.attribute.store-select").waitFor();
+  await field("Name").fill("Test illustration");
+  await field("Search title").fill("Portfolio illustrations");
+  const seo = main.locator('fieldset[aria-label="SEO"]');
+  await seo.getByLabel("Russian", { exact: true }).click();
+  await field("Search title").fill("Иллюстрации для портфолио");
+  await seo.getByLabel("English", { exact: true }).click();
+  assert.equal(
+    await field("Search title").inputValue(),
+    "Portfolio illustrations",
+  );
+  await field("Calculate by formula").check();
+  await field("Quantity").fill("12");
+  assert.match(await main.locator("output").last().innerText(), /1,200/);
+  await field("Test unit price").fill("2.50");
+  assert.match(await main.locator("output").last().innerText(), /30/);
+  assert.equal(await field("Unit price").inputValue(), "");
+  await field("Unit price").fill("15");
+  await button("Add currency").click();
+  await field("Unit price").last().fill("9.50");
+  assert.equal(await field("Test unit price").count(), 0);
+  await field("Quantity").fill("4");
+  assert.match(await main.locator("output").last().innerText(), /60/);
+  await button("New category").click();
+  await block("ecommerce.category.store-form").waitFor();
+  await field("Name").fill("Custom category");
+  await button("Save").click();
+  await button("New attribute").click();
+  await block("ecommerce.attribute.store-form").waitFor();
+  await block("ecommerce.attribute-key.store-select").waitFor();
+  await button("New key").click();
+  await block("ecommerce.attribute-key.store-form").waitFor();
+  await field("Name").fill("Palette");
+  await button("Save").click();
+  await field("Palette").fill("Warm");
+  await button("Save").click();
+  await button("Save offer").click();
+  await role("heading", "Test illustration").waitFor();
+  await main.getByText("Warm", { exact: true }).waitFor();
+  await main.getByText("Custom category", { exact: true }).first().waitFor();
+  assert.equal(await main.getByText("Orders with this product").count(), 0);
+  await checkLayout();
+  await button("Edit offer").click();
+  assert.equal(await field("Unit price").last().inputValue(), "9.50");
+  assert.equal(
+    await field("Search title").inputValue(),
+    "Portfolio illustrations",
+  );
+  await choose("Offer type", "Currency exchange");
+  await field("Buy rate").fill("98");
+  await field("Sell rate").fill("97");
+  await button("Save offer").click();
+  await role("alert")
+    .filter({ hasText: "Check the buy and sell rates." })
+    .waitFor();
+  await field("Sell rate").fill("99");
+  await button("Save offer").click();
+  await main.getByText("1 USD · 98 / 99 RUB").waitFor();
+  await checkLayout();
+
+  await view("product-detail");
+  await button("Show next gallery image").click();
+  await main
+    .locator('[aria-label="Show gallery image 2"][aria-current="true"]')
+    .waitFor();
+  await button("Show previous gallery image").click();
+  await main
+    .locator('[aria-label="Show gallery image 1"][aria-current="true"]')
+    .waitFor();
+  await view("orders");
+  const summary = button(/Набор открыток.*2/);
+  await summary.hover();
+  await page.getByText("Order items", { exact: true }).waitFor();
+  await page.mouse.move(0, 0);
+  await button(/ЗК-514/).click();
+  const lines = main.getByRole("table");
+  assert.equal(await lines.locator("tbody tr").count(), 3);
+  assert.equal(await lines.locator("tbody img").count(), 3);
+  assert.match(await lines.innerText(), /2,400/);
+  await main
+    .getByText(/15,700/)
+    .first()
+    .waitFor();
+  await checkLayout();
+
+  const chat = main.locator('[data-module="social"][data-model="thread"]');
+  const send = async (text) => {
+    await chat.locator("textarea").fill(text);
+    await chat.locator("textarea").press("Enter");
+    await chat.getByRole("log").getByText(text, { exact: true }).waitFor();
+  };
+  await main.locator("summary").getByText("INV-514", { exact: true }).click();
+  await main.getByText("Wallet", { exact: true }).waitFor();
+  await main.getByText("TX-514", { exact: true }).waitFor();
+  await main.getByText("RC-514", { exact: true }).click();
+  await checkLayout();
+  await button("Change status").click();
+  await choose("Order status", "Packaging");
+  await button("Save status").click();
+  await main.getByText("Packaging", { exact: true }).waitFor();
+  await chat.locator('input[type="file"]').setInputFiles({
+    name: "order-note.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Ready to ship"),
+  });
+  await send("Your order is being packed");
+  await page.goBack();
+  await button(/ЗК-411/).click();
+  await main.locator("summary").getByText("INV-411", { exact: true }).waitFor();
+  assert.equal(
+    await chat.getByRole("log").getByText("Your order is being packed").count(),
+    0,
+  );
+  assert.equal(await main.locator('[data-model="transaction"]').count(), 0);
+  await page.goBack();
+  await button(/ЗК-514/).click();
+  await chat.getByRole("log").getByText("Your order is being packed").waitFor();
+  const attachment = chat.locator('a[download="order-note.txt"]');
+  await attachment.waitFor();
+  assert.equal(
+    await attachment.evaluate(async (link) => (await fetch(link.href)).text()),
+    "Ready to ship",
+  );
+  await main.getByText("Packaging", { exact: true }).waitFor();
+  await view("employees");
+  await button(/Мария Волкова/).click();
+  await send("Please check the cover");
+  await page.goBack();
+  await button(/Игорь Орлов/).click();
+  await role("heading", "Employee chat").waitFor();
+  assert.equal(
+    await chat.getByRole("log").getByText("Please check the cover").count(),
+    0,
+  );
+  await page.goBack();
+  await button(/Мария Волкова/).click();
+  await chat.getByRole("log").getByText("Please check the cover").waitFor();
+  await checkLayout();
+
+  await view("task-create");
+  await field("Task title").fill("Print proofs");
+  await field("Description").fill("Select two designs");
+  await choose("Task source", "Existing order");
+  await choose("Order", /418-02/, "418");
+  await button("Select · Task chat participants").click();
+  await page.locator("[cmdk-input]").fill("Игорь");
+  await page.getByRole("option", { name: /Игорь Орлов/ }).click();
+  await page.keyboard.press("Escape");
+  await button("Save task").click();
+  await main.getByText("Select two designs", { exact: true }).waitFor();
+  const thread = main.locator('[data-module="social"][data-model="thread"]');
+  await thread.locator("textarea").fill("Proofs are ready");
+  await thread.locator("textarea").press("Enter");
+  await thread
+    .getByRole("log")
+    .getByText("Proofs are ready", { exact: true })
+    .waitFor();
+  await button("Edit task").click();
+  assert.equal(await field("Task title").inputValue(), "Print proofs");
+  await field("Task title").fill("Final proofs");
+  await button("Save task").click();
+  await role("heading", "Final proofs").waitFor();
+  await thread
+    .getByRole("log")
+    .getByText("Proofs are ready", { exact: true })
+    .waitFor();
+  await checkLayout();
+}
+
+async function exerciseMoney() {
+  await open("wallets");
+  await role("heading", "Деньги").waitFor();
+  assert.equal(await role("table", "Все кошельки").getByRole("row").count(), 5);
+  assert.equal(await role("navigation", "Разделы счёта").count(), 0);
+  await button(/Личный счёт.*4821/).click();
+  await role("heading", "Личный счёт").waitFor();
+  const header = main.locator(
+    '[data-variant="content-wallet-accounts"] header',
+  );
+  assert.equal(await header.locator("code").innerText(), "4821");
+  assert.equal(await header.locator("[aria-haspopup]").count(), 0);
+  await button("Настройки счёта").click();
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await button("Обмен").click();
+  const exchangeTitle = main.locator("h2").first();
+  await exchangeTitle.waitFor();
+  const cardBox = await header.boundingBox();
+  const titleBox = await exchangeTitle.boundingBox();
+  assert.ok(titleBox.y >= cardBox.y + cardBox.height);
+  await button("Баланс").click();
+  const balance = role("region", "Остаток счёта");
+  await button(/USD Доллар/).click();
+  assert.match(await balance.innerText(), /1\s240,00 USD/);
+  await button(/RUB Российский рубль/).click();
+  assert.match(await balance.innerText(), /126\s480,50 RUB/);
+  await button("Перевести").click();
+  await role("heading", "Условия перевода").waitFor();
+  await main.getByLabel("Основание").fill("Проверка перевода");
+  await button("Получить котировку").click();
+  await button("Подтвердить").click();
+  await role("article", "Квитанция").waitFor();
+  await button("Транзакции").click();
+  await button(/Проверка перевода/).waitFor();
+  const active = role("navigation", "Разделы счёта").locator(
+    '[aria-current="page"]',
+  );
+  assert.equal(await active.innerText(), "Транзакции");
+  const marker = active.locator("span[aria-hidden]");
+  assert.equal(
+    await marker.evaluate((node) => getComputedStyle(node).height),
+    "4px",
+  );
+  assert.equal(await header.locator("code").innerText(), "4821");
+  await button("Все кошельки").click();
+  await expectFocus(button(/Личный счёт.*4821/));
+  await button(/Резервный счёт.*2064/).click();
+  await role("heading", "Резервный счёт").waitFor();
+  assert.equal(await header.locator("code").innerText(), "2064");
+  await button("Транзакции").click();
+  await role("heading", "Операций пока нет.").waitFor();
+  assert.equal(await button(/Проверка перевода/).count(), 0);
+  await button("Все кошельки").click();
+  await button(/Личный счёт.*4821/).click();
+  await button("Транзакции").click();
+  await button(/Проверка перевода/).click();
+  await role("heading", /Квитанция №/).waitFor();
+  await checkLayout();
+  await openExample(
+    pages.wallets[0],
+    "transactions",
+    "language:en;walletId:7819",
+  );
+  await role("heading", "Savings").waitFor();
+  await role("heading", "No transactions yet.").waitFor();
+  await button("All wallets").click();
+  await button(/Personal account.*4821/).waitFor();
+  await open("wallets", "transaction", "en");
+  await role("heading", "Receipt #0418").waitFor();
+  await open("wallets", "unavailable-transaction", "en");
+  await role("alert", "").getByText("Transaction unavailable.").waitFor();
+  await button("All transactions").click();
+  await role("heading", "No transactions yet.").waitFor();
+  await open("wallets", "transfer-without-bank", "en");
+  await button("Open account settings").click();
+  await button("Connect bank").waitFor();
+  await checkLayout();
+}
+
+async function exerciseOrderProduct() {
+  await open("orders", "default", "en");
+  await role("link", /Order #a6df304c/).click();
+  const planner = main.locator(
+    '[data-ds-block="ecommerce.product.cart-default"][data-id="planner"]',
+  );
+  await planner.getByText("₽890 each").waitFor();
+  await planner.getByText("Qty: 1").waitFor();
+  await planner.getByText("890 ₽", { exact: true }).waitFor();
+  assert.equal(await planner.getByRole("button").count(), 0);
+  assert.equal(
+    await main.getByText(/(?:Product|Price) unavailable/).count(),
+    0,
+  );
+  const href = await planner.locator("a").last().getAttribute("href");
+  const args = new URL(href, base).searchParams.get("args");
+  assert.match(args, /productSlug:daily-planner/);
+  await checkLayout();
+  await openExample("ecommerce-module-product-slug", "default", args);
+  await role("heading", "Daily planner").waitFor();
+  await main
+    .locator("#product-purchase")
+    .getByText("₽890", { exact: true })
+    .waitFor();
+  await checkLayout();
+}
+
+async function exerciseCartCheckout() {
+  const checkout = "rbac-module-subject-me-ecommerce-module-order-checkout";
+  await openExample(checkout);
+  await page.getByRole("button", { name: "Open cart", exact: true }).click();
+  const cart = page.getByRole("dialog");
+  await cart
+    .getByRole("button", { name: "Increase Technical Consulting quantity" })
+    .click();
+  const href = await cart
+    .getByRole("link", { name: "Proceed to checkout" })
+    .getAttribute("href");
+  assert.match(href, /-checkout--default&args=.*cartQuantity:2/);
+  const args = new URL(href, base).searchParams.get("args");
+  for (const step of ["", "-payment", "-confirmation"]) {
+    await openExample(checkout + step, "default", args);
+    assert.equal(
+      await main.locator('[data-ds-block="host.layout.profile"]').count(),
+      0,
+    );
+    await main.getByText("$450", { exact: true }).first().waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Open cart", exact: true })
+        .innerText(),
+      step === "-confirmation" ? "" : "2",
+    );
+    await checkLayout();
+  }
+}
+
+async function exerciseProfile(width) {
+  const nav = role("navigation", "Account navigation");
+  await open("settings", "privacy", "en");
+  assert.deepEqual(await nav.getByRole("link").allTextContents(), [
+    "Profile",
+    "Sign-in methods",
+    "Money",
+    "Orders",
+    "Data and privacy",
+  ]);
+  assert.equal(
+    await nav.locator('[aria-current="page"]').textContent(),
+    "Data and privacy",
+  );
+  const account = page.getByRole("button", { name: "Alex, Account menu" });
+  await account.click();
+  const menu = page.getByRole("menu");
+  const items = menu.getByRole("menuitem");
+  const identity = items.first();
+  await identity.getByText("Public profile").waitFor();
+  assert.match(await identity.innerText(), /alex@example.com/);
+  const publicLink = new URL(await identity.getAttribute("href"), base);
+  assert(
+    publicLink.searchParams
+      .get("path")
+      .endsWith("social-module-profile-slug-author--profile"),
+  );
+  assert(!publicLink.href.includes("example.com"));
+  assert.deepEqual((await items.allInnerTexts()).slice(1), [
+    "Companies",
+    "Articles",
+    "Orders",
+    "Chats",
+    "Account",
+    "Sign out",
+  ]);
+  for (const [label, key] of [
+    ["Companies", "companies"],
+    ["Articles", "publications"],
+    ["Orders", "orders"],
+    ["Chats", "chats"],
+    ["Account", "settings"],
+  ]) {
+    const target = menu.getByRole("menuitem", { name: label, exact: true });
+    assert.equal(await target.getAttribute("target"), "_top");
+    assert(
+      (await target.getAttribute("href")).endsWith(
+        pages[key][0] + "--default&args=language:en",
+      ),
+    );
+  }
+  await page.keyboard.press("Escape");
+  await openExample(
+    "social-module-profile-slug-author",
+    "profile",
+    publicLink.searchParams.get("args"),
+  );
+  await role("heading", "Alex").waitFor();
+  await main.getByText("@alex").waitFor();
+  assert(!(await main.innerText()).includes("alex@example.com"));
+  await checkLayout();
+  await open("settings", "member", "en");
+  await account.click();
+  await menu.waitFor();
+  assert.deepEqual((await items.allInnerTexts()).slice(1), [
+    "Companies",
+    "Orders",
+    "Chats",
+    "Account",
+    "Sign out",
+  ]);
+  await page.keyboard.press("Escape");
+  for (const key of ["chats", "publications"]) {
+    await open(key, "default", "en");
+    assert.equal(await nav.count(), 0);
+    await checkLayout();
+  }
+  await open("orders", "default", "en");
+  assert.equal(
+    await nav.locator('[aria-current="page"]').innerText(),
+    "Orders",
+  );
+  assert.equal(await button(/receipt|Repeat order/i).count(), 0);
+  const orderId = "SPS-2026-1042";
+  await role("link", /Order #SPS-2026-1042/).click();
+  await button("Repeat order").click();
+  const checkout = await role("link", "Continue to checkout").getAttribute(
+    "href",
+  );
+  assert(checkout.endsWith("orderId:" + orderId));
+  await openExample(
+    "rbac-module-subject-me-ecommerce-module-order-checkout",
+    "default",
+    new URL(checkout, base).searchParams.get("args"),
+  );
+  await role("heading", /SPS-2026-1042/).waitFor();
+  assert.equal(
+    await main.locator('[data-ds-block="host.layout.profile"]').count(),
+    0,
+  );
+  await checkLayout();
+  await open("settings", "privacy", "en");
+  await main.getByText("Before you share a file").waitFor();
+  assert.equal(await main.locator("details").count(), 0);
+  await open("orders", "subscription", "en");
+  await button("Turn off auto-renewal").waitFor();
+  const log = role("log", "Messages");
+  const input = main.locator("textarea");
+  await input.fill("When is the next payment?");
+  await input.press("Enter");
+  await log.getByText("When is the next payment?").waitFor();
+  if (width < 610) await button("Discussions").click();
+  await button("New discussion").click();
+  await role("textbox", "Discussion title").fill("Terms");
+  await button("Create").click();
+  await role("heading", "Terms").waitFor();
+  assert.equal(await log.getByText("When is the next payment?").count(), 0);
+  if (width < 610) await button("Discussions").click();
+  await button(/Main conversation/).click();
+  await log.getByText("When is the next payment?").waitFor();
+  await checkLayout();
+  await open("companies", "task-detail", "en");
+  const responders = role("group", "Active responder");
+  assert.equal(await responders.getByRole("radio").count(), 2);
+  assert(await role("radio", "Ассистент студии").isChecked());
+  await input.fill("Review the cover");
+  await role("radio", "Мария Волкова").check();
+  assert.equal(await input.inputValue(), "Review the cover");
+  await main.getByText("Responding · Мария Волкова").waitFor();
+  await input.press("Enter");
+  await log.getByText("Review the cover").waitFor();
+  await input.fill("Unsent follow-up");
+  await button("Activity").click();
+  await main.getByText(/Started responding/).waitFor();
+  await button("Chat").click();
+  assert.equal(await input.inputValue(), "Unsent follow-up");
+  await log.getByText("Review the cover").waitFor();
+  assert(await role("radio", "Мария Волкова").isChecked());
+  await checkLayout();
+  await open("companies", "company-balance", "en");
+  assert.equal(await nav.count(), 0);
+  const sections = role("navigation", "Account sections");
+  await sections.getByRole("button", { name: "Transactions" }).click();
+  await sections.getByRole("button", { name: "Account settings" }).click();
+  await sections.getByRole("button", { name: "Balance" }).click();
   await checkLayout();
 }
 
@@ -921,32 +1434,58 @@ async function exercise(width) {
   await role("navigation", "Настройки компании").waitFor();
   await role("heading", "Настройки магазина").waitFor();
   await checkLayout();
-  await button("Компании").click();
+  await page.goBack();
   await button(/Летняя мастерская/).press("Enter");
-  await button("Компании").click();
+  await page.goBack();
   await expectFocus(button(/Летняя мастерская/));
 
   await open("orders", "empty");
   await checkEmptyCollection("Заказов пока нет.");
   await open("orders");
-  assert.equal(await role("list", "Заказы").getByRole("link").count(), 2);
+  assert.equal(await role("list", "Заказы").getByRole("link").count(), 6);
   await role("link", /Заказ №43db82a7.*Маркетинговая стратегия/).press("Enter");
   await main.getByText("Разбор кампании", { exact: true }).waitFor();
-  await button("Заказы").click();
+  const campaignLine = main.locator(
+    '[data-ds-block="ecommerce.product.cart-default"][data-id="review"]',
+  );
+  await campaignLine.getByText("1 500 ₽ за шт.", { exact: true }).waitFor();
+  await campaignLine.getByText("2 шт.", { exact: true }).waitFor();
+  await campaignLine.getByText("3 000 ₽", { exact: true }).waitFor();
+  const question = "Какие каналы включены в разбор?";
+  const customerChat = main.locator(
+    '[data-ds-block="social.widget.chat-overview-default"]',
+  );
+  await customerChat.locator("textarea").fill(question);
+  await customerChat.locator("textarea").press("Enter");
+  await customerChat.getByRole("log").getByText(question).waitFor();
+  await page.goBack();
   await expectFocus(role("link", /Заказ №43db82a7/));
   await role("link", /Заказ №a6df304c/).press("Enter");
   await button("Скачать чек").waitFor();
-  await main.getByText("890 ₽").waitFor();
-  await button("Заказы").click();
+  await main.locator("dl").getByText("890 ₽", { exact: true }).waitFor();
+  assert.equal(await customerChat.getByText(question).count(), 0);
+  await page.goBack();
   await expectFocus(role("link", /Заказ №a6df304c/));
+  await role("link", /Заказ №43db82a7/).press("Enter");
+  await customerChat.getByRole("log").getByText(question).waitFor();
 
   await open("chats");
+  const chatView = (part) =>
+    main.locator(
+      '[data-ds-block="rbac.subject.social-module-profile-chat-' +
+        part +
+        '-default"] [data-ds-block="social.chat.chat-' +
+        part +
+        '-default"]',
+    );
+  await chatView("list").waitFor();
   const search = role("searchbox", "Поиск чатов");
   await search.fill("нет такой беседы");
   await button("Сбросить поиск").click();
   await search.fill("без названия");
   await button(/Чат без названия/).press("Enter");
   await role("heading", "Без названия").waitFor();
+  await chatView("overview").waitFor();
   await main.getByText("Сообщений пока нет").waitFor();
   const thread = main.locator(
     '[data-module="social"][data-model="thread"][data-variant][data-id]',
@@ -981,6 +1520,30 @@ async function exercise(width) {
     assert.equal(await search.inputValue(), "Разраб");
   } else assert(await search.isVisible());
 
+  await openExample(
+    "ecommerce-module-product-slug",
+    "deposit",
+    "showComposition:true",
+  );
+  const composition = page.getByRole("navigation", {
+    name: "Deposit composition",
+  });
+  await composition.getByText("billing.wallet.deposit-option").waitFor();
+  assert.match(await composition.innerText(), /stores-to-products/);
+  const links = await composition
+    .getByRole("link")
+    .evaluateAll((items) =>
+      items.map(
+        (item) =>
+          new URL(item.href).searchParams.get("path").split("/story/")[1],
+      ),
+    );
+  const { entries } = await (
+    await page.request.get(new URL("index.json", base).href)
+  ).json();
+  assert.equal(links.length, 8);
+  for (const id of links) assert(entries[id], id);
+  await checkLayout();
   await open("topup");
   const deposit = main.locator('[data-variant="deposit-find"]');
   const add = deposit.getByRole("button", {
@@ -988,35 +1551,69 @@ async function exercise(width) {
     exact: true,
   });
   const amount = deposit.getByRole("textbox", { name: /^Сумма/ });
-  assert.equal(await amount.inputValue(), "0.01");
+  assert.equal(await amount.inputValue(), "1000");
+  const receipt = deposit.locator("aside");
+  const direct = receipt.getByRole("button", { name: "Перейти к оплате" });
+  assert(
+    await receipt
+      .getByRole("button", { name: "Добавить в корзину" })
+      .isVisible(),
+  );
+  assert.equal(await deposit.locator("details,select").count(), 0);
+  await deposit.getByRole("radio", { name: "Банк Б" }).check();
+  assert.equal(await amount.inputValue(), "1000");
+  assert.match(await receipt.innerText(), /9157/);
+  assert.equal(
+    await deposit.getByRole("radio", { name: /Накопления/ }).count(),
+    0,
+  );
+  await deposit.getByRole("radio", { name: "PayKeeper" }).check();
+  await direct.click();
+  const review = page.getByRole("dialog", { name: "Проверка платежа" });
+  assert.match(await review.innerText(), /Банк Б · PayKeeper/);
+  await page.keyboard.press("Escape");
+  await deposit.getByRole("radio", { name: "Банк А" }).check();
+  await deposit.getByRole("radio", { name: /Накопления/ }).check();
+  await deposit
+    .getByRole("button", { name: "500 ₽", exact: true })
+    .press("Enter");
+  assert.equal(await amount.inputValue(), "500");
+  assert.match(await deposit.innerText(), /84\s500,00\s₽/u);
+  await checkLayout();
   await amount.fill("0");
+  assert(await direct.isDisabled());
   assert(await add.isDisabled());
   await amount.fill("720,50");
   assert.match(await main.innerText(), /720,50\s₽/);
   await add.click();
   const cart = page.getByRole("dialog", { name: "Корзина" });
+  assert.match(await cart.innerText(), /Банк А · PayKeeper/);
   await cart.getByRole("button", { name: "Закрыть" }).click();
+  assert(await receipt.getByRole("radio", { name: "PayKeeper" }).isDisabled());
   await page.locator('[data-ds-block="ecommerce.cart.button-default"]').click();
   await cart.getByRole("button", { name: "Удалить" }).click();
   await cart.waitFor({ state: "hidden" });
-  await deposit.getByText("Купить в один шаг", { exact: true }).click();
-  await role("combobox", "Счёт для зачисления").selectOption("4821");
-  assert.equal(
-    await role("combobox", "Счёт для зачисления").inputValue(),
-    "4821",
-  );
-  await button("Перейти к оплате").click();
-  await main.getByText(/В этом примере платёж не отправляется/).waitFor();
-  await button("Изменить данные").click();
+  assert(await deposit.getByRole("radio", { name: /Накопления/ }).isChecked());
+  await direct.click();
+  const checkout = page.getByRole("dialog", { name: "Проверка платежа" });
+  assert.match(await checkout.innerText(), /7819/);
+  assert.match(await checkout.innerText(), /720,50\s₽/);
+  await checkout.getByRole("button", { name: "Оплатить 720,50 ₽" }).click();
+  await checkout.getByText(/В этом примере платёж не отправляется/).waitFor();
+  await checkout.getByRole("button", { name: "Изменить данные" }).click();
+  await page.keyboard.press("Escape");
+  await checkout.waitFor({ state: "hidden" });
   assert.equal(await amount.inputValue(), "720,50");
 
   await open("wallets", "empty");
   await checkEmptyCollection("Счетов пока нет");
-  await open("wallets");
+  await open("wallets", "new-wallet");
   await button(/8ca3/).press("Enter");
-  await main.getByText("0 RUB", { exact: true }).waitFor();
+  await role("region", "Остаток счёта")
+    .getByText("0 RUB", { exact: true })
+    .waitFor();
   await button("Транзакции").click();
-  await role("heading", "Плановые переводы").waitFor();
+  await role("heading", "Операций пока нет.").waitFor();
   await button("Обмен").click();
   await main.getByText("Обменов пока нет.").waitFor();
   await button("Настройки счёта").click();
@@ -1040,54 +1637,110 @@ async function exercise(width) {
   await button("Баланс").click();
   await button(/USD Доллар/).click();
   await button("Перевести").waitFor();
-  await button("Личные счета").click();
+  await page.goBack();
   await expectFocus(button(/Путешествия.*8ca3/));
-  await open("wallets", "funded");
+  await open("wallets");
   await button(/4821/).press("Enter");
   await button("Обмен").click();
   await role("heading", "Котировка банка").waitFor();
-  await button("Личные счета").click();
+  await page.goBack();
   await expectFocus(button(/4821/));
 
   await open("settings");
   await role("textbox", "Имя").fill("Алекс");
   await button("Сохранить профиль").click();
   await main.getByText("Профиль сохранён.").waitFor();
-  await page.getByRole("button", { name: "Алекс, меню аккаунта" }).waitFor();
+  await page.getByRole("button", { name: "Алекс, меню аккаунта" }).click();
+  await page.getByRole("menuitem", { name: /Публичный профиль/ }).click();
+  await role("heading", "Алекс").waitFor();
+  await main.getByText("@alex").waitFor();
+  assert.equal(await main.locator("aside").count(), 0);
+  await page.goBack();
+  await role("textbox", "Имя").waitFor();
+  assert.equal(await role("textbox", "Имя").inputValue(), "Алекс");
   await button("Выйти").click();
   await role("link", "Войти снова").waitFor();
 
+  for (const [state, action, route] of [
+    ["guest", "Sign in", "authentication-select-method--default"],
+    ["no-profile", "Profile settings", "subject-me-settings--default"],
+    ["error", "Try again", null],
+  ]) {
+    await open("publications", state, "en");
+    const control = role(route ? "link" : "button", action);
+    if (route) assert((await control.getAttribute("href")).includes(route));
+    assert(
+      await control.evaluate((node) => {
+        const card = node.closest("section");
+        const bounds = node.getBoundingClientRect();
+        const panel = card.getBoundingClientRect();
+        const centered =
+          Math.abs(bounds.x + bounds.width / 2 - panel.x - panel.width / 2) < 1;
+        return (
+          centered &&
+          getComputedStyle(card.querySelector("h2")).textAlign === "center" &&
+          getComputedStyle(card.querySelector("p")).textAlign === "center"
+        );
+      }),
+    );
+    await checkLayout();
+  }
+
   await open("publications");
   assert.equal(await main.getByRole("combobox").count(), 0);
-  const articles = role("list", "Мои публикации");
+  const articles = role("list", "Статьи");
   assert.equal(await articles.getByRole("listitem").count(), 4);
+  assert.equal(await button(/Удалить статью/).count(), 0);
+  const article = button(/Дизайн-система в работе/);
+  const edge = await article.evaluate((node) => {
+    const bounds = node.getBoundingClientRect();
+    const row = node.closest("li").getBoundingClientRect();
+    return {
+      fullWidth: bounds.left === row.left && bounds.right === row.right,
+      x: bounds.width - 4,
+      y: bounds.height / 2,
+    };
+  });
+  assert(edge.fullWidth);
+  const position = { x: edge.x, y: edge.y };
+  await article.hover({ position });
+  await page.waitForFunction(
+    (node) => getComputedStyle(node).backgroundColor !== "rgba(0, 0, 0, 0)",
+    await article.elementHandle(),
+  );
+  await article.click({ position });
   const remove = button("Удалить статью · Дизайн-система в работе");
   await expectDanger(remove);
   await remove.press("Enter");
   const dialog = page.getByRole("alertdialog");
   await dialog.getByRole("button", { name: "Отмена" }).click();
   await expectFocus(remove);
+  await page.goBack();
+  await expectFocus(article);
   assert.equal(await articles.getByRole("listitem").count(), 4);
+  await page.goForward();
   await remove.click();
-  await dialog.getByRole("button", { name: "Удалить статью" }).click();
+  await dialog.getByRole("button", { name: "Удалить", exact: true }).click();
   await remove.waitFor({ state: "detached" });
   assert.equal(await articles.getByRole("listitem").count(), 3);
+  assert.equal(await article.count(), 0);
+  await expectFocus(button("Новая статья"));
   await checkLayout();
   await open("publications", "empty");
-  await checkEmptyCollection("Публикаций пока нет.");
+  await checkEmptyCollection("Статей пока нет.");
   assert.equal(await main.getByRole("combobox").count(), 0);
   await button("Новая статья").click();
   await role("radio", "Черновик").click();
   await role("textbox", "Заголовок").fill("Новый выпуск");
   await button("Сохранить черновик").click();
-  await button("Мои публикации").click();
+  await page.goBack();
   await button(/Новый выпуск.*Черновик/).click();
   assert.equal(await role("textbox", "Заголовок").inputValue(), "Новый выпуск");
   await role("radio", "Опубликована").click();
   const body = role("textbox", "Текст статьи");
   await body.fill("Что изменилось в этом выпуске.");
   await button("Опубликовать статью").click();
-  await button("Мои публикации").click();
+  await page.goBack();
   await button(/Новый выпуск.*Опубликована/).waitFor();
 }
 try {
@@ -1096,7 +1749,13 @@ try {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 940 });
     if (width === 1500) await exerciseDesignBookmarks();
     await exerciseDesign(width);
+    await exerciseFaq();
     await exerciseProductAndArticle();
+    await exerciseMoney();
+    await exerciseOrderProduct();
+    await exerciseCartCheckout();
+    await exerciseProfile(width);
+    await exerciseStore();
     await exercise(width);
     for (const [key, [, ru, en]] of Object.entries(pages)) {
       for (const state of ["default", "english", "loading", "error"]) {
@@ -1112,8 +1771,19 @@ try {
           await title.evaluate((node) => getComputedStyle(node).fontSize),
           "30px",
         );
-        if (state === "loading") await main.getByText("Загрузка…").waitFor();
-        else if (state === "error") {
+        if (state === "loading") {
+          const message = main.getByText("Загрузка…");
+          await message.waitFor();
+          if (["publications", "companies", "wallets", "orders"].includes(key))
+            assert((await message.boundingBox()).width <= 1);
+          if (key === "publications") {
+            const placeholders = main
+              .getByRole("status")
+              .filter({ hasText: "Загрузка…" })
+              .locator("[aria-hidden] > div");
+            assert.equal(await placeholders.count(), 4);
+          }
+        } else if (state === "error") {
           await button("Повторить").press("Enter");
           await main.getByRole("alert").waitFor({ state: "detached" });
         } else if (snapshots)

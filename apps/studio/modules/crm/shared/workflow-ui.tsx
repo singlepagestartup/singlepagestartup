@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import {
   taskStateLabels,
+  taskStateLabelsEn,
   timestampLabel,
   type RequestMove,
   type TaskState,
@@ -33,14 +34,20 @@ const statuses = {
   closed: { Icon: CircleMinus, className: "bg-muted text-muted-foreground" },
 };
 
-export function TaskStatus({ state }: { state: TaskState }) {
+export function TaskStatus({
+  state,
+  en = false,
+}: {
+  state: TaskState;
+  en?: boolean;
+}) {
   const { Icon, className } = statuses[state];
   return (
     <span
       className={`inline-flex w-fit items-center gap-1 rounded-md px-2 py-1 text-xs leading-4 font-medium ${className}`}
     >
       <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-      {taskStateLabels[state]}
+      {(en ? taskStateLabelsEn : taskStateLabels)[state]}
     </span>
   );
 }
@@ -68,7 +75,13 @@ export function Assignee({ person }: { person?: WorkflowPerson }) {
   );
 }
 
-export function DueDate({ value }: { value?: string }) {
+export function DueDate({
+  value,
+  en = false,
+}: {
+  value?: string;
+  en?: boolean;
+}) {
   if (!value) return <span className="text-muted-foreground">Без срока</span>;
 
   return (
@@ -77,7 +90,7 @@ export function DueDate({ value }: { value?: string }) {
       dateTime={value}
     >
       <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" />
-      {timestampLabel(value)}
+      {timestampLabel(value, false, en)}
     </time>
   );
 }

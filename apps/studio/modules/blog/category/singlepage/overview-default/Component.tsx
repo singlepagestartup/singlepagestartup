@@ -8,7 +8,6 @@ export function Component({
   media,
   widgets,
   children,
-  backHref = "/blog",
   count,
 }: IComponentProps) {
   return (
@@ -21,13 +20,6 @@ export function Component({
       data-ds-layer="singlepage"
       className="mx-auto w-full max-w-7xl space-y-8 px-4 py-8 sm:px-6 sm:py-12 lg:px-8"
     >
-      <a
-        href={backHref}
-        target="_top"
-        className="inline-flex min-h-11 items-center rounded text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
-      >
-        All articles
-      </a>
       <header className="max-w-3xl">
         <p className="text-sm text-muted-foreground">Read by subject</p>
         <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">

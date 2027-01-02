@@ -6,15 +6,11 @@ export function Component({
   language,
   screen,
   storeId,
-  role,
-  restrictedTotal,
 }: IComponentProps) {
   return (
     <ClientComponent
       screen={screen}
       storeId={storeId}
-      role={role}
-      restrictedTotal={restrictedTotal}
       companies={companies}
       workflows={workflows}
       language={language}

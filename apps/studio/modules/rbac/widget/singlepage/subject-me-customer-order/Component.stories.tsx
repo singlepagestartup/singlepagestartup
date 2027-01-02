@@ -22,6 +22,8 @@ function Discussion() {
   return (
     <SocialModuleWidget
       variant="chat-overview-default"
+      embedded
+      language="ru"
       chat={{
         id: "order",
         name: "Маркетинговая стратегия",
@@ -38,11 +40,12 @@ function Discussion() {
           unread: 0,
         },
         messages,
-        onSend: (body, attachments) =>
+        onSend: (body, attachments, discussion) =>
           setMessages((previous) => [
             ...previous,
             {
               id: crypto.randomUUID(),
+              discussion,
               author: "Вы",
               role: "Покупатель",
               body,

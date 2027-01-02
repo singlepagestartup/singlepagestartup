@@ -1,0 +1,21 @@
+{
+  "componentName": "crm.stage",
+  "pageName": "crm",
+  "variantName": "workflow-editor",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "crm.stage.workflow-editor",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "crm/stage/singlepage/workflow-editor",
+    "sps.figma.component": "crm.stage",
+    "sps.figma.variant": "workflow-editor",
+    "sps.source.module": "crm",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "stage",
+    "sps.source.variant": "workflow-editor",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/crm/stage/singlepage/workflow-editor/Component.tsx",
+    "sps.code.story": "apps/studio/modules/crm/stage/singlepage/workflow-editor/Component.stories.tsx"
+  }
+}

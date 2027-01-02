@@ -15,7 +15,7 @@ import {
 import { twMerge as twMerge } from "tailwind-merge";
 import type IconGlyphs from "../../../../shared/icon/singlepage/phosphor/icons.json";
 import type { SocialPreviewProfile } from "./Component";
-import type { SocialPreviewAttachment } from "../../../widget/singlepage/chat-overview-default/utils";
+import type { SocialPreviewAttachment } from "../../../chat/singlepage/chat-overview-default/utils";
 interface IModuleIconProps extends SVGProps<SVGSVGElement> {
   size?: number;
 }

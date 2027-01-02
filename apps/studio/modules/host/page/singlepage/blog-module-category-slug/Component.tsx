@@ -2,7 +2,6 @@ import { Component as Layout } from "../../../layout";
 import { Component as BlogModuleWidget } from "../../../../blog/widget";
 import { frameworkCategoryPreviews } from "../../../../blog/category";
 import type { IComponentProps } from "./interface";
-import { storyHref, hostPages } from "../framework/routes";
 
 export function Component({
   variant = "blog-module-category-slug",
@@ -17,7 +16,7 @@ export function Component({
         <BlogModuleWidget
           key={category.id}
           variant="category-overview-default"
-          category={{ ...category, backHref: storyHref(hostPages["/blog"]) }}
+          category={category}
         />
         <BlogModuleWidget
           variant="category-find-card"

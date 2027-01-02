@@ -140,10 +140,10 @@ export function OrderCheckoutConfirmationDefault(props?: IComponentProps) {
         </section>
       </div>
       <div className="flex flex-wrap gap-3">
-        <a className={kit.button} href={continueShoppingHref}>
+        <a className={kit.button} href={continueShoppingHref} target="_top">
           {continueShoppingLabel}
         </a>
-        <a className={kit.secondary} href={homeHref}>
+        <a className={kit.secondary} href={homeHref} target="_top">
           {homeLabel}
         </a>
       </div>

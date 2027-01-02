@@ -1,0 +1,27 @@
+{
+  "id": "social.chat.chat-overview-default",
+  "title": "Переписка",
+  "description": "Обсуждения, сообщения, участники и вложения.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "social",
+    "entityType": "model",
+    "entity": "chat",
+    "variant": "chat-overview-default"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "social.chat",
+    "pageName": "social",
+    "variantName": "chat-overview-default",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

@@ -1,9 +1,16 @@
 "use client";
-import type { IComponentProps, IWebsiteLayoutProps } from "./interface";
+import type { IComponentProps } from "./interface";
 export type { IWebsiteLayoutProps } from "./interface";
 
-import { resolveFrameworkLink } from "../../../page/singlepage/framework/navigation";
-import { useCallback, useState, type ReactNode } from "react";
+import {
+  checkoutPages,
+  storyHref,
+} from "../../../page/singlepage/framework/routes";
+import {
+  resolveFrameworkLink,
+  accountNavigation,
+} from "../../../page/singlepage/framework/navigation";
+import { useCallback, useState } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget/index";
 import { Component as RbacModuleSubject } from "../../../../rbac/subject/index";
 import { Component as EcommerceModuleCart } from "../../../../ecommerce/cart/index";
@@ -24,10 +31,13 @@ export function Component({
   cartButton,
   cartDrawer,
   cartCount,
-}: IComponentProps = {}) {
+  initialCartItems = defaultCartItems,
+}: Omit<IComponentProps, "variant"> & {
+  variant?: "website" | "default";
+} = {}) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<CartItem[]>(() =>
-    defaultCartItems.map((item) => ({ ...item })),
+    initialCartItems.map((item) => ({ ...item })),
   );
   const openCart = useCallback(() => setOpen(true), []);
   const closeCart = useCallback(() => setOpen(false), []);
@@ -73,7 +83,9 @@ export function Component({
   const compact = footer === "compact";
   return (
     <div
-      data-ds-block="host.layout.website"
+      data-ds-block={
+        variant === "default" ? "host.layout.default" : "host.layout.website"
+      }
       className="flex min-h-screen min-w-0 flex-col bg-muted text-foreground antialiased"
       data-module="host"
       data-model="layout"
@@ -91,6 +103,7 @@ export function Component({
         subjectAccount={
           subjectAccount === undefined ? (
             <RbacModuleSubject
+              {...accountNavigation(language ?? "ru")}
               variant="me-account"
               signedIn={signedIn}
               language={language}
@@ -184,6 +197,13 @@ export function Component({
         (cartButton === undefined && (
           <EcommerceModuleCart
             variant="drawer-default"
+            checkoutHref={
+              storyHref(checkoutPages["/checkout"]) +
+              "&args=cartQuantity:" +
+              getCartTotals(items).itemCount +
+              ";language:" +
+              (language ?? "en")
+            }
             items={items}
             isOpen={open}
             onClose={closeCart}

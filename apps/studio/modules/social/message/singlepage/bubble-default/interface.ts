@@ -10,7 +10,7 @@ export interface SocialMessageBubbleDefaultProps {
   body: string;
   time: string;
   side: "incoming" | "outgoing";
-  display?: "bubble" | "timeline";
+  display?: "bubble" | "timeline" | "workspace";
   attachments?: SocialMessageAttachment[];
   onPreviewAttachment?: (attachment: SocialMessageAttachment) => void;
   reactions?: string[];

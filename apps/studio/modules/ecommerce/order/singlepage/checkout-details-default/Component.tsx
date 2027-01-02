@@ -132,6 +132,7 @@ export function OrderCheckoutDetailsDefault(props?: IComponentProps) {
       <button
         className={kit.button + " w-full"}
         disabled={actionDisabled}
+        onClick={props?.onContinue}
         type="button"
       >
         {actionLabel}

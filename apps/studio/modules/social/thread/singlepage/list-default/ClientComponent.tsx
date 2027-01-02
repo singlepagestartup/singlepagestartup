@@ -7,7 +7,6 @@ import {
 import type {
   IComponentProps,
   SocialThreadListDefaultProps,
-  SocialPreviewProfile,
 } from "./interface";
 export type {
   SocialThreadListDefaultProps,
@@ -31,7 +30,7 @@ import { Component as SocialChatSettings } from "../chat-settings/index";
 import {
   createPreviewAttachmentStore,
   type SocialPreviewAttachment,
-} from "../../../widget/singlepage/chat-overview-default/utils";
+} from "../../../chat/singlepage/chat-overview-default/utils";
 interface IModuleIconProps extends SVGProps<SVGSVGElement> {
   size?: number;
 }

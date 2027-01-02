@@ -3,6 +3,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   hostPages,
+  checkoutPages,
+  moneyPaths,
+  profilePages,
   matchHostPage,
   storyHref,
 } from "../../apps/studio/modules/host/page/singlepage/framework/routes";
@@ -47,9 +50,38 @@ test("each visible Host URL is accounted for once, including non-story URLs", ()
     expect(matchHostPage(path.replace(/\[[^\]]+\]/g, "example"))).toBe(path);
   }
   for (const item of workspaceLinks)
-    expect(hostPages[item.path]).toBe(
-      item.story + (item.path === "/ecommerce" ? "--deposit" : "--default"),
-    );
+    expect(hostPages[matchHostPage(item.path)!]).toBe(item.story + "--default");
+});
+
+test("Money and checkout have independent routes and preserve existing billing links", () => {
+  for (const [view, path] of Object.entries(moneyPaths)) {
+    const suffix = view === "list" ? "default" : view;
+    const url = path
+      .replace("[billing.wallets.id]", "7819")
+      .replace("[billing.transactions.id]", "0418");
+    const args =
+      view === "list"
+        ? ""
+        : "&args=walletId:7819" +
+          (view === "transaction" ? ";transactionId:0418" : "");
+    expect(resolveFrameworkLink(url)).toEqual({
+      href: storyHref("rbac-module-subject-me-money--" + suffix) + args,
+      target: "_top",
+    });
+  }
+  expect(
+    resolveFrameworkLink("/rbac/subjects/billing-module/wallets/4821/transfer"),
+  ).toEqual(resolveFrameworkLink("/rbac/subjects/money/4821/transfer"));
+  expect(resolveFrameworkLink("/rbac/subjects/money/wallets")).toEqual(
+    resolveFrameworkLink(moneyPaths.list),
+  );
+  for (const [path, story] of Object.entries(checkoutPages)) {
+    expect(Object.hasOwn(profilePages, path)).toBe(false);
+    expect(resolveFrameworkLink(path)).toEqual({
+      href: storyHref(story),
+      target: "_top",
+    });
+  }
 });
 
 test("more specific nested pages win, and authentication secrets stay out of story links", () => {
@@ -156,10 +188,74 @@ test.if(Boolean(process.env.SPS_STUDIO_URL))(
     expect(
       entries[storyPrefix + "blog-module-article-find--default"].title,
     ).toBe(rootTitle + "Blog/Article/Find");
+    const store = "RBAC/Subject/Me/Store/";
+    expect(names("RBAC/Subject/Me/CRM/Store/Management")).toEqual([]);
+    const editable = ["Create", "Edit", "Find", "Overview"];
+    for (const [folder, actions] of Object.entries({
+      Companies: [
+        "Create",
+        "Empty",
+        "Error",
+        "Find",
+        "Loading",
+        "Overview",
+        "Settings",
+      ],
+      Offers: editable,
+      Categories: ["Edit", "Find", "Overview"],
+      "Attribute Keys": ["Edit", "Find", "Overview"],
+      Attributes: ["Edit", "Find", "Overview"],
+      Orders: ["Find", "Overview"],
+      Customers: ["Find", "Overview"],
+      Employees: editable,
+      Tasks: editable,
+      Funnels: ["Create", "Edit", "Find"],
+      Accounts: [
+        "Balance",
+        "Find",
+        "Settings",
+        "Transaction",
+        "Transactions",
+        "Transfer",
+      ],
+    })) {
+      expect(names(store + folder), folder).toEqual(actions);
+    }
+    for (const story of Object.values(checkoutPages)) {
+      expect(entries[storyPrefix + story].title).toStartWith(
+        rootTitle + "RBAC/Subject/Me/Checkout/",
+      );
+    }
+    const money = "RBAC/Subject/Me/Money/";
+    const firstMoneyStory = visible.find((entry) =>
+      entry.title.startsWith(rootTitle + money),
+    );
+    expect(firstMoneyStory).toEqual(
+      entries[storyPrefix + "rbac-module-subject-me-money--default"],
+    );
+    expect(firstMoneyStory?.title).toBe(rootTitle + money + "All Wallets");
+    expect(names(money + "All Wallets")).toEqual([
+      "Empty",
+      "Error",
+      "Find",
+      "Loading",
+      "Single",
+    ]);
+    for (const [folder, actions] of Object.entries({
+      Balance: ["No bank", "Overview"],
+      Transactions: ["Empty", "Find", "Missing", "Overview"],
+      Exchange: ["Create"],
+      Transfer: ["Create", "No bank"],
+      Settings: ["Edit"],
+    })) {
+      expect(names(money + "Wallet/" + folder), folder).toEqual(actions);
+    }
     for (const id of [
-      ...[...Object.values(hostPages), adminStory].map(
-        (story) => storyPrefix + story,
-      ),
+      ...[
+        ...Object.values(hostPages),
+        ...Object.values(profilePages),
+        adminStory,
+      ].map((story) => storyPrefix + story),
     ])
       expect(entries[id]?.tags, id).toContain("dev");
   },

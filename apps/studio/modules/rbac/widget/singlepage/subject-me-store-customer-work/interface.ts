@@ -10,7 +10,6 @@ export interface IComponentProps {
   discussion?: ReactNode;
   order?: ReactNode;
   delivery?: ReactNode;
-  onBackToOffer: () => void;
 }
 
 export interface IComponentPropsExtended extends IComponentProps {}

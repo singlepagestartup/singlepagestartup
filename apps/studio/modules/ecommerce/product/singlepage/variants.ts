@@ -1,3 +1,7 @@
+import { Component as PublicationSelect } from "./publication-select";
+import { Component as StoreList } from "./store-list";
+import { Component as StoreOverview } from "./store-overview";
+import { Component as StoreForm } from "./store-form";
 import { Component as CustomerOrderLine } from "./customer-order-line";
 import { Component as AdminV2Card } from "./admin-v2-card/index";
 import { Component as AdminV2Form } from "./admin-v2-form/index";
@@ -16,6 +20,10 @@ import { Component as Tier } from "./tier/index";
 import { Component as OverviewCustomerWork } from "./overview-customer-work";
 
 export const variants = {
+  "publication-select": PublicationSelect,
+  "store-list": StoreList,
+  "store-overview": StoreOverview,
+  "store-form": StoreForm,
   "customer-order-line": CustomerOrderLine,
   "overview-customer-work": OverviewCustomerWork,
   "admin-v2-card": AdminV2Card,

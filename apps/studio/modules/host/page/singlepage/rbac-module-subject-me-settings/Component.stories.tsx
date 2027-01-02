@@ -5,7 +5,7 @@ import { Component as Model } from "../..";
 
 const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-settings",
-  title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Settings",
+  title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Account/Profile",
   component: Model,
   parameters: { layout: "fullscreen" },
   args: { language: "en", variant: "rbac-module-subject-me-settings" },
@@ -19,8 +19,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
+export const Member: Story = { args: { isAdmin: false } };
 export const SignInMethods: Story = { args: { initialSection: "sign-in" } };
-export const Purchases: Story = { args: { initialSection: "purchases" } };
 export const Privacy: Story = { args: { initialSection: "data" } };
 export const Loading: Story = { args: { state: "loading" } };
 export const Error: Story = { args: { state: "error" } };

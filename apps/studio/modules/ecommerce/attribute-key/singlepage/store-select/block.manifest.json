@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.attribute-key.store-select",
+  "title": "Ключ атрибута · выбор",
+  "description": "Выбор связанной записи при редактировании каталога.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "attribute-key",
+    "variant": "store-select"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.attribute-key",
+    "pageName": "ecommerce",
+    "variantName": "store-select",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

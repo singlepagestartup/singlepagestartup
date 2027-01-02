@@ -12,6 +12,7 @@ export interface IWebsiteLayoutProps {
   subjectAccount?: ReactNode;
   cartButton?: ReactNode;
   cartDrawer?: ReactNode;
+  initialCartItems?: import("../../../../ecommerce/cart/shared").CartItem[];
   cartCount?: number;
 }
 

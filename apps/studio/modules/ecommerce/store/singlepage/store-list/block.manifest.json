@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.store.store-list",
+  "title": "Компании",
+  "description": "Компании и количество предложений и сотрудников.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "store",
+    "variant": "store-list"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.store",
+    "pageName": "ecommerce",
+    "variantName": "store-list",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

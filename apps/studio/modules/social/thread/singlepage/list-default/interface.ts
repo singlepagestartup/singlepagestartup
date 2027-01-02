@@ -1,4 +1,4 @@
-import type { SocialPreviewAttachment } from "../../../widget/singlepage/chat-overview-default/utils";
+import type { SocialPreviewAttachment } from "../../../chat/singlepage/chat-overview-default/utils";
 
 export const variant = "list-default";
 

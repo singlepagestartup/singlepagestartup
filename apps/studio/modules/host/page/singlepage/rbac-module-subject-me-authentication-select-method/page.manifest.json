@@ -3,7 +3,7 @@
   "title": "RBAC Subject Authentication Select Method",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Host page recipe for the /rbac/subject/authentication/select-method route.",
+  "description": "Email, Google and EVM sign-in for /rbac/subject/authentication/select-method and /rbac/subject/authentication/email-and-password.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"

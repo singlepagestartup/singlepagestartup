@@ -20,26 +20,34 @@ export function ProductOverviewDefault(props: IComponentProps = {}) {
       data-ds-block="ecommerce.product.overview-default"
       data-ds-imports="ecommerce.product.overview-purchase ecommerce.product.gallery website-builder.widget.content-feature-split website-builder.widget.content-rich"
       data-ds-layer="singlepage"
-      className="@container mx-auto w-full max-w-7xl min-w-0 space-y-6 px-4 py-6 text-foreground sm:px-6 lg:px-8 lg:py-10 [overflow-wrap:anywhere]"
+      className={`@container mx-auto w-full min-w-0 px-4 text-foreground sm:px-6 lg:px-8 lg:py-10 [overflow-wrap:anywhere] ${purchase ? "max-w-6xl space-y-4 py-4 sm:space-y-6 sm:py-6" : "max-w-7xl space-y-6 py-6"}`}
     >
       <div
         className={
           purchase
-            ? "grid grid-cols-[4rem_1fr] items-center gap-4 sm:grid-cols-[8rem_1fr] sm:gap-6"
+            ? gallery.length
+              ? "grid grid-cols-[4rem_1fr] items-center gap-4"
+              : "min-w-0"
             : "grid items-start gap-6 rounded-3xl border border-border bg-card p-4 sm:p-6 @4xl:grid-cols-2 @4xl:gap-10 @4xl:p-8"
         }
       >
-        <ProductGallery
-          key={product.id}
-          embedded
-          productId={product.id}
-          title={product.title}
-          images={gallery}
-        />
+        {gallery.length > 0 && (
+          <ProductGallery
+            key={product.id}
+            embedded
+            productId={product.id}
+            title={product.title}
+            images={gallery}
+          />
+        )}
         <div className="min-w-0 space-y-6 self-center">
-          <header className="space-y-3">
+          <header className={purchase ? "space-y-2" : "space-y-3"}>
             <p
-              className="text-sm font-medium text-muted-foreground"
+              className={
+                purchase
+                  ? "sr-only"
+                  : "text-sm font-medium text-muted-foreground"
+              }
               data-module="ecommerce"
               data-relation="categories-to-products"
               data-variant="default"
@@ -63,7 +71,9 @@ export function ProductOverviewDefault(props: IComponentProps = {}) {
             >
               {product.title}
             </h1>
-            <p className="max-w-prose text-pretty leading-6 text-muted-foreground">
+            <p
+              className={`max-w-prose text-pretty leading-6 text-muted-foreground ${purchase ? "hidden sm:block" : ""}`}
+            >
               {product.shortDescription}
             </p>
           </header>
@@ -123,7 +133,7 @@ export function ProductOverviewDefault(props: IComponentProps = {}) {
           data-relation="products-to-website-builder-module-widgets"
           data-id={id}
           data-variant="default"
-          className="overflow-hidden rounded-3xl border border-border bg-card"
+          className={`overflow-hidden rounded-3xl border border-border bg-card ${widget.variant === "content-rich" ? "p-5 sm:p-8 [&_.ProseMirror>:first-child]:mt-0 [&_.ProseMirror>:last-child]:mb-0" : ""}`}
         >
           <WebsiteBuilderModuleWidget {...widget} />
         </div>

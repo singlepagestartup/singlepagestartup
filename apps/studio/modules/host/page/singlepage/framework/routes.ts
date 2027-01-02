@@ -81,7 +81,7 @@ export const hostPages = {
   "/framework/services/[ecommerce.products.slug]":
     "ecommerce-module-product-slug--service",
   "/rbac/subject/authentication/email-and-password":
-    "rbac-module-subject-me-authentication-select-method-split--default",
+    "rbac-module-subject-me-authentication-select-method--default",
   "/rbac/subject/authentication/email-and-password/forgot-password":
     "rbac-module-subject-me-authentication-reset-password--forgot-password",
   "/rbac/subject/authentication/email-and-password/registration":
@@ -91,31 +91,31 @@ export const hostPages = {
   "/rbac/subject/authentication/select-method":
     "rbac-module-subject-me-authentication-select-method--default",
   "/rbac/subjects/billing-module/wallets":
-    "rbac-module-subject-me-wallet-accounts--default",
+    "rbac-module-subject-me-money--default",
   "/rbac/subjects/billing-module/wallets/[billing.wallets.id]":
-    "rbac-module-subject-me-wallet-accounts--balance",
+    "rbac-module-subject-me-money--balance",
   "/rbac/subjects/billing-module/wallets/[billing.wallets.id]/exchange":
-    "rbac-module-subject-me-wallet-accounts--exchange",
+    "rbac-module-subject-me-money--exchange",
   "/rbac/subjects/billing-module/wallets/[billing.wallets.id]/settings":
-    "rbac-module-subject-me-wallet-accounts--settings",
+    "rbac-module-subject-me-money--settings",
   "/rbac/subjects/billing-module/wallets/[billing.wallets.id]/transactions":
-    "rbac-module-subject-me-wallet-accounts--transactions",
+    "rbac-module-subject-me-money--transactions",
   "/rbac/subjects/billing-module/wallets/[billing.wallets.id]/transactions/[billing.transactions.id]":
-    "rbac-module-subject-me-wallet-accounts--transaction",
+    "rbac-module-subject-me-money--transaction",
   "/rbac/subjects/billing-module/wallets/[billing.wallets.id]/transfer":
-    "rbac-module-subject-me-wallet-accounts--transfer",
+    "rbac-module-subject-me-money--transfer",
   "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets":
-    "rbac-module-subject-me-wallet-accounts--company",
+    "rbac-module-subject-me-crm-module-store-workspace--company",
   "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]":
-    "rbac-module-subject-me-wallet-accounts--company-balance",
+    "rbac-module-subject-me-crm-module-store-workspace--company-balance",
   "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/settings":
-    "rbac-module-subject-me-wallet-accounts--company-settings",
+    "rbac-module-subject-me-crm-module-store-workspace--company-settings",
   "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/transactions":
-    "rbac-module-subject-me-wallet-accounts--company-transactions",
+    "rbac-module-subject-me-crm-module-store-workspace--company-transactions",
   "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/transactions/[billing.transactions.id]":
-    "rbac-module-subject-me-wallet-accounts--company-transaction",
+    "rbac-module-subject-me-crm-module-store-workspace--company-transaction",
   "/rbac/subjects/ecommerce-module/stores/[ecommerce.stores.id]/billing-module/wallets/[billing.wallets.id]/transfer":
-    "rbac-module-subject-me-wallet-accounts--company-transfer",
+    "rbac-module-subject-me-crm-module-store-workspace--company-transfer",
   "/rbac/subjects/orders": "rbac-module-subject-me-customer-orders--default",
   "/rbac/subjects/orders/[ecommerce.orders.id]":
     "rbac-module-subject-me-customer-orders--detail",
@@ -135,6 +135,51 @@ export const hostPages = {
   "/social/chats/[social.chats.id]/threads/[social.threads.id]":
     "social-module-chat-id-thread-id--default",
 } as const;
+
+const moneyRoot = "/rbac/subjects/money";
+const walletRoot = moneyRoot + "/[billing.wallets.id]";
+const billingWallets = "/rbac/subjects/billing-module/wallets";
+
+export const moneyPaths = {
+  list: moneyRoot,
+  balance: walletRoot,
+  transactions: walletRoot + "/transactions",
+  transaction: walletRoot + "/transactions/[billing.transactions.id]",
+  exchange: walletRoot + "/exchange",
+  settings: walletRoot + "/settings",
+  transfer: walletRoot + "/transfer",
+} as const;
+
+// Reuse the Host wallet routes and keep the original Studio bookmarks working.
+export function billingPath(path: string) {
+  if (path === moneyRoot || path === moneyRoot + "/wallets")
+    return billingWallets;
+  if (!path.startsWith(moneyRoot + "/")) return path;
+  const suffix = path.slice(moneyRoot.length);
+  return (
+    billingWallets +
+    (/^\/(transactions|transfer|settings|exchange)(?:\/|$)/.test(suffix)
+      ? "/[billing.wallets.id]"
+      : "") +
+    suffix
+  );
+}
+
+export const profilePages = {
+  "/rbac/subjects/settings/sign-in":
+    "rbac-module-subject-me-settings--sign-in-methods",
+  "/rbac/subjects/settings/purchases": hostPages["/rbac/subjects/orders"],
+  "/rbac/subjects/settings/privacy": "rbac-module-subject-me-settings--privacy",
+} as const;
+
+export const checkoutPages = {
+  "/checkout":
+    "rbac-module-subject-me-ecommerce-module-order-checkout--default",
+  "/checkout/payment":
+    "rbac-module-subject-me-ecommerce-module-order-checkout-payment--default",
+  "/checkout/confirmation":
+    "rbac-module-subject-me-ecommerce-module-order-checkout-confirmation--default",
+} as const;
 export type HostPath = keyof typeof hostPages;
 export const storyPrefix = "modules-host-models-page-singlepage-";
 export const adminStory = "admin-dashboard--default";
@@ -153,6 +198,7 @@ const patterns = (Object.keys(hostPages) as HostPath[])
   .sort((a, b) => a.params - b.params);
 
 export function matchHostPage(pathname: string): HostPath | undefined {
+  pathname = billingPath(pathname);
   if (Object.hasOwn(hostPages, pathname)) return pathname as HostPath;
   const parts = pathname.split("/");
   return patterns.find(

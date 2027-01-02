@@ -6,6 +6,7 @@ import { AuthenticationPage } from "./AuthenticationPage";
 export function RbacSubjectAuthenticationSelectMethod({
   variant = "rbac-module-subject-me-authentication-select-method",
   language = "ru",
+  copy,
 }: IComponentProps = {}) {
   return (
     <AuthenticationPage
@@ -16,6 +17,7 @@ export function RbacSubjectAuthenticationSelectMethod({
       <RbacModuleWidget
         variant="subject-me-authentication-select-method-split"
         language={language}
+        copy={copy}
       />
     </AuthenticationPage>
   );

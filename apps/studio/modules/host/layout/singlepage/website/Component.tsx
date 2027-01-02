@@ -16,6 +16,7 @@ export function Component(props: IComponentProps = {}) {
       cartButton={props.cartButton}
       cartDrawer={props.cartDrawer}
       cartCount={props.cartCount}
+      initialCartItems={props.initialCartItems}
     />
   );
 }

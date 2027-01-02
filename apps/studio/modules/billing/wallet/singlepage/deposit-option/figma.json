@@ -1,0 +1,24 @@
+{
+  "componentName": "billing.wallet",
+  "pageName": "billing",
+  "variantName": "deposit-option",
+  "nodeId": null,
+  "variantNodeId": null,
+  "syncStatus": "not-created",
+  "metadataFile": "figma.json",
+  "metadata": {
+    "singlepagestartup.studio.blockId": "billing.wallet.deposit-option",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "billing/wallet/singlepage/deposit-option",
+    "sps.source.module": "billing",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "wallet",
+    "sps.source.variant": "deposit-option",
+    "sps.code.component": "apps/studio/modules/billing/wallet/singlepage/deposit-option/Component.tsx",
+    "sps.code.story": "apps/studio/modules/billing/wallet/singlepage/deposit-option/Component.stories.tsx",
+    "sps.figma.component": "billing.wallet",
+    "sps.figma.variant": "deposit-option",
+    "sps.contractVersion": "0.1.0"
+  },
+  "imports": []
+}

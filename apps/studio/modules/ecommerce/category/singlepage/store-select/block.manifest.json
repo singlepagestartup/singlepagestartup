@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.category.store-select",
+  "title": "Категория · выбор",
+  "description": "Выбор связанной записи при редактировании каталога.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "category",
+    "variant": "store-select"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.category",
+    "pageName": "ecommerce",
+    "variantName": "store-select",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

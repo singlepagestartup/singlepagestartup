@@ -19,9 +19,12 @@ export function Component(props: IComponentProps) {
           order={props.order}
           discussion={
             props.discussion ??
-            (props.canOpenSupport ? (
+            (props.canOpenSupport !== false ? (
               <Support
                 key={props.order?.id}
+                repeatHref={props.repeatHref}
+                supportMessages={props.supportMessages}
+                onMessage={props.onMessage}
                 order={props.order}
                 language={props.language}
               />

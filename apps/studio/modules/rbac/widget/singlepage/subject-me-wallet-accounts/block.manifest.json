@@ -1,6 +1,6 @@
 {
   "id": "rbac.widget.subject-me-wallet-accounts",
-  "title": "Личные счета",
+  "title": "Деньги",
   "layer": "singlepage",
   "state": "draft",
   "description": "Personal accounts, balances, transactions, transfers, exchange and settings.",

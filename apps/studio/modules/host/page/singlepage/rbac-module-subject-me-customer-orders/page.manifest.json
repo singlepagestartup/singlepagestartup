@@ -14,6 +14,18 @@
       "path": "../../../layout/singlepage/website"
     },
     {
+      "id": "host.layout.profile",
+      "path": "../../../layout/singlepage/profile"
+    },
+    {
+      "id": "host.widget.profile-navigation",
+      "path": "../../../widget/singlepage/profile-navigation"
+    },
+    {
+      "id": "rbac.widget.subject-me-profile-navigation",
+      "path": "../../../../rbac/widget/singlepage/subject-me-profile-navigation"
+    },
+    {
       "id": "rbac.widget.subject-me-customer-orders",
       "path": "../../../../rbac/widget/singlepage/subject-me-customer-orders"
     },
@@ -24,6 +36,18 @@
     {
       "id": "rbac.widget.subject-me-customer-order",
       "path": "../../../../rbac/widget/singlepage/subject-me-customer-order"
+    },
+    {
+      "id": "ecommerce.product.customer-order-line",
+      "path": "../../../../ecommerce/product/singlepage/customer-order-line"
+    },
+    {
+      "id": "ecommerce.product.cart-default",
+      "path": "../../../../ecommerce/product/singlepage/cart-default"
+    },
+    {
+      "id": "social.widget.chat-overview-default",
+      "path": "../../../../social/widget/singlepage/chat-overview-default"
     }
   ],
   "figma": {

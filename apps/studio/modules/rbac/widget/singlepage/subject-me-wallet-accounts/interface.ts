@@ -12,6 +12,8 @@ export interface IComponentProps {
   variant?: typeof variant;
   language?: "en" | "ru";
   view?: IWalletView;
+  walletId?: string;
+  transactionId?: string;
   funded?: boolean;
   company?: boolean;
   storeId?: string;

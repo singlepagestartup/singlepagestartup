@@ -6,17 +6,19 @@ export interface IAccountProfile {
 
 export const variant = "account-menu";
 
+export interface AccountLink {
+  href: string;
+  label: string;
+  icon: "house" | "newspaper" | "package" | "chat-circle" | "user-circle";
+}
+
 export interface IAccountMenuProps {
   variant?: "account-menu";
   data?: IAccountProfile;
   email?: string;
-  settingsHref?: string;
-  createArticleHref?: string;
-  authorHref?: string;
-  ordersHref?: string;
-  chatsHref?: string;
-  settingsTarget?: "_top";
-  workspaceLinks?: { href: string; label: string }[];
+  profileHref?: string;
+  onOpenProfile?: () => void;
+  workspaceLinks?: AccountLink[];
   language?: "en" | "ru";
   onNavigate?: () => void;
   onSignOut?: () => void;

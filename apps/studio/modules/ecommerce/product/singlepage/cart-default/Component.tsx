@@ -90,6 +90,8 @@ export const ProductCartDefault = memo(function ProductCartDefault(
   const {
     item,
     compact,
+    language,
+    lineTotalLabel,
     href,
     showRemove,
     target,
@@ -152,7 +154,9 @@ export const ProductCartDefault = memo(function ProductCartDefault(
         <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3">
           {compact ? (
             <span className="text-xs text-muted-foreground">
-              Qty: {item.quantity}
+              {language === "ru"
+                ? `${item.quantity} шт.`
+                : `Qty: ${item.quantity}`}
             </span>
           ) : (
             <div
@@ -186,7 +190,8 @@ export const ProductCartDefault = memo(function ProductCartDefault(
             </div>
           )}
           <span className="text-sm font-semibold text-foreground">
-            {formatCartMoney(item.price * item.quantity, item.currency)}
+            {lineTotalLabel ??
+              formatCartMoney(item.price * item.quantity, item.currency)}
           </span>
         </div>
       </div>

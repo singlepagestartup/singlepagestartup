@@ -3,8 +3,7 @@ export const variant = "subject-me-profile-settings";
 export interface SubjectMeProfileSettingsProps {
   variant?: "subject-me-profile-settings";
   language?: "en" | "ru";
-  resolveLink?: (path: string) => string | { href: string; target: "_top" };
-  initialSection?: "profile" | "sign-in" | "purchases" | "data";
+  initialSection?: "profile" | "sign-in" | "data";
   profileId?: string;
 }
 

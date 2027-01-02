@@ -1,3 +1,4 @@
+import { studioAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
 import { Component as Page } from "../..";
 import type { Meta, StoryObj } from "@storybook/react";
 
@@ -25,3 +26,6 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+export const Profile: Story = {
+  args: { authorSlug: studioAccount.subject.slug, language: "en" },
+};

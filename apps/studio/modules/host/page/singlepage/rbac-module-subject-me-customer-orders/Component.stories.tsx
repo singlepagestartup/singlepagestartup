@@ -6,6 +6,7 @@ const meta = {
   id: "modules-host-models-page-singlepage-rbac-module-subject-me-customer-orders",
   title: "Modules/Host/Page/Singlepage/RBAC/Subject/Me/Customer/Orders",
   component: Page,
+  argTypes: { orderId: { control: "text" }, language: { control: "text" } },
   parameters: { layout: "fullscreen" },
   args: { language: "en", variant: "rbac-module-subject-me-customer-orders" },
 } satisfies Meta<

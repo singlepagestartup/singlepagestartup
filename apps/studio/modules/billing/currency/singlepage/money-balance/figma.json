@@ -1,0 +1,21 @@
+{
+  "componentName": "billing.currency",
+  "pageName": "billing",
+  "variantName": "money-balance",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "billing.currency.money-balance",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "billing/currency/singlepage/money-balance",
+    "sps.figma.component": "billing.currency",
+    "sps.figma.variant": "money-balance",
+    "sps.source.module": "billing",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "currency",
+    "sps.source.variant": "money-balance",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/billing/currency/singlepage/money-balance/Component.tsx",
+    "sps.code.story": "apps/studio/modules/billing/currency/singlepage/money-balance/Component.stories.tsx"
+  }
+}

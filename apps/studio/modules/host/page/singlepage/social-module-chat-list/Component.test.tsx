@@ -26,7 +26,9 @@ test("the chat index starts without an open conversation and leaves creation ava
 
 test("chat, thread and denied states open directly without exposing messages to a denied participant", () => {
   const chat = renderToStaticMarkup(<Page variant={variant} conversation />);
-  const chatList = JSDOM.fragment(chat).querySelector("aside");
+  const chatList = JSDOM.fragment(chat).querySelector(
+    'aside [data-variant="chat-list-default"]',
+  );
   expect(
     chatList?.querySelector('button[aria-label="Поиск чатов"]'),
   ).toBeTruthy();

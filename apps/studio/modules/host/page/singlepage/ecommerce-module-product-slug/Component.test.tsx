@@ -78,12 +78,10 @@ test("service offers and deposits share an overview with different actions", () 
     "$4,999",
   );
   const deposit = page("wallet-rub-deposit");
-  expect(deposit.querySelector("h1")?.textContent).toBe(
-    "Top up your RUB wallet",
-  );
+  expect(deposit.querySelector("h1")?.textContent).toBe("Top up your wallet");
   expect(
     deposit.querySelector(
-      "[data-variant=deposit-find] form button[type=submit]:enabled",
+      "[data-variant=deposit-find] aside button[type=submit]:enabled",
     ),
   ).toBeTruthy();
   expect(deposit.querySelector("#product-purchase")).toBeNull();

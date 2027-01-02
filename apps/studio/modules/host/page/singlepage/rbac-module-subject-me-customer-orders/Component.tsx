@@ -3,6 +3,7 @@ import type { IComponentProps } from "./interface";
 
 export function Component({
   language,
+  orderId,
   view,
   state,
   empty,
@@ -10,7 +11,8 @@ export function Component({
 }: IComponentProps = {}) {
   return (
     <ClientComponent
-      key={view}
+      key={orderId ?? view}
+      orderId={orderId}
       view={view}
       language={language}
       state={state}

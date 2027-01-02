@@ -1,0 +1,27 @@
+{
+  "id": "crm.task.store-form",
+  "title": "Задача · форма",
+  "description": "Задача, заказ, исполнители и материалы.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "crm",
+    "entityType": "model",
+    "entity": "task",
+    "variant": "store-form"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "crm.task",
+    "pageName": "crm",
+    "variantName": "store-form",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

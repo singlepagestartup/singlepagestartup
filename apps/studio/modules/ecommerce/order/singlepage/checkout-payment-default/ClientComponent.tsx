@@ -480,6 +480,7 @@ export function OrderCheckoutPaymentDefaultClient(
       <div className="flex gap-5">
         <button
           aria-label={backLabel}
+          onClick={props.onBack}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-foreground transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           type="button"
         >
@@ -489,7 +490,7 @@ export function OrderCheckoutPaymentDefaultClient(
           className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground px-5 py-2 text-sm font-semibold transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           type="button"
           disabled={paid || cancelled || !agreement}
-          onClick={selectedChoice ? paySelectedChoice : undefined}
+          onClick={selectedChoice ? paySelectedChoice : props.onConfirm}
         >
           <Lock className="h-6 w-6" />
           {payLabel}

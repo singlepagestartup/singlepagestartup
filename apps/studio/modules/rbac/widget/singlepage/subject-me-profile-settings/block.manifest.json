@@ -2,7 +2,7 @@
   "$schema": "../../../../../block.schema.json",
   "id": "rbac.widget.subject-me-profile-settings",
   "title": "subject-me-profile-settings",
-  "description": "RBAC Widget composition of current Subject profile settings, sign-in methods, purchases and privacy.",
+  "description": "RBAC Widget composition of current Subject profile settings, sign-in methods and privacy.",
   "layer": "singlepage",
   "state": "draft",
   "source": {

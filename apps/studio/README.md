@@ -143,8 +143,15 @@ Custom fixture formats remain owned by their views. The shared `MetadataEditor`
 is a named UI helper. Host Page SEO stories use its public model entry and
 identify their own DOM roots. Article, Product and Profile use general JSON metadata.
 
-The current tree has 63 model entries and 430 presentation variants, plus the
-shared Icon and Toast entries. Every model exports a provider-free `Skeleton` and
+Host layouts and pages compose the model views that also appear in Storybook.
+The default layout uses the Website shell. An explicit layout ID selects a
+saved Host record. The store widget owns navigation and applies edits. For
+example, the catalog and the Product form both call the Attribute model with
+`variant="store-form"`. Attribute delegates key selection and creation to
+Attribute-Key. Each view has its own story under the model's Singlepage folder,
+where it can be exercised with local data outside the page.
+
+Every model exports a provider-free `Skeleton` and
 `ISkeletonProps` from its public index, with a `Loading` story. The skeleton uses
 the selected variant to distinguish list/table, form and image layouts. Source
 editors, Profile project frames and Chat/Thread conversations have their own
@@ -359,10 +366,10 @@ On narrow screens the photographs follow the form. Host Page selects the RBAC
 Widget, which passes the Subject card to a Website Builder Widget as `children`.
 The latter owns the introduction, photographs and information panel.
 
-| Host Page suffix                     | RBAC Widget                                     | Website Builder Widget         |
-| ------------------------------------ | ----------------------------------------------- | ------------------------------ |
-| `authentication-select-method-split` | `subject-me-authentication-select-method-split` | `content-authentication-split` |
-| `authentication-registration-split`  | `subject-me-authentication-registration-split`  | `content-registration-split`   |
+| Host Page suffix                    | RBAC Widget                                     | Website Builder Widget         |
+| ----------------------------------- | ----------------------------------------------- | ------------------------------ |
+| `authentication-select-method`      | `subject-me-authentication-select-method-split` | `content-authentication-split` |
+| `authentication-registration-split` | `subject-me-authentication-registration-split`  | `content-registration-split`   |
 
 Website Builder also provides `content-forgot-password-split` and
 `content-reset-password-split`. Each presentation lives under

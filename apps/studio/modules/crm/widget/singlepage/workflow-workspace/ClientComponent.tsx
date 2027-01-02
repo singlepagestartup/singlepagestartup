@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkspaceNotice } from "../../../../shared/record-table";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowLeft,
@@ -8,7 +9,6 @@ import {
   Inbox,
   LockKeyhole,
   Plus,
-  RotateCw,
   SlidersHorizontal,
   Workflow as WorkflowIcon,
   X,
@@ -385,21 +385,15 @@ export function Component({
         }
       >
         {forbidden ? (
-          <section className="mx-auto grid w-full max-w-xl justify-items-center gap-3 rounded-xl border border-border bg-card p-7 text-center">
-            <div className="grid size-10 place-items-center rounded-lg bg-muted">
-              <LockKeyhole aria-hidden="true" className="size-5" />
-            </div>
-            <Title
-              id="crm-workspace-title"
-              tabIndex={-1}
-              className="font-primary text-xl font-semibold"
-            >
-              Нет доступа к задачам магазина
-            </Title>
-            <p className="text-sm leading-6 text-muted-foreground">
-              Владелец магазина может дать вам право вести задачи.
-            </p>
-          </section>
+          <div id="crm-workspace-title" tabIndex={-1}>
+            <WorkspaceNotice
+              icon={LockKeyhole}
+              heading={Title}
+              role="alert"
+              title="Нет доступа к задачам магазина"
+              description="Владелец магазина может дать вам право вести задачи."
+            />
+          </div>
         ) : editor ? (
           <WorkflowEditor
             key={editor.id}
@@ -420,7 +414,7 @@ export function Component({
                       : "font-primary text-3xl leading-tight font-semibold tracking-tight sm:text-4xl"
                   }
                 >
-                  Задачи магазина
+                  Задачи
                 </Title>
                 {current && !hasError && (
                   <p className="text-sm text-muted-foreground">
@@ -466,25 +460,16 @@ export function Component({
               )}
             </header>
             {hasError ? (
-              <section
+              <WorkspaceNotice
                 role="alert"
-                className="grid w-full justify-items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-5 text-red-950"
-              >
-                <h2 className="flex items-center gap-2 text-base font-semibold">
-                  <CircleAlert aria-hidden="true" className="size-5" /> Задачи
-                  не загрузились
-                </h2>
-                <p className="text-sm leading-6">
-                  Повторите запрос, чтобы вернуться к выбранной воронке.
-                </p>
-                <button
-                  className={secondaryClass}
-                  type="button"
-                  onClick={() => setHasError(false)}
-                >
-                  <RotateCw aria-hidden="true" className="size-4" /> Повторить
-                </button>
-              </section>
+                icon={CircleAlert}
+                title="Задачи не загрузились"
+                description="Повторите запрос, чтобы вернуться к выбранной воронке."
+                action={{
+                  label: "Повторить",
+                  onClick: () => setHasError(false),
+                }}
+              />
             ) : current ? (
               <>
                 <TaskFilters
@@ -535,33 +520,25 @@ export function Component({
                       </span>
                     </p>
                   </div>
-                  {!visible.length && (
-                    <div className="grid justify-items-center gap-2 rounded-xl border border-dashed border-border bg-card p-5 text-center">
-                      <Inbox
-                        aria-hidden="true"
-                        className="size-5 text-muted-foreground"
-                      />
-                      <h2 className="text-sm font-semibold">
-                        Нет задач по выбранным фильтрам
-                      </h2>
-                      {taskFilterKeys.some((key) => filters[key]) && (
-                        <button
-                          className={secondaryClass}
-                          type="button"
-                          onClick={() =>
-                            onChangeFilters({
-                              assignee: "",
-                              state: "",
-                              search: "",
-                            })
-                          }
-                        >
-                          Сбросить поиск и фильтры задач
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {filters.view === "board" ? (
+                  {!visible.length ? (
+                    <WorkspaceNotice
+                      icon={Inbox}
+                      title="Нет задач по выбранным фильтрам"
+                      action={
+                        taskFilterKeys.some((key) => filters[key])
+                          ? {
+                              label: "Сбросить поиск и фильтры задач",
+                              onClick: () =>
+                                onChangeFilters({
+                                  assignee: "",
+                                  state: "",
+                                  search: "",
+                                }),
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : filters.view === "board" ? (
                     <TaskKanban
                       stages={current.stages}
                       tasks={visible}
@@ -583,9 +560,10 @@ export function Component({
                 </section>
               </>
             ) : (
-              <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
-                У магазина пока нет воронок.
-              </p>
+              <WorkspaceNotice
+                icon={WorkflowIcon}
+                title="У магазина пока нет воронок."
+              />
             )}
           </>
         )}

@@ -1,49 +1,64 @@
 import type { FrameworkLinkResolver } from "./interface";
-import { hostPages, matchHostPage, storyHref, adminStory } from "./routes";
+import {
+  profilePages,
+  billingPath,
+  checkoutPages,
+  hostPages,
+  matchHostPage,
+  storyHref,
+  adminStory,
+} from "./routes";
 export const workspaceLinks = [
   {
     path: "/crm/workspace",
     story: "rbac-module-subject-me-crm-module-store-workspace",
     ru: "Компании",
     en: "Companies",
+    icon: "house",
   },
   {
     path: "/rbac/subjects/publications",
     story: "rbac-module-subject-me-blog-module-publication-workspace",
-    ru: "Мои публикации",
-    en: "My publications",
+    ru: "Статьи",
+    en: "Articles",
+    icon: "newspaper",
+    adminOnly: true,
   },
   {
     path: "/rbac/subjects/orders",
     story: "rbac-module-subject-me-customer-orders",
     ru: "Заказы",
     en: "Orders",
-  },
-  {
-    path: "/rbac/subjects/billing-module/wallets",
-    story: "rbac-module-subject-me-wallet-accounts",
-    ru: "Личные счета",
-    en: "Personal accounts",
-  },
-  {
-    path: "/ecommerce",
-    story: "ecommerce-module-product-slug",
-    ru: "Пополнить счёт",
-    en: "Add funds",
+    icon: "package",
   },
   {
     path: "/social/chats",
     story: "social-module-chat-list",
     ru: "Чаты",
     en: "Chats",
+    icon: "chat-circle",
   },
   {
     path: "/rbac/subjects/settings",
     story: "rbac-module-subject-me-settings",
-    ru: "Настройки аккаунта",
-    en: "Account settings",
+    ru: "Аккаунт",
+    en: "Account",
+    icon: "user-circle",
   },
 ] as const;
+
+export function accountNavigation(language: "ru" | "en") {
+  const args = "&args=language:" + language;
+  return {
+    profileHref: storyHref("social-module-profile-slug-author--profile") + args,
+    workspaceLinks: workspaceLinks.map((item) => ({
+      href: storyHref(hostPages[item.path]) + args,
+      label: item[language],
+      icon: item.icon,
+      adminOnly: "adminOnly" in item && item.adminOnly,
+    })),
+  };
+}
 
 export const resolveFrameworkLink: FrameworkLinkResolver = (href) => {
   const [raw] = href.split(/[?#]/);
@@ -57,6 +72,16 @@ export const resolveFrameworkLink: FrameworkLinkResolver = (href) => {
         : path;
   if (pathname === "/admin" || pathname.startsWith("/admin/"))
     return { href: storyHref(adminStory), target: "_top" };
+  if (Object.hasOwn(profilePages, pathname))
+    return {
+      href: storyHref(profilePages[pathname as keyof typeof profilePages]),
+      target: "_top",
+    };
+  if (Object.hasOwn(checkoutPages, pathname))
+    return {
+      href: storyHref(checkoutPages[pathname as keyof typeof checkoutPages]),
+      target: "_top",
+    };
   const route = matchHostPage(pathname);
   if (!route) return href;
   const slug = pathname.slice(pathname.lastIndexOf("/") + 1);
@@ -68,6 +93,18 @@ export const resolveFrameworkLink: FrameworkLinkResolver = (href) => {
           ? "/framework/services/[ecommerce.products.slug]"
           : route;
     return { href: storyHref(hostPages[product]), target: "_top" };
+  }
+  if (route.startsWith("/rbac/subjects/billing-module/wallets/")) {
+    const [, walletId, transactionId] =
+      billingPath(pathname).match(
+        /\/wallets\/([a-f0-9-]+)(?:\/transactions\/([a-f0-9-]+))?(?:\/|$)/i,
+      ) ?? [];
+    const args = walletId
+      ? "&args=walletId:" +
+        walletId +
+        (transactionId ? ";transactionId:" + transactionId : "")
+      : "";
+    return { href: storyHref(hostPages[route]) + args, target: "_top" };
   }
   const arg = route.startsWith("/blog/categories/")
     ? "categorySlug"

@@ -1,0 +1,27 @@
+{
+  "id": "crm.task.task-kanban",
+  "title": "Доска задач",
+  "description": "Задачи по этапам воронки.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "crm",
+    "entityType": "model",
+    "entity": "task",
+    "variant": "task-kanban"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "crm.task",
+    "pageName": "crm",
+    "variantName": "task-kanban",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

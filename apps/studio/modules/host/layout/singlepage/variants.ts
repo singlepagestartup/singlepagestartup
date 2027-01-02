@@ -1,3 +1,4 @@
+import { Component as Profile } from "./profile";
 import { Component as AdminV2Card } from "./admin-v2-card/index";
 import { Component as AdminV2Form } from "./admin-v2-form/index";
 import { Component as AdminV2List } from "./admin-v2-list/index";
@@ -7,6 +8,7 @@ import { Component as Default } from "./default/index";
 import { Component as Website } from "./website/index";
 
 export const variants = {
+  profile: Profile,
   "admin-v2-card": AdminV2Card,
   "admin-v2-form": AdminV2Form,
   "admin-v2-list": AdminV2List,

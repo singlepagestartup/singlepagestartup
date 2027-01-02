@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.store.store-header",
+  "title": "Навигация магазина",
+  "description": "Переключение между разделами выбранного магазина.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "store",
+    "variant": "store-header"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.store",
+    "pageName": "ecommerce",
+    "variantName": "store-header",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "id": "host.layout.default",
   "title": "Host layout / default",
-  "description": "Local Studio projection of Host layout using the existing SDK fields and links.",
+  "description": "Website header, page content, cart and footer. An explicit Host record can be previewed by ID.",
   "layer": "singlepage",
   "state": "draft",
   "source": {

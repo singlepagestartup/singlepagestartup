@@ -51,6 +51,7 @@ const pureEntries = new Map([
   ...[
     "alert-dialog",
     "sheet",
+    "skeleton",
     "table",
     "tabs",
     "badge",

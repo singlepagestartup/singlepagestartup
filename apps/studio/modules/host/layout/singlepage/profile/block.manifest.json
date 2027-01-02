@@ -1,0 +1,27 @@
+{
+  "id": "host.layout.profile",
+  "title": "profile",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Profile page content and navigation from the Host layout relationships.",
+  "source": {
+    "module": "host",
+    "entityType": "model",
+    "entity": "layout",
+    "variant": "profile"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "host.layout",
+    "pageName": "host",
+    "variantName": "profile",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

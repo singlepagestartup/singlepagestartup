@@ -10,7 +10,7 @@ import {
   enterText,
   prepareTextInputs,
 } from "../../../../../../../tools/studio/testing/text-input";
-import { AccountOperationPreview } from "./AccountOperationPreview";
+import { Component as BillingModuleWallet } from "../../../../billing/wallet";
 
 async function inBrowser(
   run: (testing: typeof import("@testing-library/react/pure")) => Promise<void>,
@@ -72,7 +72,8 @@ test("quotes both currency fields at the demo rate and books an exchange only on
   inBrowser(async ({ render, fireEvent }) => {
     const onComplete = mock(() => {});
     const form = render(
-      <AccountOperationPreview
+      <BillingModuleWallet
+        variant="money-operation"
         kind="exchange"
         currency="RUB"
         symbol="₽"
@@ -155,7 +156,7 @@ test("removes a revoked balance and shows a denied transfer only after confirmat
   }));
 
 test("the list opens a bankless wallet, allows viewing exchange history and restores row focus", () =>
-  inBrowser(async ({ render, fireEvent }) => {
+  inBrowser(async ({ render, fireEvent, waitFor }) => {
     const { Component: Widget } = await import("../..");
     const page = render(
       <Widget variant="subject-me-wallet-accounts" view="list" funded />,
@@ -169,12 +170,14 @@ test("the list opens a bankless wallet, allows viewing exchange history and rest
     fireEvent.click(button("Обмен"));
     expect(page.getByText("Обменов пока нет.")).toBeTruthy();
     expect(page.queryByText("Котировка банка")).toBeNull();
-    fireEvent.click(button("Личные счета"));
-    expect(document.activeElement).toBe(button(/Резервный счёт/));
+    window.history.back();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(button(/Резервный счёт/)),
+    );
   }));
 
 test("an empty list creates a named account only after the form is valid", () =>
-  inBrowser(async ({ render, fireEvent }) => {
+  inBrowser(async ({ render, fireEvent, waitFor }) => {
     const { Component: Widget } = await import("../..");
     const page = render(
       <Widget variant="subject-me-wallet-accounts" empty language="en" />,
@@ -187,9 +190,12 @@ test("an empty list creates a named account only after the form is valid", () =>
     enterText(fireEvent, page.getByLabelText("Account name"), "Travel");
     create();
     expect(page.getByRole("heading", { level: 1 }).textContent).toBe("Travel");
+    expect(page.getByRole("button", { name: "All wallets" })).toBeTruthy();
     expect(page.getByRole("status").textContent).toContain("Account created");
-    fireEvent.click(page.getByRole("button", { name: "Personal accounts" }));
-    expect(page.getByRole("button", { name: /Travel/ })).toBeTruthy();
+    window.history.back();
+    await waitFor(() =>
+      expect(page.getByRole("button", { name: /Travel/ })).toBeTruthy(),
+    );
   }));
 
 test("a missing bank response can be checked without booking a second exchange", () =>

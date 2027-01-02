@@ -2,24 +2,10 @@ import { Component as Subject } from "../../../../../..";
 import type { Meta, StoryObj } from "@storybook/react";
 import { AccountProvider } from "../../../../account/Account";
 import { studioAccount } from "../../../../account/fixture";
-import type { IRepeatState } from "./interface";
-function Component({
-  empty = false,
-  repeatState = "idle",
-  repeatOutcome = "success",
-}: {
-  empty?: boolean;
-  repeatState?: IRepeatState;
-  repeatOutcome?: "success" | "error";
-} = {}) {
+function Component({ empty = false }: { empty?: boolean } = {}) {
   return (
     <AccountProvider account={studioAccount}>
-      <Subject
-        variant="me-ecommerce-module-order-list"
-        empty={empty}
-        repeatState={repeatState}
-        repeatOutcome={repeatOutcome}
-      />
+      <Subject variant="me-ecommerce-module-order-list" empty={empty} />
     </AccountProvider>
   );
 }
@@ -33,15 +19,3 @@ const meta = {
 export default meta;
 export const Default: StoryObj<typeof meta> = {};
 export const Empty: StoryObj<typeof meta> = { args: { empty: true } };
-export const RepeatConfirmation: StoryObj<typeof meta> = {
-  args: { repeatState: "confirmation" },
-};
-export const Repeating: StoryObj<typeof meta> = {
-  args: { repeatState: "pending" },
-};
-export const RepeatSuccess: StoryObj<typeof meta> = {
-  args: { repeatState: "success" },
-};
-export const RepeatError: StoryObj<typeof meta> = {
-  args: { repeatState: "error", repeatOutcome: "error" },
-};

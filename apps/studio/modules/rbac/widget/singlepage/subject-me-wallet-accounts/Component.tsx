@@ -7,6 +7,8 @@ export function Component(props: IComponentProps) {
       key={JSON.stringify([
         props.language,
         props.view,
+        props.walletId,
+        props.transactionId,
         props.empty,
         props.longValues,
         props.scenario,
@@ -18,6 +20,8 @@ export function Component(props: IComponentProps) {
       variant={props.variant}
       language={props.language}
       view={props.view}
+      walletId={props.walletId}
+      transactionId={props.transactionId}
       empty={props.empty}
       longValues={props.longValues}
       scenario={props.scenario}

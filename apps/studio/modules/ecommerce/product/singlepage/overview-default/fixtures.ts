@@ -235,7 +235,7 @@ export const depositOverview: ProductOverviewDefaultProps = {
   product: {
     id: "product-bank-deposit",
     slug: "wallet-rub-deposit",
-    title: "Top up your RUB wallet",
+    title: "Top up your wallet",
     image: billing,
     category: "Wallet",
     categoryId: "category-payments",
@@ -243,52 +243,9 @@ export const depositOverview: ProductOverviewDefaultProps = {
     priceLabel: "RUB",
     subtitle: "Bank card",
     shortDescription:
-      "Choose a wallet and enter the amount you want to add. Check the total before paying by card.",
+      "Choose a bank and an account, then enter the amount to add.",
     techStack: [],
-    attributes: [
-      {
-        id: "currency",
-        placementId: "product-attr-currency",
-        keyId: "key-currency",
-        keyPlacementId: "key-attr-currency",
-        label: "Currency",
-        value: "RUB",
-      },
-      {
-        id: "method",
-        placementId: "product-attr-method",
-        keyId: "key-method",
-        keyPlacementId: "key-attr-method",
-        label: "Payment method",
-        value: "Bank card",
-      },
-      {
-        id: "destination",
-        placementId: "product-attr-destination",
-        keyId: "key-destination",
-        keyPlacementId: "key-attr-destination",
-        label: "Destination",
-        value: "Your bank wallet",
-      },
-    ],
   },
-  gallery: [
-    {
-      id: "file-bank",
-      placementId: "media-bank",
-      src: billing,
-      alt: "Wallet and bank card",
-    },
-  ],
-  widgets: [
-    {
-      id: "placement-deposit",
-      widget: {
-        variant: "content-rich",
-        recordId: "widget-deposit",
-        content:
-          "<h2>When will my balance change?</h2><p>The full amount appears in the selected wallet once the bank confirms the payment. You can check the transfer in Transactions.</p>",
-      },
-    },
-  ],
+  gallery: [],
+  widgets: [],
 };

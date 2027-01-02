@@ -7,7 +7,6 @@ import { Component as SharedIcon } from "../../../../../shared/icon";
 import type IconGlyphs from "../../../../../shared/icon/singlepage/phosphor/icons.json";
 import { Component as SocialModuleProfile } from "../../../../../social/profile/index";
 import { useStudioAccount } from "./Account";
-import type { RbacAccountUser } from "../../../../shared";
 import { studioAccount } from "./fixture";
 function Icon(props: {
   name: keyof typeof IconGlyphs;
@@ -20,7 +19,7 @@ function Icon(props: {
 
 export function Component({
   variant = "me-account",
-  authorPublished = true,
+  profileHref,
   signedIn,
   user,
   workspaceLinks,
@@ -36,8 +35,6 @@ export function Component({
         avatar: user.avatar,
       }
     : (session.account.profile ?? studioAccount.profile);
-  const settingsHref =
-    "/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-settings--default";
   if (!authenticated)
     return (
       <a
@@ -73,23 +70,11 @@ export function Component({
         data={data}
         email={user?.email ?? session.account.email ?? studioAccount.email}
         language={language}
-        workspaceLinks={workspaceLinks}
-        settingsHref={settingsHref}
-        createArticleHref={
-          workspaceLinks
-            ? "/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-blog-module-publication-workspace--" +
-              (language === "en" ? "english" : "default") +
-              "&args=create:true"
-            : "/?path=/story/modules-rbac-models-widget-singlepage-subject-me-blog-module-article-create--default"
-        }
-        authorHref={
-          authorPublished
-            ? "/?path=/story/modules-social-models-widget-singlepage-author-overview-default--default"
-            : undefined
-        }
-        ordersHref="/?path=/story/modules-rbac-models-widget-singlepage-subject-me-customer-orders--default"
-        chatsHref="/?path=/story/modules-rbac-models-widget-singlepage-subject-me-social-module-profile-chat-list-default--default"
-        settingsTarget="_top"
+        profileHref={profileHref}
+        onOpenProfile={session.openProfile}
+        workspaceLinks={workspaceLinks?.filter(
+          (item) => !item.adminOnly || session.account.isAdmin === true,
+        )}
         onNavigate={onNavigate}
         onSignOut={session.signOut}
       />

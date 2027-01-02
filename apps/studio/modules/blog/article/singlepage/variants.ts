@@ -1,3 +1,5 @@
+import { Component as PublicationList } from "./publication-list";
+import { Component as PublicationEditor } from "./publication-editor";
 import { Component as AdminV2Card } from "./admin-v2-card/index";
 import { Component as AdminV2List } from "./admin-v2-list/index";
 import { Component as AdminV2Table } from "./admin-v2-table/index";
@@ -10,6 +12,8 @@ import { Component as RelatedDefault } from "./related-default/index";
 import { Component as Row } from "./row/index";
 
 export const variants = {
+  "publication-list": PublicationList,
+  "publication-editor": PublicationEditor,
   "admin-v2-card": AdminV2Card,
   "admin-v2-list": AdminV2List,
   "admin-v2-table": AdminV2Table,

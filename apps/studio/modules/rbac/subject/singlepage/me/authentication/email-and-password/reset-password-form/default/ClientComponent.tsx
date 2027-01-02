@@ -1,4 +1,5 @@
 "use client";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { useState } from "react";
 import {
   Button,
@@ -48,8 +49,11 @@ export function Component(props: IComponentProps = {}) {
               : "Откройте ссылку для смены пароля из письма."}
           </Feedback>
           <a
-            href={requestHref}
-            className="text-sm font-medium underline underline-offset-4"
+            href={
+              requestHref ??
+              "/rbac/subject/authentication/email-and-password/forgot-password"
+            }
+            className={`${settingsFormStyles.primary} w-full`}
           >
             {en ? "Request a new link" : "Запросить новую ссылку"}
           </a>

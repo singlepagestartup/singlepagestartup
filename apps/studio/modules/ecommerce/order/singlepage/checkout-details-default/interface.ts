@@ -15,6 +15,7 @@ export interface OrderCheckoutDetailsDefaultProps {
   notesPlaceholder: string;
   actionLabel: string;
   actionDisabled?: boolean;
+  onContinue?: () => void;
 }
 
 type IVariantInputs = NonNullable<Partial<OrderCheckoutDetailsDefaultProps>>;

@@ -1,0 +1,27 @@
+{
+  "id": "social.chat.chat-list-default",
+  "title": "Список чатов",
+  "description": "Создание и выбор чата.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "social",
+    "entityType": "model",
+    "entity": "chat",
+    "variant": "chat-list-default"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "social.chat",
+    "pageName": "social",
+    "variantName": "chat-list-default",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

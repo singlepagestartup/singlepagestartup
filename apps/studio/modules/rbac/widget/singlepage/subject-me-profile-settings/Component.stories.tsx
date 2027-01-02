@@ -15,7 +15,7 @@ const meta = {
   argTypes: {
     initialSection: {
       control: "select",
-      options: ["profile", "sign-in", "purchases", "data"],
+      options: ["profile", "sign-in", "data"],
     },
   },
 } satisfies Meta<

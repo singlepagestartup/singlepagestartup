@@ -1,0 +1,27 @@
+{
+  "id": "ecommerce.attribute-key.store-form",
+  "title": "Ключ атрибута · форма",
+  "description": "Создание и редактирование записи в каталоге магазина.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "ecommerce",
+    "entityType": "model",
+    "entity": "attribute-key",
+    "variant": "store-form"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "ecommerce.attribute-key",
+    "pageName": "ecommerce",
+    "variantName": "store-form",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

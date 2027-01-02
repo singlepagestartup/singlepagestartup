@@ -1,5 +1,5 @@
 import { Component as SocialModuleChatList } from "./social-module-chat-list";
-import { Component as RbacModuleSubjectMeWalletAccounts } from "./rbac-module-subject-me-wallet-accounts";
+import { Component as RbacModuleSubjectMeMoney } from "./rbac-module-subject-me-money";
 import { Component as RbacModuleSubjectMeCustomerOrders } from "./rbac-module-subject-me-customer-orders";
 import { Component as RbacModuleSubjectMeBlogModulePublicationWorkspace } from "./rbac-module-subject-me-blog-module-publication-workspace";
 import { Component as RbacModuleSubjectMeCrmModuleStoreWorkspace } from "./rbac-module-subject-me-crm-module-store-workspace";
@@ -27,7 +27,6 @@ import { Component as Framework } from "./framework/index";
 import { Component as RbacModuleSubjectMeAuthenticationRegistrationSplit } from "./rbac-module-subject-me-authentication-registration-split/index";
 import { Component as RbacModuleSubjectMeAuthenticationResetPassword } from "./rbac-module-subject-me-authentication-reset-password/index";
 import { Component as RbacModuleSubjectMeAuthenticationSelectMethod } from "./rbac-module-subject-me-authentication-select-method/index";
-import { Component as RbacModuleSubjectMeAuthenticationSelectMethodSplit } from "./rbac-module-subject-me-authentication-select-method-split/index";
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckout } from "./rbac-module-subject-me-ecommerce-module-order-checkout/index";
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckoutConfirmation } from "./rbac-module-subject-me-ecommerce-module-order-checkout-confirmation/index";
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckoutPayment } from "./rbac-module-subject-me-ecommerce-module-order-checkout-payment/index";
@@ -40,7 +39,7 @@ import { Component as SeoPreview } from "./seo-preview";
 
 export const variants = {
   "social-module-chat-list": SocialModuleChatList,
-  "rbac-module-subject-me-wallet-accounts": RbacModuleSubjectMeWalletAccounts,
+  "rbac-module-subject-me-money": RbacModuleSubjectMeMoney,
   "rbac-module-subject-me-customer-orders": RbacModuleSubjectMeCustomerOrders,
   "rbac-module-subject-me-blog-module-publication-workspace":
     RbacModuleSubjectMeBlogModulePublicationWorkspace,
@@ -74,8 +73,6 @@ export const variants = {
     RbacModuleSubjectMeAuthenticationResetPassword,
   "rbac-module-subject-me-authentication-select-method":
     RbacModuleSubjectMeAuthenticationSelectMethod,
-  "rbac-module-subject-me-authentication-select-method-split":
-    RbacModuleSubjectMeAuthenticationSelectMethodSplit,
   "rbac-module-subject-me-ecommerce-module-order-checkout":
     RbacModuleSubjectMeEcommerceModuleOrderCheckout,
   "rbac-module-subject-me-ecommerce-module-order-checkout-confirmation":

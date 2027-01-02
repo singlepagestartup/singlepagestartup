@@ -56,6 +56,26 @@
     {
       "id": "ecommerce.widget.deposit-find",
       "path": "../../../../ecommerce/widget/singlepage/deposit-find"
+    },
+    {
+      "id": "ecommerce.store.deposit-option",
+      "path": "../../../../ecommerce/store/singlepage/deposit-option"
+    },
+    {
+      "id": "billing.wallet.deposit-option",
+      "path": "../../../../billing/wallet/singlepage/deposit-option"
+    },
+    {
+      "id": "ecommerce.order.deposit-summary",
+      "path": "../../../../ecommerce/order/singlepage/deposit-summary"
+    },
+    {
+      "id": "rbac.subject.ecommerce-module-order-create-default",
+      "path": "../../../../rbac/subject/singlepage/ecommerce-module/order/create-default"
+    },
+    {
+      "id": "rbac.subject.me-ecommerce-module-product-checkout-default",
+      "path": "../../../../rbac/subject/singlepage/me/ecommerce-module/product/checkout-default"
     }
   ],
   "figma": {

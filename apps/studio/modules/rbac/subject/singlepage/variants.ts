@@ -1,3 +1,13 @@
+import { Component as SocialModuleProfileChatOverviewDefault } from "./social-module-profile-chat-overview-default";
+import { Component as SocialModuleProfileChatListDefault } from "./social-module-profile-chat-list-default";
+import { Component as MePrivacy } from "./me-privacy";
+import { Component as StoreEmployeeOverview } from "./store-employee-overview";
+import { Component as StoreEmployeeForm } from "./store-employee-form";
+import { Component as StoreCustomerOverview } from "./store-customer-overview";
+import { Component as StoreEmployeeList } from "./store-employee-list";
+import { Component as StoreCustomerList } from "./store-customer-list";
+import { Component as MeEcommerceModuleProductCheckoutDefault } from "./me/ecommerce-module/product/checkout-default";
+import { Component as EcommerceModuleOrderCreateDefault } from "./ecommerce-module/order/create-default";
 import { Component as MeEcommerceModuleOrderDetailCustomerDefault } from "./me/ecommerce-module/order/detail/customer-default";
 import { Component as MeEcommerceModuleOrderListCustomerDefault } from "./me/ecommerce-module/order/list/customer-default";
 import { Component as MeBlogModuleArticleCreateDefault } from "./me-blog-module-article-create-default";
@@ -34,6 +44,18 @@ import { Component as MeIdentityFindInformation } from "./me/identity/find/infor
 import { Component as MeSocialModuleProfileIdSettings } from "./me/social-module/profile/id/settings/default/index";
 
 export const variants = {
+  "social-module-profile-chat-overview-default":
+    SocialModuleProfileChatOverviewDefault,
+  "social-module-profile-chat-list-default": SocialModuleProfileChatListDefault,
+  "me-privacy": MePrivacy,
+  "store-employee-overview": StoreEmployeeOverview,
+  "store-employee-form": StoreEmployeeForm,
+  "store-customer-overview": StoreCustomerOverview,
+  "store-employee-list": StoreEmployeeList,
+  "store-customer-list": StoreCustomerList,
+  "me-ecommerce-module-product-checkout-default":
+    MeEcommerceModuleProductCheckoutDefault,
+  "ecommerce-module-order-create-default": EcommerceModuleOrderCreateDefault,
   "me-ecommerce-module-order-detail-customer-default":
     MeEcommerceModuleOrderDetailCustomerDefault,
   "me-ecommerce-module-order-list-customer-default":

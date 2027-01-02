@@ -97,7 +97,7 @@ export function ArticleOverviewDefault(props: IComponentProps = {}) {
         {hasSidebar && (
           <aside
             aria-label="Article resources"
-            className="contents min-w-0 lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-3rem)] lg:space-y-6 lg:overflow-y-auto"
+            className="contents min-w-0 lg:block lg:space-y-6"
           >
             {article.outline.length > 0 && (
               <Contents sections={article.outline} />

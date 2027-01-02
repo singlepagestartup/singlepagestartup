@@ -163,13 +163,3 @@ const examples = (
 export const EditMode = {
   render: () => <EditModePreview>{examples}</EditModePreview>,
 } satisfies Story;
-export const EditOnly: Story = {
-  render: () => (
-    <EditModePreview access="edit-only">{examples}</EditModePreview>
-  ),
-};
-export const DeleteError: Story = {
-  render: () => (
-    <EditModePreview access="delete-error">{examples}</EditModePreview>
-  ),
-};

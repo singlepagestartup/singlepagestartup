@@ -1,0 +1,27 @@
+{
+  "id": "crm.stage.workflow-editor",
+  "title": "Этап воронки",
+  "description": "Назначение исполнителей, переходы и материалы этапа.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "crm",
+    "entityType": "model",
+    "entity": "stage",
+    "variant": "workflow-editor"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "crm.stage",
+    "pageName": "crm",
+    "variantName": "workflow-editor",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

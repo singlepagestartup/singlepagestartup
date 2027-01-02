@@ -5,6 +5,7 @@ import type { IAccountProfile } from "../../../../../social/profile";
 import type { RbacStudioAuthUser } from "../../../../shared";
 
 export interface IStudioAccount {
+  isAdmin?: boolean;
   subject?: { id: string; slug: string };
   profile?: IAccountProfile;
   email?: string;
@@ -15,6 +16,7 @@ export interface IAccountContext {
   user?: RbacStudioAuthUser;
   onSignIn?: (email: string) => void;
   onSignOut?: () => void;
+  onOpenProfile?: () => void;
   onProfileChange?: (
     updates: Partial<Omit<RbacStudioAuthUser, "email">>,
   ) => void;
@@ -30,6 +32,7 @@ export function AccountProvider({
   user,
   onSignIn,
   onSignOut,
+  onOpenProfile,
   onProfileChange,
   onEmailChange,
   children,
@@ -42,6 +45,7 @@ export function AccountProvider({
         user,
         onSignIn,
         onSignOut,
+        onOpenProfile,
         onProfileChange,
         onEmailChange,
       }}
@@ -60,6 +64,7 @@ export function useStudioAccount() {
     signedIn: context.signedIn ?? Boolean(context.account.profile),
     signIn: context.onSignIn ?? ignoreAction,
     signOut: context.onSignOut ?? ignoreAction,
+    openProfile: context.onOpenProfile,
     updateProfile: context.onProfileChange ?? ignoreAction,
     updateEmail: context.onEmailChange ?? ignoreAction,
   };

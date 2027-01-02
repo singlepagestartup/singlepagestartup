@@ -11,7 +11,6 @@ export function SubjectMeProfileSettings(props: IComponentProps = {}) {
       variant={props.variant}
       profileId={props.profileId}
       language={props.language}
-      resolveLink={props.resolveLink}
       initialSection={props.initialSection}
     />
   );

@@ -3,7 +3,9 @@ export interface IComponentProps {
   variant?: typeof variant;
   empty?: boolean;
   articleId?: string;
-  accessState?: "no-profile" | "denied";
+  state?: "ready" | "loading" | "error";
+  accessState?: "guest" | "no-profile" | "denied";
+  signInHref?: string;
   settingsHref?: string;
   saveError?: boolean;
   create?: boolean;

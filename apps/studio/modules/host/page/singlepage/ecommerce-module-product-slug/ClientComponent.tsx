@@ -67,16 +67,22 @@ export function EcommerceCartFlowDefault({
           price: quote.unitPrice,
           priceLabel: quote.description,
           currency: quote.currency,
-          href: catalogHref("/ecommerce/products/" + product.slug),
+          href:
+            product.href ?? catalogHref("/ecommerce/products/" + product.slug),
         },
       ]);
     setOpen(true);
   };
   return (
-    <div data-module="host" data-model="page" data-variant={variant} lang="en">
+    <div
+      data-module="host"
+      data-model="page"
+      data-variant={variant}
+      lang={product.language ?? "en"}
+    >
       <Layout
         variant="website"
-        language="en"
+        language={product.language ?? "en"}
         activeHref={route}
         footer="default"
         signedIn={false}

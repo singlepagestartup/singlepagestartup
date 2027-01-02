@@ -5,7 +5,12 @@ const meta = {
   id: "modules-social-models-profile-singlepage-author-overview-default",
   title: "Modules/Social/Profile/Singlepage/Author/Overview",
   component: Profile,
-  args: { variant: "author-overview-default" },
+  args: {
+    variant: "author-overview-default",
+    description: "Articles and projects built with SinglePageStartup.",
+    articleCount: 2,
+    productCount: 1,
+  },
 } satisfies Meta<
   Extract<
     ComponentProps<typeof Profile>,

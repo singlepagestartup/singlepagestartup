@@ -1,0 +1,21 @@
+{
+  "componentName": "ecommerce.product",
+  "pageName": "ecommerce",
+  "variantName": "publication-select",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "ecommerce.product.publication-select",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "ecommerce/product/singlepage/publication-select",
+    "sps.figma.component": "ecommerce.product",
+    "sps.figma.variant": "publication-select",
+    "sps.source.module": "ecommerce",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "product",
+    "sps.source.variant": "publication-select",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/ecommerce/product/singlepage/publication-select/Component.tsx",
+    "sps.code.story": "apps/studio/modules/ecommerce/product/singlepage/publication-select/Component.stories.tsx"
+  }
+}
