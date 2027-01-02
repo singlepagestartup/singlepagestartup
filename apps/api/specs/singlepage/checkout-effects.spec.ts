@@ -5,6 +5,7 @@
  * Then both clients refresh the affected records.
  */
 import { Hono, type Context } from "hono";
+import { RBAC_PUBLIC_CONTEXT_KEY } from "@sps/shared-utils";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type * as SharedFrontendClientApi from "@sps/shared-frontend-client-api";
 import { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/product/checkout";
@@ -99,6 +100,10 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
   mockApp = new Hono();
   mockApp.use(runtime.middleware());
   mockApp.use(revalidation.init());
+  mockApp.use(async (c: Context, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
+    await next();
+  });
   mockApp.use(runtime.cache());
   const id = "303302a0-4eb7-4cef-af04-74d7e8e72442";
   const subjectId = "303302a0-4eb7-4cef-af04-74d7e8e72443";

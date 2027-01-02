@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreRowsSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
 import { variant as widgetVariant, storeAccountRoleLabels } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
@@ -231,12 +232,7 @@ export function WalletAssignments({
         </Button>
       </div>
     );
-  if (!rows)
-    return (
-      <p role="status">
-        {ru ? "Загружаем назначения…" : "Loading assignments…"}
-      </p>
-    );
+  if (!rows) return <StoreRowsSkeleton language={language} />;
   return (
     <section className="grid min-w-0 gap-3">
       <h3 className="text-base font-semibold">

@@ -47,9 +47,9 @@ export { Middleware as RequestCustomerWorkChat } from "./lib/request-customer-wo
 
 export { Middleware as RequestWalletResource } from "./lib/request-wallet-resource";
 
-export { Middleware as RequestPublicationProfile } from "./lib/request-publication-profile";
-export { Middleware as RequestPublicationArticle } from "./lib/request-publication-article";
-export { Middleware as RequestPublicationWidget } from "./lib/request-publication-widget";
+export { Middleware as RequestSocialModuleProfileAuthor } from "./lib/request-social-module-profile-author";
+export { Middleware as RequestBlogModuleArticleOwner } from "./lib/request-blog-module-article-owner";
+export { Middleware as RequestBlogModuleArticleWidgetPlacement } from "./lib/request-blog-module-article-widget-placement";
 
 export { Middleware as RequestStoreResource } from "./lib/request-store-resource";
 

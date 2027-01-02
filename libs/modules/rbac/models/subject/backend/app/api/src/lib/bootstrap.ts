@@ -157,6 +157,12 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
       .toDynamicValue(({ get }) => {
         const { billing, ecommerce, social } = modules;
         return new EcommerceCatalog({
+          lockStoreMemberships: (actor, storeId) =>
+            module.subjectsToEcommerceModuleStores.lockMemberships(actor, [
+              storeId,
+            ]),
+          lockProductGrant: (id) =>
+            module.subjectsToEcommerceModuleProducts.lockRecord(id),
           issueRecordPermissions: (paths) =>
             container
               .get<Service>(DI.IService)
@@ -234,8 +240,8 @@ export const { bootstrap, createService } = serviceBootstrap;
 export function configureSubjectRecordAccess(assembly: IAppAssembly) {
   const subject = createService(assembly);
   configureRecordAccess(subject.recordAccess, assembly);
-  subject.modules.fileStorage.file.configurePublicationImageScope(
-    subject.modules.blog.articlesToFileStorageModuleFiles.publicationImageScope(),
+  subject.modules.fileStorage.file.configureEditorImageScope(
+    subject.modules.blog.articlesToFileStorageModuleFiles.editorImageScope(),
   );
   return subject;
 }

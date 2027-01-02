@@ -42,7 +42,7 @@ for (const declaration of [
     const subject = rbac + "/subject/frontend/component/src/lib/singlepage";
     const widget = rbac + "/widget/frontend/component/src/lib";
     const editor =
-      "subject/me/blog-module/article/publication/editor/ClientComponent";
+      "subject/me/blog-module/article/author/editor/ClientComponent";
     const files = {
       "index.js": `
       import { variants } from "./libs/modules/blog/models/article/frontend/component/src/lib/variants";

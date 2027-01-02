@@ -30,15 +30,81 @@ When a store owner writes to an employee, the worker verifies the private Social
 thread, the sender and the employee’s current store assignment. The Social
 message identifies the request. Each model call has its own Execution, including
 tool selection rounds. The requester is the owner and the executor is the
-employee. The worker reserves USD in the store’s work-funding account, then pays
-the employee’s designated account for actual usage. Direct work has no CRM task,
-stage, order or buyer charge.
+employee. Direct work has no CRM task, stage, order or buyer charge.
+
+For direct text requests with eligible sources, the worker runs
+`employee-knowledge-query` once before the first text call. The Decision
+can skip search, use the current request or include a previous turn to
+resolve the topic of a follow-up. It sees the conversation without the
+saved notes, system instructions or attachment bytes. Publishing a known
+draft normally needs no knowledge search.
+
+Subject searches only authorized sources. If search returns matches,
+`employee-knowledge-review` selects a subset of up to four numbered
+excerpts. It can reject all of them. Subject rechecks access and versions
+after review. The text model receives the verified excerpts with private
+manager notes labeled separately. Its `sourceVersions` records only the
+sources it received. Without a Decision model or a valid verdict, the
+worker withholds saved knowledge. The same selection applies across MCP
+rounds. A retry can reuse a paid verdict only for matching input.
+
+Each text, Decision, summary, tool-selection or image call holds a fixed
+amount on the store’s work-funding account. The Store attribute `work_request_reserve_usd`
+takes precedence. Without that attribute the API reads `EXECUTION_RESERVE_USD`
+from its environment, defaulting to 1 USD. The amount must be positive and
+fit the USD account’s precision. Invalid values stop dispatch.
+
+After the provider responds, the worker pays the employee’s designated account
+for actual usage and releases the hold. A charge may exceed the hold. If the
+available balance cannot cover the difference, the worker keeps the received
+result for settlement after funding. It does not buy another generation.
+Each subsequent call needs enough available funds for its own hold.
 
 The worker uses the input message ID and step key to reuse a recorded result on
-retry. The final Execution stores the reply and links the Social output when
-the employee delivers it. If a provider outcome is uncertain, the reservation
-remains open for reconciliation. The worker never repeats an interrupted tool
-call.
+retry. When a tool round returns an answer without a tool call, the worker
+saves that same execution as `employee-reply` and settles the recorded usage.
+The worker links the Social output when the employee delivers the answer.
+If a provider outcome is uncertain, the reservation remains open for
+reconciliation. The worker never repeats an interrupted tool call.
+
+For a UTF-8 HTML attachment larger than 50,000 bytes or the input budget,
+the worker extracts the text of semantic `article` elements. The
+provider sees a derived text file with headings, paragraphs and links. The
+worker keeps the original when no readable article is present. For OpenAI it
+sends a WebP copy of an AVIF photo. Private storage retains both original
+files. The estimator and generation use the same prepared content.
+
+## Context in employee and CRM chats
+
+The text worker starts with every visible turn in the thread. The application
+targets a window of 1,000,000 tokens. The model window, its input maximum
+and any smaller connection limit determine the input budget. Direct employee
+text requests leave the output length to the provider, including MCP rounds
+and conversation summaries. CRM stages keep their configured output limits. For GPT-6.2 Astra the input maximum is 922,000 tokens. On OpenAI the
+worker checks the actual Responses input when the byte estimate could reach
+the compaction threshold or long-input pricing, or a file needs a remote
+count. For OpenRouter it uses the configured budget and a conservative size
+estimate. The final meter always uses provider usage.
+
+At 85% of the input budget the worker can summarize earlier turns in a
+separate paid execution with the same text model and no tools. The worker
+keeps instructions, the current question and files, and the most recent
+exchange whenever it fits. The original conversation remains in Social.
+A later request can reuse the saved summary only if its visible conversation
+prefix has the same digest. The summary records working context and grants
+no authority to use a tool. An empty or failed summary stops the request.
+The worker checks the prepared input again before reserving the reply.
+
+The thread reader projects the latest delivered text reply's model, usage,
+limits and compaction flag. The meter adds input and output tokens for that
+generation only. It excludes unsent drafts. Repeated MCP calls count towards
+billing separately. Their overlapping inputs would overstate window use if
+added together. The reader never returns the handoff or provider credentials.
+
+Run `npm run test:browser:employee-context:live` with the backend OpenAI key
+to exercise compaction and reload using a test employee with a smaller budget.
+`npm run test:browser:employee-catalog:live` checks the meter during MCP work.
+Both scenarios incur provider charges and revoke their test credentials.
 
 ## CRM work
 
@@ -131,14 +197,70 @@ override async resolveWorkSkill(
 ## Employee MCP tools
 
 The employee’s Social profile lists the MCP servers available during direct
-conversations and assigned CRM work. The worker opens the tool catalog under
-the authenticated sender’s identity and sends the available function schemas
-to the text model. The model can request one tool per round, for up to two
-rounds. A second call can use information returned by the first.
+conversations and assigned CRM work. The worker opens each catalog under the
+authenticated sender’s identity. If the SPS server advertises a read-only
+`project-guide`, the first model request includes only that tool for SPS.
+Calling it makes the remaining SPS schemas available. Other servers keep
+their advertised tools.
 
-Each model round has its own store-funded reservation and usage receipt. A
-retry of the same event reuses the recorded round. The final model receives the tool
-results before it replies or chooses an allowed stage action. The image model receives the stage instruction, the conversation and the tool results.
+The model can request one tool per round. It stops when it needs no more
+tools or reaches 500 rounds for a message. The final reply uses a separate
+model request. Each round has its own store-funded reservation and usage
+receipt. A retry of the same event reuses the recorded rounds.
+
+The model reads the content operations guide before a write. It looks up
+method names and arguments through `sdk-methods` and calls the server SDK
+through `sdk-call`. For example, it reads `rbac.subject.articleWorkspace`,
+selects an author profile, previews and calls `rbac.subject.createArticle`,
+then reads the saved draft in the same workspace. The connector binds the
+acting Subject to the sender. Direct record tools keep their CRUD permissions.
+
+When the employee selects a message photo by number in SDK arguments, the SPS
+connector receives the thread, message and image IDs as metadata. It resolves
+the requested file through the sender's session only for SDK file inputs.
+
+The worker can summarize older tool exchanges as quoted data. It keeps
+the latest call, its result and the associated reasoning state together.
+It retains the original execution history for retries. If the current request
+alone exceeds the limit, generation stops. The image model receives the stage
+instruction, the conversation and the tool results.
+
+## Images in an employee conversation
+
+The store owner can select an image model in the reply picker or ask the
+employee to draw an image. Selecting an image model sends the new prompt
+and supported images from that message to the image provider. A text model
+can instead call `generate_image` with a visual brief and a quote from the
+current request. The worker checks that quote against the sender's original
+message. The function is available alongside connected tools when the
+employee has an image model. It also works without an MCP server.
+
+The server selects the first eligible image model for automatic generation.
+The text model receives its name and the function schema. The server checks
+the store, employee, owner, funding and credential version before dispatch.
+The image request carries the brief and current image inputs. The employee's
+chat history, MCP credentials and tool results stay out of the image request.
+
+Automatic generation uses a paid text step and a separate paid image step.
+Retries resume the saved plan or reuse the completed reply. The PNG is a
+private message attachment. Generating it ends the turn without publishing
+anything on the site. CRM image stages retain their own delivery rules.
+
+For a text turn without new attachments, the worker runs one paid
+`employee-image-selection` step if the discussion contains eligible images
+and the employee has a Decision model. The step uses the employee’s
+`decision` binding and the same store reserve as other direct work. It runs
+before MCP discovery. A retry reuses the saved choice for the input message.
+
+The Decision model receives the conversation text, filenames, reply links
+and numbered image choices. It can select one earlier upload or generated
+image, choose `none` for an unrelated question, or choose `clarify`. It sees
+no image bytes and can distinguish visual details only when the conversation
+describes them. Subject rechecks the selected source. Only the chosen file
+goes to the text model and becomes available to the sender’s SDK calls as
+`{attachment: 1}`. An ambiguous choice, a refusal or a stale file reference
+leads to a clarification turn with no tools. With no Decision model configured,
+the employee continues without historical attachments.
 
 ## Image stages
 

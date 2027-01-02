@@ -71,6 +71,7 @@ jest.mock("../../../variants", () => ({
   },
 }));
 jest.mock("../create-default/ProductWithOfferPrice", () => ({}));
+jest.mock("@sps/social/models/profile/frontend/component", () => ({}));
 jest.mock("../list/checkout-default/Row", () => ({
   Component: ({ children }: React.PropsWithChildren) => <li>{children}</li>,
 }));

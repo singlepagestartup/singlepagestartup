@@ -177,7 +177,7 @@ function isTextNode(node?: IRichTextNode) {
 
 // Older articles have no explicit boundaries between adjacent text blocks.
 // Keep each uninterrupted run together, including lists and blank lines.
-export function readPublicationBlocks(value?: string) {
+export function readArticleBlocks(value?: string) {
   const { content = [], attrs } = readEditorDocument(value);
   const starts = new Set(
     Array.isArray(attrs?.textBlockStarts) ? attrs.textBlockStarts : [],
@@ -207,7 +207,7 @@ export function readPublicationBlocks(value?: string) {
 }
 
 // Keep the document flat for readers and mark only otherwise ambiguous boundaries.
-export function serializePublicationBlocks(groups: IRichTextNode[][]) {
+export function serializeArticleBlocks(groups: IRichTextNode[][]) {
   const content: IRichTextNode[] = [];
   const textBlockStarts: number[] = [];
   const missingTextBlocks: number[] = [];

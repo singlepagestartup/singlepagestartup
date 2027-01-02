@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  useChatProfileEditor,
+  type IChatProfileUpdate,
+} from "./use-chat-profile-editor";
 import { KnowledgeSource, KnowledgeSourceDraft, SocialSkill } from "../types";
 import { readKnowledgeUserContext } from "@sps/shared-utils";
 import { isChatAccessError, knowledgeWriteError } from "../utils";
@@ -8,7 +12,6 @@ import { route as rbacSubjectRoute } from "@sps/rbac/models/subject/sdk/model";
 import { queryClient } from "@sps/shared-frontend-client-api";
 import type {
   IModel as ISocialModuleProfile,
-  TSupportedMcpServerIdentifier,
   IProfileAvatar,
 } from "@sps/social/models/profile/sdk/model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,13 +25,6 @@ interface UseProfileSidebarProps {
   socialModuleProfileId: string;
   subjectId: string;
 }
-
-export type ProfileSidebarProfileUpdateValues = {
-  title?: Record<string, string | undefined>;
-  subtitle?: Record<string, string | undefined>;
-  description?: Record<string, string | undefined>;
-  allowedMcpServerIds?: TSupportedMcpServerIdentifier[];
-};
 
 const newKnowledgeSourceId = "new-knowledge-source";
 
@@ -95,20 +91,12 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
     (!props.employeeProfileId || selectedProfileId === props.employeeProfileId),
   );
 
-  const profileUpdate =
-    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdUpdate({
-      id: props.subjectId,
-      socialModuleProfileId: props.socialModuleProfileId,
-      socialModuleChatId: props.socialModuleChatId,
-      targetSocialModuleProfileId: selectedProfileId || "missing-profile",
-    });
-  const profileAvatarUpdate =
-    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdAvatarUpdate({
-      id: props.subjectId,
-      socialModuleProfileId: props.socialModuleProfileId,
-      socialModuleChatId: props.socialModuleChatId,
-      targetSocialModuleProfileId: selectedProfileId || "missing-profile",
-    });
+  const editor = useChatProfileEditor({
+    subjectId: props.subjectId,
+    socialModuleProfileId: props.socialModuleProfileId,
+    socialModuleChatId: props.socialModuleChatId,
+    profileId: selectedProfileId || "missing-profile",
+  });
 
   const {
     data: loadedSkills,
@@ -324,35 +312,6 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
     refetchKnowledgeSources,
   ]);
 
-  const refetchChatProfileQueries = useCallback(() => {
-    const chatsPath = `${rbacSubjectRoute}/${props.subjectId}/social-module/profiles/${props.socialModuleProfileId}/chats`;
-    const chatPath = `${chatsPath}/${props.socialModuleChatId}`;
-    void queryClient.invalidateQueries({
-      predicate: ({ queryKey: [path] }) =>
-        typeof path === "string" &&
-        (path === chatsPath ||
-          path === chatPath ||
-          (path.startsWith(`${chatPath}/threads/`) &&
-            path.endsWith("/messages"))),
-    });
-  }, [props.subjectId, props.socialModuleProfileId, props.socialModuleChatId]);
-
-  const refetchProfileAvatarQueries = useCallback(() => {
-    void queryClient.invalidateQueries({
-      predicate(query) {
-        const queryKey = JSON.stringify(query.queryKey);
-
-        return (
-          queryKey.includes(
-            "/api/social/profiles-to-file-storage-module-files",
-          ) ||
-          queryKey.includes("/api/social/profiles/authors") ||
-          queryKey.includes("/api/file-storage/files")
-        );
-      },
-    });
-  }, []);
-
   const openProfile = useCallback(
     (
       profile: ISocialModuleProfile,
@@ -425,7 +384,7 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
     });
   }
 
-  async function saveProfile(values: ProfileSidebarProfileUpdateValues) {
+  async function saveProfile(values: IChatProfileUpdate) {
     if (!canManageSelectedProfile || !selectedProfileId) {
       throw new Error(
         ru
@@ -434,18 +393,10 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
       );
     }
 
-    const updatedProfile = await profileUpdate.mutateAsync({
-      id: props.subjectId,
-      socialModuleProfileId: props.socialModuleProfileId,
-      socialModuleChatId: props.socialModuleChatId,
-      targetSocialModuleProfileId: selectedProfileId,
-      data: values,
-    });
-
+    const updatedProfile = await editor.saveProfile(values);
     setSelectedProfile((current) =>
       current?.id === selectedProfileId ? updatedProfile : current,
     );
-    refetchChatProfileQueries();
   }
 
   async function saveAvatar(data: { file: File } | { reset: true }) {
@@ -457,17 +408,9 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
       );
     }
 
-    const avatar = await profileAvatarUpdate.mutateAsync({
-      id: props.subjectId,
-      socialModuleProfileId: props.socialModuleProfileId,
-      socialModuleChatId: props.socialModuleChatId,
-      targetSocialModuleProfileId: selectedProfileId,
-      data,
-    });
+    const avatar = await editor.saveAvatar(data);
     if (openedProfileId.current === selectedProfileId)
       setSelectedAvatar(avatar.file);
-    refetchProfileAvatarQueries();
-    refetchChatProfileQueries();
   }
 
   async function saveKnowledgeSource(
@@ -691,8 +634,8 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
       ? personalCreate.isPending || personalUpdate.isPending
       : knowledgeSourceUpdate.isPending || knowledgeSourceCreate.isPending,
     isDeletingKnowledgeSource: knowledgeSourceDelete.isPending,
-    isSavingProfile: profileUpdate.isPending,
-    isSavingAvatar: profileAvatarUpdate.isPending,
+    isSavingProfile: editor.isSavingProfile,
+    isSavingAvatar: editor.isSavingAvatar,
     onAvatarSave: saveAvatar,
     isSkillsLoading: canManageSelectedProfile && isSkillsLoading,
     knowledgeSourceDraft,

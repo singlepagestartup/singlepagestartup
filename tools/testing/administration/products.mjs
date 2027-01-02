@@ -111,6 +111,7 @@ export function adminProductLifecycle(visitors, account) {
     assert.equal(created.slug, draft.slug);
     const { id } = created;
     assert.ok(id);
+    await steps.waitForProductCreation(form);
     await steps.relationClose(form);
     const observedRow = steps.productRow(observer, id);
     assert.equal(await steps.productResultCount(observer, 1), 1);

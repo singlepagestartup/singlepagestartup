@@ -29,6 +29,7 @@ async function products({
   return json.data;
 }
 export const api = {
+  /** @summary List products offered by the specified store. */
   products,
   ...factory<IModel>({
     route,

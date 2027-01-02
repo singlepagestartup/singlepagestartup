@@ -38,22 +38,6 @@ jest.mock("@sps/shared-utils", () => {
   };
 });
 
-jest.mock(
-  "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server",
-  () => ({
-    api: {
-      find: (...args: unknown[]) =>
-        mockSubjectsToSocialModuleProfilesFind(...args),
-    },
-  }),
-);
-
-jest.mock("@sps/social/models/profile/sdk/server", () => ({
-  api: {
-    findById: (...args: unknown[]) => mockSocialModuleProfileFindById(...args),
-  },
-}));
-
 import { signJwt, verifyJwt } from "@sps/backend-utils";
 import { DefaultApp, recipientSockets } from "@sps/shared-backend-api";
 import { Controller } from ".";
@@ -70,6 +54,14 @@ function createApp(service = {}) {
         getSubjectId: async (token: string) =>
           (await verifyJwt(token, "test-jwt-secret", { type: "access" }))
             .subject?.["id"],
+      },
+      module: {
+        subjectsToSocialModuleProfiles: {
+          find: mockSubjectsToSocialModuleProfilesFind,
+        },
+      },
+      modules: {
+        social: { profile: { findById: mockSocialModuleProfileFindById } },
       },
       authenticationMe: async () => ({ authenticated: true }),
       socialModuleChatLifecycleAssertSubjectOwnsChat: async () => {},
@@ -274,13 +266,13 @@ it("runs publication deletion only for the authenticated Subject in the path", a
   const app = createApp({
     isAuthorizedService: { getSubjectId: async () => subjectId },
     authenticationMe: async () => ({ authenticated: true }),
-    authorPublications: {
+    authorArticles: {
       assertProfile: jest.fn(),
       managedArticle: async () => ({ id: articleId }),
       delete: remove,
     },
   });
-  const path = `/${subjectId}/social-module/profiles/${profileId}/publications/${articleId}`;
+  const path = `/${subjectId}/social-module/profiles/${profileId}/blog-module/articles/${articleId}`;
   const method = "DELETE";
   const headers = await createHeaders(subjectId);
   expect((await app.request(path, { method })).status).toBe(401);
@@ -419,7 +411,13 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
         getSubjectId: jest.fn().mockResolvedValue("subject-owner"),
       },
       socialModuleChatLifecycleAssertThreadBelongsToChat: checkThread,
-      modules: { social: { profilesToChats, threadsToActions } },
+      modules: {
+        social: {
+          profile: { findById: mockSocialModuleProfileFindById },
+          profilesToChats,
+          threadsToActions,
+        },
+      },
     });
     const path = catalogPath.replace(
       "/openrouter/models",

@@ -2,6 +2,12 @@ allOf:
   - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/relation.yaml"
   - type: object
     properties:
+      description:
+        type: object
+        nullable: true
+        description: Localized caption for this photo in the widget
+        additionalProperties:
+          type: string
       widgetId:
         type: string
         format: uuid

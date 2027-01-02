@@ -75,8 +75,7 @@ schema at the boundary.
 
 ## Provider credentials
 
-An administrator can set, replace or revoke a provider key on an agent Subject. A store owner can manage keys for the store’s agents. Each agent has its own outbound Identity, even when an operator enters the same key value for two agents. The provider connection operation returns connection metadata. The server
-reads the key for an authorized provider call. Someone who can read the Identity
+An administrator can set, replace or revoke a provider key on an agent Subject. A store owner can manage keys for the store’s agents. Each agent has its own outbound Identity, even when an operator enters the same key value for two agents. When an authorized owner or administrator opens one agent’s settings, PostgreSQL returns a mask with the first and last two characters of an active key of at least 16 characters. Shorter keys stay fully hidden. Lists, revoked connections and MCP results omit the mask. Only an authorized provider call reads the full key. Someone who can read the Identity
 table or a full database backup can read the provider key.
 
 The generic repository projects Identity rows to public fields for every caller.

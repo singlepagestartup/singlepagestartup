@@ -29,7 +29,7 @@ import { Table } from "@sps/file-storage/models/file/backend/repository/database
 import { PrivateDirectory } from "@sps/providers-file-storage";
 import sharp from "sharp";
 import {
-  publicPublicationImagePath,
+  publicEditorImagePath,
   route,
 } from "@sps/file-storage/models/file/sdk/model";
 import { Configuration } from "../../../configuration";
@@ -521,7 +521,7 @@ it.each(["file-storage/static", "file-storage/dynamic"])(
 
 it("serves an inline publication image at its preallocated URL until its grant is revoked", async () => {
   const file = fileRecord();
-  const url = publicPublicationImagePath(file.id);
+  const url = publicEditorImagePath(file.id);
   const location = path.join(process.cwd(), "apps/api", url);
   const image = await sharp(Buffer.from(svg)).webp().toBuffer();
   await fs.mkdir(path.dirname(location), { recursive: true });
@@ -538,7 +538,7 @@ it("serves an inline publication image at its preallocated URL until its grant i
     });
     await withFiles(async ({ repository, read, guest, service }) => {
       expect((await read(url)).status).toBe(404);
-      const inserted = await repository.insertPublicationMedia({
+      const inserted = await repository.insertEditorMedia({
         ...file,
         file: url.slice("/public".length),
         variant: "publication-inline-image",
@@ -553,7 +553,7 @@ it("serves an inline publication image at its preallocated URL until its grant i
       expect(visible.status).toBe(200);
       expect(Buffer.from(await visible.arrayBuffer())).toEqual(image);
       let published = false;
-      service.configurePublicationImageScope({
+      service.configureEditorImageScope({
         condition() {
           return sql`${published}`;
         },

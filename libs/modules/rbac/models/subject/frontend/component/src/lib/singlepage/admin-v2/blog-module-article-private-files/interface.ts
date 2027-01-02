@@ -1,5 +1,5 @@
 import type { ISpsComponentBase } from "@sps/ui-adapter";
-import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
+import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-module-article-private-files";
 
 export const variant = "admin-v2-blog-module-article-private-files" as const;
 

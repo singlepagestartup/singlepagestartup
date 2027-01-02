@@ -96,7 +96,15 @@ function McpStepDetails({
   const fields = step.schemaFields ?? [];
   let outcome;
   if (step.status === "failed") {
-    if (step.errorCode === "result_too_large") {
+    if (step.errorCode === "duplicate_call") {
+      outcome = russian
+        ? "Повторный вызов пропущен. Операция не выполнялась."
+        : "Skipped a duplicate call. No operation ran.";
+    } else if (step.errorCode === "tool_conflict") {
+      outcome = russian
+        ? "Конфликт данных (HTTP 409). Нужно проверить состояние записи."
+        : "Data conflict (HTTP 409). Check the current record.";
+    } else if (step.errorCode === "result_too_large") {
       outcome = russian
         ? "Ответ инструмента превышает лимит размера"
         : "The tool response exceeds the size limit";
@@ -189,6 +197,14 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
   const completedSteps = payload.steps.filter((step) => {
     return step.status === "succeeded";
   }).length;
+  const failedSteps = payload.steps.filter(
+    (step) => step.status === "failed",
+  ).length;
+  const mixed =
+    payload.phase === "tool_completed" &&
+    payload.status === "failed" &&
+    completedSteps > 0 &&
+    failedSteps > 0;
   const isRunning = payload.status === "running";
   const title = isRunning
     ? currentStep
@@ -204,13 +220,17 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
         ? isRussian
           ? "Работа с инструментами остановлена"
           : "Tool work stopped"
-        : payload.phase === "tool_completed"
+        : mixed
           ? isRussian
-            ? "Ошибка при вызове инструмента"
-            : "A tool call failed"
-          : isRussian
-            ? "Не получилось завершить задачу"
-            : "The task could not be completed";
+            ? `Шаги с инструментами · успешно ${completedSteps}, с ошибкой ${failedSteps}`
+            : `Tool steps · ${completedSteps} succeeded, ${failedSteps} failed`
+          : payload.phase === "tool_completed"
+            ? isRussian
+              ? "Ошибка при вызове инструмента"
+              : "A tool call failed"
+            : isRussian
+              ? "Не получилось завершить задачу"
+              : "The task could not be completed";
 
   return (
     <Collapsible
@@ -234,7 +254,9 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
               ? "bg-primary/10 text-primary"
               : payload.status === "completed"
                 ? "bg-emerald-100 text-emerald-600"
-                : "bg-rose-100 text-rose-600",
+                : mixed
+                  ? "bg-amber-100 text-amber-700"
+                  : "bg-rose-100 text-rose-600",
           )}
         >
           {isRunning ? (

@@ -27,7 +27,11 @@ export interface IExecuteProps {
 export class Service {
   constructor(
     readonly service: SubjectServiceDependencies<
-      "isAuthorizedService" | "findById" | "repository"
+      | "isAuthorizedService"
+      | "findById"
+      | "repository"
+      | "billingModuleWalletCreate"
+      | "billingModuleWalletIdServicingStart"
     >,
   ) {}
 

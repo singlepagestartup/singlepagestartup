@@ -162,7 +162,6 @@ import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModul
 import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/artifact/find-by-id";
 import { Service as EcommerceModuleStoreFindById } from "../startup/ecommerce-module/store/find-by-id";
 import { Service as EcommerceModuleStoreFindByIdEmployeeCreate } from "../startup/ecommerce-module/store/id/employee/create";
-import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate } from "../startup/ecommerce-module/store/id/employee/id/work-wallet/update";
 import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen } from "../startup/ecommerce-module/store/id/employee/id/social-module/chat/open";
 import { Service as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate } from "../startup/ecommerce-module/store/id/employee/id/social-module/thread/create";
 import { Service as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/join";
@@ -185,7 +184,9 @@ import { Service as CatalogStoreUpdate } from "../startup/ecommerce/catalog/stor
 import { Service as CatalogStoreDelete } from "../startup/ecommerce/catalog/store/delete";
 import { Service as CatalogProductUpdate } from "../startup/ecommerce/catalog/product/update";
 import { Service as CatalogProductDelete } from "../startup/ecommerce/catalog/product/delete";
-import { Service as CatalogAttributeSet } from "../startup/ecommerce/catalog/attribute/set";
+import { Service as CatalogStoreAttributeSet } from "../startup/ecommerce/catalog/store-attribute/set";
+import { Service as CatalogProductAttributeSet } from "../startup/ecommerce/catalog/product-attribute/set";
+import { Service as CatalogOfferAttributeSet } from "../startup/ecommerce/catalog/offer-attribute/set";
 import { Service as CatalogContext } from "../startup/ecommerce/catalog/context";
 import { Service as CatalogOfferCreate } from "../startup/ecommerce/catalog/offer/create";
 import { Service as CatalogOfferUpdate } from "../startup/ecommerce/catalog/offer/update";
@@ -231,17 +232,17 @@ import type {
 } from "./social-module/profile/ai/context";
 import { Service as ProfileOwnership } from "../startup/social-module/profile/ownership";
 import { Service as AuthenticationMe } from "../startup/authentication/me";
-import { Service as AuthorPublications } from "../startup/blog/article/publications";
-import { Service as AuthorPublicationProducts } from "../startup/ecommerce/publication-products";
-import { Service as BlogModuleArticleFindByIdPrivateFileFind } from "../startup/blog/article/private-files/find";
-import { Service as BlogModuleArticleFindByIdPrivateFileCreate } from "../startup/blog/article/private-files/create";
-import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate } from "../startup/blog/article/private-files/find-by-id/role/create";
-import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete } from "../startup/blog/article/private-files/find-by-id/role/find-by-id/delete";
-import { Service as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
-import { Service as PublicationGrants } from "../startup/blog/article/publication-grants";
-import { Service as BlogArticleCreate } from "../startup/blog/article/create";
+import { Service as AuthorArticles } from "../startup/blog-module/article/author";
+import { Service as ArticleAccessProducts } from "../startup/ecommerce-module/article-access-products";
+import { Service as BlogModuleArticleFindByIdPrivateFileFind } from "../startup/blog-module/article/private-files/find";
+import { Service as BlogModuleArticleFindByIdPrivateFileCreate } from "../startup/blog-module/article/private-files/create";
+import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate } from "../startup/blog-module/article/private-files/find-by-id/role/create";
+import { Service as BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete } from "../startup/blog-module/article/private-files/find-by-id/role/find-by-id/delete";
+import { Service as BlogModuleArticlePrivateFiles } from "../startup/blog-module/article/private-files";
+import { Service as ArticleGrants } from "../startup/blog-module/article/article-grants";
+import { Service as BlogModuleArticleCreate } from "../startup/blog-module/article/create";
 import { Service as RoleRevocation } from "../startup/ecommerce/order/role-revocation";
-import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
+import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-module-article-create";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
 import { Service as Logout } from "../startup/logout";
 import type { IExecuteProps as ILogoutExecuteProps } from "./logout";
@@ -431,40 +432,40 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new ChatSettings(this);
   }
 
-  get authorPublications() {
-    return new AuthorPublications(this);
+  get authorArticles() {
+    return new AuthorArticles(this);
   }
 
-  get authorPublicationProducts() {
-    return new AuthorPublicationProducts(this);
+  get articleAccessProducts() {
+    return new ArticleAccessProducts(this);
   }
 
   get blogModuleArticleFindByIdPrivateFileFind() {
     return new BlogModuleArticleFindByIdPrivateFileFind(
-      this.blogArticlePrivateFiles,
+      this.blogModuleArticlePrivateFiles,
     );
   }
   get blogModuleArticleFindByIdPrivateFileCreate() {
     return new BlogModuleArticleFindByIdPrivateFileCreate(
-      this.blogArticlePrivateFiles,
+      this.blogModuleArticlePrivateFiles,
     );
   }
   get blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate() {
     return new BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate(
-      this.blogArticlePrivateFiles,
+      this.blogModuleArticlePrivateFiles,
     );
   }
   get blogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete() {
     return new BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete(
-      this.blogArticlePrivateFiles,
+      this.blogModuleArticlePrivateFiles,
     );
   }
-  get blogArticlePrivateFiles() {
-    return new BlogArticlePrivateFiles(this);
+  get blogModuleArticlePrivateFiles() {
+    return new BlogModuleArticlePrivateFiles(this);
   }
 
-  get publicationGrants() {
-    return new PublicationGrants(this);
+  get articleGrants() {
+    return new ArticleGrants(this);
   }
 
   async hasRetainedSubjectLinks(id: string) {
@@ -680,12 +681,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new EcommerceModuleStoreFindByIdEmployeeCreate(this);
   }
 
-  get ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate() {
-    return new EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate(
-      this,
-    );
-  }
-
   get ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen() {
     return new EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen(
       this,
@@ -791,8 +786,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   get ecommerceModuleCatalogProductDelete() {
     return new CatalogProductDelete(this);
   }
-  get ecommerceModuleCatalogAttributeSet() {
-    return new CatalogAttributeSet(this);
+  get ecommerceModuleStoreFindByIdAttributeSet() {
+    return new CatalogStoreAttributeSet(this);
+  }
+
+  get ecommerceModuleProductFindByIdAttributeSet() {
+    return new CatalogProductAttributeSet(this);
+  }
+
+  get ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet() {
+    return new CatalogOfferAttributeSet(this);
   }
   get ecommerceModuleCatalogContext() {
     return new CatalogContext(this);
@@ -1077,7 +1080,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return createWorkParticipants(this.appAssembly);
   }
 
-  get workPayment() {
+  get workPayment(): WorkPayment {
     return new WorkPayment(this);
   }
 
@@ -1498,7 +1501,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     subjectId: string;
     data: IArticleCreateInput;
   }) {
-    return new BlogArticleCreate(this).execute(props);
+    return new BlogModuleArticleCreate(this).execute(props);
   }
 
   async revalidateHostCache() {

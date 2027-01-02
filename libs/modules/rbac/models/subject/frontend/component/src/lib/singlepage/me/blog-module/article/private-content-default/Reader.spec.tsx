@@ -21,7 +21,7 @@ jest.mock("@sps/shared-utils", () => ({
 jest.mock("@paralleldrive/cuid2", () => ({ createId: () => "article-reader" }));
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   articleAccessTopics: ["rbac.subjects-to-roles"],
-  publicationProductLimit: 100,
+  articleAccessProductLimit: 100,
 }));
 jest.mock("@sps/blog/models/article/sdk/model", () => ({}));
 let mockInline = false;
@@ -85,7 +85,7 @@ jest.mock("@sps/website-builder/models/widget/sdk/model", () => ({
   serverHost: "http://guest.test",
   route: "/api/website-builder/widgets",
 
-  publicationMaterialFileIds: (material: any) =>
+  widgetMaterialFileIds: (material: any) =>
     new Set(
       material.items.flatMap((item: any) =>
         item.fileStorageModuleFileId ? [item.fileStorageModuleFileId] : [],
@@ -97,9 +97,9 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   queryClient: jest.requireActual("@sps/shared-frontend-client-api")
     .queryClient,
   api: {
-    blogArticleWidgetContent: jest.requireActual(
+    blogModuleArticleWidgetContent: jest.requireActual(
       "@sps/rbac/models/subject/sdk/client/src/lib/singlepage/blog-module/article/widget-content",
-    ).blogArticleWidgetContent,
+    ).blogModuleArticleWidgetContent,
   },
   privateMediaPath: (target: string[]) =>
     `/api/private-media/${target.join("/")}`,
@@ -913,7 +913,7 @@ it.each([false, true])(
   },
 );
 
-function mockPublicationMaterial() {
+function mockWidgetMaterial() {
   const jwt = signIn();
   mockAuthorized = true;
   mockFilePlacements = [];
@@ -948,7 +948,7 @@ function mockPublicationMaterial() {
 }
 
 it("keeps the author’s features when a readable slider link or its target has another variant", async () => {
-  const { id, model, relation } = mockPublicationMaterial();
+  const { id, model, relation } = mockWidgetMaterial();
   relation("widgets-to-sliders", [
     [1, { widgetId, sliderId: id(2), variant: "default" }],
     [3, { widgetId, sliderId: id(4) }],
@@ -1016,7 +1016,7 @@ it("keeps the author’s features when a readable slider link or its target has 
 });
 
 it("reads each slider row and association by ID, dropping only denied branches on refresh", async () => {
-  const { jwt, rows, denied, id, model, relation } = mockPublicationMaterial();
+  const { jwt, rows, denied, id, model, relation } = mockWidgetMaterial();
   relation("widgets-to-sliders", [
     [1, { widgetId, sliderId: id(2) }],
     [12, { widgetId: id(13), sliderId: id(14) }],

@@ -1,3 +1,4 @@
+import { Skeleton } from "@sps/shared-ui-shadcn/skeleton";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 import { Kanban as KanbanIcon, List } from "lucide-react";
@@ -75,22 +76,26 @@ export function TaskFilters({
         </div>
       </div>
       <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-        <Field label="Воронка">
-          <Select
-            ui="shadcn"
-            className={settingsFormStyles.field}
-            value={selectedFunnelId ?? ""}
-            disabled={!selectedFunnelId}
-            onValueChange={(selectedValue) =>
-              onChange({ funnel: selectedValue })
-            }
-            placeholder={funnelsPending ? "Загружаем воронки…" : "Нет воронок"}
-            options={funnels.map((funnel) => ({
-              value: funnel.id,
-              label: funnel.name,
-            }))}
-          />
-        </Field>
+        {funnelsPending ? (
+          <Skeleton className="h-16 motion-reduce:animate-none" />
+        ) : (
+          <Field label="Воронка">
+            <Select
+              ui="shadcn"
+              className={settingsFormStyles.field}
+              value={selectedFunnelId ?? ""}
+              disabled={!selectedFunnelId}
+              onValueChange={(selectedValue) =>
+                onChange({ funnel: selectedValue })
+              }
+              placeholder="Нет воронок"
+              options={funnels.map((funnel) => ({
+                value: funnel.id,
+                label: funnel.name,
+              }))}
+            />
+          </Field>
+        )}
         {participants && (
           <Field label="Исполнитель">
             <Select

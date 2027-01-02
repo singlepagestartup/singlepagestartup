@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { ProviderRejected } from "@sps/shared-third-parties";
+import {
+  ImageWorkProviderRejected,
+  ProviderRejected,
+} from "@sps/shared-third-parties";
 import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as IChat } from "@sps/social/models/chat/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
@@ -14,14 +17,18 @@ import type { Service as Subject } from "../../../index";
 import { Service as ProfileSources } from "../../../../startup/social-module/profile/knowledge/sources";
 import {
   customerWorkAttachments,
+  type IStoredAttachment,
   customerWorkAttachmentDigest,
   isCustomerWorkImage,
   prepareCustomerWorkAttachments,
   storeCustomerWorkAttachments,
 } from "../../../ecommerce/customer-work/media";
 import { criteria } from "../../../ecommerce/customer-work/utils";
+import { WorkConfigurationError } from "../../../billing/work-payment";
+import { InsufficientStoreWorkBalance } from "../../../billing/work-ledger";
 import { AgentCredentialUnavailable } from "../../../provider-connections";
-import type { IStoreEmployeeTrainingScope } from "../employees";
+import type { IDirectMessage, IStoreEmployeeTrainingScope } from "../employees";
+import { Service as ChatActions } from "../../../../startup/social-module/chat/actions";
 import type { ICustomerWorkSourceVersion } from "@sps/rbac/models/subject/sdk/model";
 
 import { McpSenderSession } from "../../../../startup/social-module/profile/mcp/sender-session";
@@ -48,38 +55,6 @@ export function employeeTrainingNote(text: string) {
       text.trim(),
     );
   return command?.[1].trim();
-}
-
-/** Text-only follow-ups can point back to a previously uploaded photograph. */
-export function refersToTrainingImage(
-  question: string,
-  followsUpload: boolean,
-) {
-  const image =
-    /фото|картинк|изображени|обложк|скриншот|рисунк|рисунок|сним(?:ок|к)|иллюстрац|\b(?:images?|photos?|photographs?|pictures?|screenshots?|covers?|illustrations?)\b/iu;
-  const reference =
-    /последн|предыдущ|прислан|приложен|прикрепл|отправлен|выше|эту|этой|этом|\b(?:attached|previous|last|latest|this|that|above|uploaded)\b/iu;
-  const inspection =
-    /что (?:на|в )|как (?:тебе|выглядит)|посмотри|анализир|разбери|проверь|проверить|оцени|опиш|описани|изображ[её]н|видн|нарисован|показан|прочитай|написан|цвет|композици|фон|\b(?:inspect|review|describe|see|visible|shows?|showing|says?|on|in|colou?r|design|layout|background)\b/iu;
-  if (
-    image.test(question) &&
-    (reference.test(question) || inspection.test(question))
-  ) {
-    return true;
-  }
-  if (
-    /что (?:на н[её]м|на ней)|что (?:(?:здесь|тут|там) )?изображено|\bwhat (?:is|can you see) in (?:it|this)\b/iu.test(
-      question,
-    )
-  ) {
-    return true;
-  }
-  return (
-    followsUpload &&
-    /что (?:это|там|скажешь|думаешь|(?:ты )?видишь)|как тебе|оцени|какого цвета|опиши|\b(?:what do you think|what is this|what do you see|what colou?r|describe (?:it|this))\b/iu.test(
-      question,
-    )
-  );
 }
 
 export class EmployeeTrainingUnavailable extends Error {
@@ -189,26 +164,15 @@ export class Service {
             attachments,
             input.actorId,
           );
-          let replyImage;
-          if (text && note === undefined) {
-            const current = [...stored].reverse().find(isCustomerWorkImage);
-            if (current) {
-              replyImage = { id: current.id, digest: current.digest };
-            } else if (
-              !stored.length &&
-              (refersToTrainingImage(text, true) ||
-                /\.(?:jpe?g|png|webp)\b/i.test(text))
-            ) {
-              replyImage = await this.subject.customerWork.priorEmployeeImage(
-                scope,
-                text,
-              );
-            }
-          }
+          // A direct upload is explicit. Historical references are resolved by
+          // the delivery worker after this transaction commits.
+          const current = [...stored].reverse().find(isCustomerWorkImage);
           const metadata = {
             ...(text &&
               note === undefined && {
-                employeeTrainingReplyImage: replyImage ?? null,
+                employeeTrainingReplyImage: current
+                  ? { id: current.id, digest: current.digest }
+                  : null,
               }),
             ...(input.selection && {
               [PROVIDER_MODEL_SELECTION_METADATA_KEY]: input.selection,
@@ -253,10 +217,8 @@ export class Service {
             const files = customerWorkAttachments(message);
             const images = files.filter(isCustomerWorkImage);
             if (withImage && !files.length) {
-              const image = await this.subject.customerWork.priorEmployeeImage(
-                scope,
-                "присланное изображение",
-              );
+              const image =
+                await this.subject.customerWork.priorEmployeeImage(scope);
               if (!image) {
                 throw new Error(
                   "Validation error. Attach the reference image in this thread first.",
@@ -316,7 +278,7 @@ export class Service {
     return /\p{Script=Cyrillic}/u.test(text);
   }
 
-  private replyKey(messageId: string, status?: "indexed") {
+  replyKey(messageId: string, status?: "indexed") {
     const base = `${STORE_EMPLOYEE_TRAINING_KEY_PREFIX}reply:${messageId}`;
     return status ? `${base}:${status}` : base;
   }
@@ -392,6 +354,7 @@ export class Service {
     messageId: string,
     text: string,
     sourceId?: string,
+    image?: IStoredAttachment,
   ) {
     return this.write(scope, {
       profileId: scope.profileId,
@@ -399,7 +362,11 @@ export class Service {
       sourceSystemId: this.replyKey(messageId),
       metadata: withSocialMessageSystemMetadata({
         source: "crm.employee-training",
-        metadata: sourceId ? { employeeTrainingSourceId: sourceId } : undefined,
+        metadata: sourceId
+          ? { employeeTrainingSourceId: sourceId }
+          : image
+            ? { customerWorkAttachments: [image] }
+            : undefined,
       }),
     });
   }
@@ -427,10 +394,35 @@ export class Service {
     if (existing) {
       return;
     }
-    const executions = await this.subject.workExecutions();
-    let result: { text: string; executionId?: string };
+    let scope: IStoreEmployeeTrainingScope;
     try {
-      const scope = await storeEmployees.requireDirectMessage(input);
+      scope = await storeEmployees.requireDirectMessage(input);
+    } catch (error) {
+      if ([403, 404].includes(getHttpErrorType(error).status)) return;
+      throw error;
+    }
+    await new ChatActions(this.subject).withTyping(scope, () =>
+      this.deliverReply(input, scope),
+    );
+  }
+
+  private async deliverReply(
+    input: IDirectMessage,
+    scope: IStoreEmployeeTrainingScope,
+  ) {
+    const { messageId, requesterId } = input;
+    const {
+      storeEmployees,
+      modules: { social },
+    } = this.subject;
+    const sourceSystemId = this.replyKey(messageId);
+    const executions = await this.subject.workExecutions();
+    let result: {
+      text: string;
+      executionId?: string;
+      image?: IStoredAttachment;
+    };
+    try {
       const context = await this.subject.customerWork.directEmployeeContext(
         scope,
         messageId,
@@ -447,13 +439,43 @@ export class Service {
         ...input,
         request: {
           messages,
+          question: "question" in context ? context.question : undefined,
+          previousReplyId:
+            "previousReplyId" in context ? context.previousReplyId : undefined,
           requestedModelId: context.requestedModelId,
           requestedReasoning: context.requestedReasoning,
           inputAttachments:
             "inputAttachments" in context
               ? context.inputAttachments
               : undefined,
+          imageHistory:
+            "imageHistory" in context ? context.imageHistory : undefined,
           sourceVersions: context.sourceVersions,
+          knowledge: context.knowledgeSourceIds?.length
+            ? {
+                personalSourceIds: context.personalKnowledgeSourceIds,
+                search: async (query) => {
+                  const current =
+                    await storeEmployees.requireDirectMessage(input);
+                  const allowed = await this.knowledgeScope(current);
+                  return this.references(allowed, query);
+                },
+                validate: async (excerpts) => {
+                  const current =
+                    await storeEmployees.requireDirectMessage(input);
+                  const allowed = await this.knowledgeScope(current);
+                  return excerpts.filter(
+                    ({ id, version }) =>
+                      allowed.knowledgeCandidateVersions.some(
+                        (candidate) =>
+                          candidate.id === id && candidate.version === version,
+                      ) &&
+                      allowed.personalKnowledgeSourceIds.includes(id) ===
+                        context.personalKnowledgeSourceIds.includes(id),
+                  );
+                },
+              }
+            : undefined,
         },
       });
     } catch (error) {
@@ -463,14 +485,67 @@ export class Service {
       }
       const ru = this.isRussian(message.description ?? "");
       const detail = error instanceof Error ? error.message : "";
-      if (
-        error instanceof AgentCredentialUnavailable ||
-        detail.startsWith("Configuration error.")
+      if (error instanceof WorkConfigurationError) {
+        const reasons = {
+          store: ru
+            ? "В настройках магазина назначьте счёт для оплаты работы сотрудников в USD и подключите его к банку."
+            : "In store settings, assign a bank-serviced account for work payments in USD.",
+          payout: ru
+            ? "Не удалось определить счёт сотрудника для выплаты. Обратитесь к администратору."
+            : "The employee’s payout account is unavailable. Contact an administrator.",
+        };
+        result = { text: reasons[error.causeType] };
+      } else if (error instanceof ImageWorkProviderRejected) {
+        result = {
+          text: ru
+            ? "Провайдер отклонил запрос на генерацию изображения (HTTP " +
+              error.status +
+              ")."
+            : "The provider rejected the image request (HTTP " +
+              error.status +
+              ").",
+        };
+      } else if (error instanceof AgentCredentialUnavailable) {
+        result = {
+          text: ru
+            ? "Откройте настройки сотрудника и подключите провайдера в разделе «API-ключ агента»."
+            : "Open employee settings and connect a provider under Agent API key.",
+        };
+      } else if (
+        detail === "Configuration error. Direct work requires USD funding"
       ) {
         result = {
           text: ru
-            ? "Проверьте подключение текстовой модели и счета для оплаты работы сотрудника."
-            : "Check the employee’s text model connection and work funding accounts.",
+            ? "В системе нет валюты USD. Попросите администратора подключить её для оплаты работы сотрудников."
+            : "USD is missing. Ask an administrator to enable it for employee payments.",
+        };
+      } else if (
+        detail === "Provider input token count unavailable before generation"
+      ) {
+        result = {
+          text: ru
+            ? "Провайдер не смог подсчитать размер запроса. Попробуйте отправить сообщение ещё раз."
+            : "The provider could not count the input tokens. Try sending the message again.",
+        };
+      } else if (
+        detail === "Validation error. Direct work exceeds the input token limit"
+      ) {
+        result = {
+          text: ru
+            ? "Сообщение, вложения и данные инструментов превышают лимит модели. Сократите текст, отправьте файлы по отдельности или выберите модель с большим контекстом."
+            : "The message, attachments and tool data exceed the model’s input limit. Shorten the text, send files separately or choose a model with a larger context.",
+        };
+      } else if (detail.includes("work_request_reserve_usd")) {
+        result = {
+          text: ru
+            ? "Проверьте сумму резерва в настройках магазина или на сервере. Нужна положительная сумма в USD с точностью счёта."
+            : "Check the store or server reservation setting. Use a positive USD amount that fits the account precision.",
+        };
+      } else if (detail.startsWith("Configuration error.")) {
+        result = {
+          text: ru
+            ? "Проверьте настройки текстовой модели и её тарифа."
+            : "Check the text model and its pricing settings.",
         };
       } else if (
         detail ===
@@ -479,17 +554,27 @@ export class Service {
         // The provider already answered. Let the queue retry settlement on
         // the saved execution, without issuing another model request.
         throw error;
+      } else if (error instanceof InsufficientStoreWorkBalance) {
+        result = {
+          text: ru
+            ? "На счёте магазина не хватает средств для следующего запроса к модели. Если инструменты уже внесли изменения, они сохранились. Проверьте результат перед повтором."
+            : "The store has insufficient funds for the next model request. Changes already made by tools are still in place. Check the result before retrying.",
+        };
       } else if (detail.startsWith("Payment required.")) {
         result = {
           text: ru
             ? "Проверьте остаток на счёте магазина для оплаты работы сотрудника."
             : "Check the balance of the store’s work funding account.",
         };
+      } else if (detail === "Conflict error. Direct execution is empty") {
+        result = {
+          text: ru
+            ? "Модель завершила запрос без текста ответа. Если вы просили что-то изменить, проверьте результат перед повтором. Часть изменений могла сохраниться."
+            : "The model returned no text. If you requested changes, check the result before retrying. Some changes may already be saved.",
+        };
       } else if (
         error instanceof ProviderRejected ||
-        /^Conflict error\. Direct execution is (failed|unknown|empty)/.test(
-          detail,
-        )
+        /^Conflict error\. Direct execution is (failed|unknown)/.test(detail)
       ) {
         result = {
           text: ru
@@ -512,7 +597,13 @@ export class Service {
         if (previous) {
           return;
         }
-        const output = await this.reply(scope, messageId, result.text);
+        const output = await this.reply(
+          scope,
+          messageId,
+          result.text,
+          undefined,
+          result.image,
+        );
         if (result.executionId) {
           await executions.linkDirectReply({
             executionId: result.executionId,

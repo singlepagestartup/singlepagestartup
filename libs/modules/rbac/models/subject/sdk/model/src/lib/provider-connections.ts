@@ -103,6 +103,9 @@ export const providerConnectBody = z
   );
 export const providerRotateBody = z.strictObject({
   expectedVersion: z.uuid(),
+  provider: providerType.optional(),
+  label: text.optional(),
+  externalAccount: text.optional(),
   secret,
   models: providerModelBindings.optional(),
 });
@@ -149,6 +152,8 @@ export interface IProviderTerms extends Omit<
 }
 
 export interface IProviderConnection {
+  /** Available only in authorized settings for one agent. */
+  maskedKey?: string;
   id: string;
   identityId: string;
   subjectId: string;
@@ -195,6 +200,7 @@ export interface IProviderChatModelOption {
   name: string;
   description: string;
   contextLength: number;
+  maxInputTokens?: number;
   inputModalities: string[];
   outputModalities: string[];
   supportedParameters: string[];

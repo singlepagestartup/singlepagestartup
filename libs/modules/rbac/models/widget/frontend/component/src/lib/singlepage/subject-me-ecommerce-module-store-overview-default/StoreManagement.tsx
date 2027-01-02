@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@sps/shared-ui-shadcn/skeleton";
 import { storeMembership } from "../subject/me/ecommerce-module/store/store-membership";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { ArrowUpRight, Kanban, Package, ShoppingBag } from "lucide-react";
@@ -177,6 +178,30 @@ export function StoreManagement({
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}
       section="overview"
+      skeleton={
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label={
+            language === "ru" ? "Загрузка показателей" : "Loading totals"
+          }
+          className="grid min-w-0 gap-3 sm:grid-cols-3 sm:gap-4"
+        >
+          {["products", "orders", "tasks"].map((key) => (
+            <div
+              key={key}
+              aria-hidden="true"
+              className={`${storeList.row} grid gap-5 p-5 sm:gap-6 sm:p-6`}
+            >
+              <div className="flex items-center gap-2.5">
+                <Skeleton className="size-9 rounded-xl motion-reduce:animate-none" />
+                <Skeleton className="h-4 w-1/2 motion-reduce:animate-none" />
+              </div>
+              <Skeleton className="h-10 w-16 motion-reduce:animate-none" />
+            </div>
+          ))}
+        </div>
+      }
       canOpen={(store) => storeMembership(store).manager}
     >
       {({ access }) =>

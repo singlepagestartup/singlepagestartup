@@ -19,11 +19,20 @@ export class Service implements IRecordAccess {
       | "protectedContent"
       | "repository"
       | "isAuthorizedService"
-      | "publicationGrants"
+      | "articleGrants"
       | "recordService"
       | "permissionVisibility"
     >,
   ) {}
+
+  async hasPublicRead(path: string, method: string) {
+    if (method !== "GET" && method !== "HEAD") return false;
+    const { permissions, links } = await this.subject.protectedContent.grants(
+      [path],
+      [method],
+    );
+    return permissions.length === 1 && links.length === 0;
+  }
 
   /** Eligibility check for explicit administrative grants and migration. */
   canGrantPublicRead(
@@ -97,6 +106,18 @@ export class Service implements IRecordAccess {
   ) {
     if (action === "destroy") return;
     const restore = action === "restore";
+    // A cascade restores a placement before all the children of its Widget.
+    // Reinstate only those exact GETs suspended by the publication lifecycle.
+    if (
+      route.startsWith("/api/website-builder/") &&
+      row.variant === "publication-private" &&
+      (restore || currentCascadeRoot()?.route === articleRoute)
+    ) {
+      await this.subject.articleGrants.synchronizePublicRead(
+        route + "/" + row.id,
+        restore,
+      );
+    }
     // A cascade hides placements before their article. Its other placements
     // are still visible here but cannot retain access on behalf of this article.
     const root =
@@ -115,22 +136,23 @@ export class Service implements IRecordAccess {
         blog.articlesToFileStorageModuleFiles.retainedForArticle(row.id),
       ]);
       for (const placement of widgets) {
-        await this.subject.publicationGrants.synchronizeWidget(
+        await this.subject.articleGrants.synchronizeWidget(
           placement,
           restore,
           restore ? undefined : row.id,
         );
       }
       for (const placement of files) {
-        await this.subject.publicationGrants.synchronizeFile(
+        await this.subject.articleGrants.synchronizeFile(
           placement.id,
           placement.fileStorageModuleFileId,
+          placement.variant,
           restore,
           restore ? undefined : row.id,
         );
       }
     } else if (route === widgetPlacementRoute) {
-      await this.subject.publicationGrants.synchronizeWidget(
+      await this.subject.articleGrants.synchronizeWidget(
         {
           id: row.id,
           websiteBuilderModuleWidgetId: row.websiteBuilderModuleWidgetId,
@@ -139,9 +161,10 @@ export class Service implements IRecordAccess {
         deletingArticleId,
       );
     } else if (route === filePlacementRoute) {
-      await this.subject.publicationGrants.synchronizeFile(
+      await this.subject.articleGrants.synchronizeFile(
         row.id,
         row.fileStorageModuleFileId,
+        row.variant,
         restore,
         deletingArticleId,
       );

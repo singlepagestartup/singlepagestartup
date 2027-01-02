@@ -3,9 +3,9 @@
  * Given a signed-in user outside the store and the installed CRM permissions
  * When both SDKs request each action
  * Then each method reaches its own protected route and the store refuses access.
- * Given an installation with the old CRM grant and a separate payroll role
+ * Given an installation with the old CRM grant and a separate hiring role
  * When the project imports its split grants twice and restores the backup
- * Then payroll stays restricted and the old grants can be recovered.
+ * Then hiring stays restricted and the old grants can be recovered.
  */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -99,14 +99,6 @@ const actions = [
     rbacModuleSubjectServerApi.ecommerceModuleStoreFindByIdEmployeeCreate,
     rbacModuleSubjectClientApi.ecommerceModuleStoreFindByIdEmployeeCreate,
     (storeId) => ({ storeId, name, operationKey }),
-  ),
-  operation(
-    "PATCH",
-    `employees/${subjectId}/work-wallet`,
-    "be9b0293-dfcd-4776-8c5c-9e2a508c6119",
-    rbacModuleSubjectServerApi.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
-    rbacModuleSubjectClientApi.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
-    (storeId) => ({ storeId, subjectId }),
   ),
   operation(
     "POST",
@@ -261,7 +253,7 @@ const actions = [
   ),
 ] as const;
 
-it("routes both SDKs through 17 independent HTTP permissions for a non-member", async () => {
+it("routes both SDKs through 16 independent HTTP permissions for a non-member", async () => {
   const rollback = new Error("Discard outsider and store");
   const documentDescriptor = Object.getOwnPropertyDescriptor(
     globalThis,
@@ -318,7 +310,7 @@ it("routes both SDKs through 17 independent HTTP permissions for a non-member", 
           [method, rbacModuleSubjectClientHost + url, 403],
         ]);
       }
-      expect(found.size).toBe(17);
+      expect(found.size).toBe(16);
       const old = await permission.resolveByRoute({
         permission: {
           type: "HTTP",
@@ -327,6 +319,14 @@ it("routes both SDKs through 17 independent HTTP permissions for a non-member", 
         },
       });
       expect(old.permission).toBeFalsy();
+      const retired = await permission.resolveByRoute({
+        permission: {
+          type: "HTTP",
+          method: "PATCH",
+          route: prefix + "employees/" + subjectId + "/work-wallet",
+        },
+      });
+      expect(retired.permission).toBeFalsy();
       throw rollback;
     });
   } catch (error) {
@@ -347,8 +347,10 @@ it("installs the split permissions, upgrades explicit grants twice and restores 
       "bun",
       [
         "--no-env-file",
-        join(__dirname, "transfer.ts"),
+        join(__dirname, "../../../test-utils/permission-transfer.ts"),
         directory,
+        "54679a79-5628-4c21-b02f-dd544b153f50",
+        "f0508949-3666-49e7-b2f7-3bd1fd9d864f",
         ...actions.map(({ permissionId }) => permissionId),
       ],
       {
@@ -363,7 +365,7 @@ it("installs the split permissions, upgrades explicit grants twice and restores 
       throw new Error(child.stderr || String(child.signal ?? child.status));
     }
     const report = JSON.parse(child.stdout.trim().split("\n").at(-1)!);
-    expect(report).toEqual({ installed: 17, restored: 2 });
+    expect(report).toEqual({ installed: 16, restored: 2 });
   } finally {
     await rm(directory, { force: true, recursive: true });
   }

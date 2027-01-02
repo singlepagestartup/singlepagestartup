@@ -44,8 +44,12 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary List chats associated with a Social profile through the direct profile API. */
   findByIdChatFind,
+  /** @summary List public author profiles with their linked articles or products, filtered by the requested IDs and page cursor. */
   authorFind,
+  /** @summary Count public authors matching the selected author, article or product filters. */
   authorFindCount,
+  /** @summary Read a public author's display profile and linked content using their Social profile ID. */
   authorFindById,
 };

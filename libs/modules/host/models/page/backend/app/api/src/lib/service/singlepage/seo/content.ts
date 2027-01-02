@@ -18,7 +18,12 @@ import {
   type Service as RoutingService,
   type IRouteRecord,
 } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/routing";
-import { absoluteHttpUrl, decodeRouteValue, plainText } from "./utils";
+import {
+  absoluteHttpUrl,
+  articleSeoText,
+  decodeRouteValue,
+  plainText,
+} from "./utils";
 
 export function fileImage(
   file: IRouteRecord,
@@ -325,19 +330,13 @@ export function createMetadataContext(
         if (image) images.set(image.url, image);
         return image?.url;
       }
+      const [field] = reference.path;
       if (
         source === "blog.articles" &&
         reference.path.length === 1 &&
-        ["title", "subtitle"].includes(reference.path[0])
+        (field === "title" || field === "subtitle")
       ) {
-        const field = reference.path[0] === "title" ? "title" : "description";
-        const override = metadataPathValue(
-          records[0],
-          ["metadata", "seo", field],
-          language,
-        );
-        if (typeof override === "string" && override.trim())
-          return plainText(override);
+        return articleSeoText(records[0], field, language);
       }
       const value = metadataPathValue(records[0], reference.path, language);
       return typeof value === "string" ? plainText(value) : value;

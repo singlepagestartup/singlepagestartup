@@ -50,6 +50,11 @@ function setup(onCommit?: () => void) {
   const held: Record<string, number> = {};
   const locks: string[][] = [];
   const dependencies: IConstructorProps = {
+    lockStoreMemberships: jest.fn().mockResolvedValue(undefined),
+    lockProductGrant: async (id) =>
+      tables["subjects-to-ecommerce-module-products"].find(
+        (row) => row.id === id,
+      ),
     issueRecordPermissions: jest.fn().mockResolvedValue(undefined),
     repository: {
       async withCatalogLock(_keys, operation) {
@@ -471,23 +476,23 @@ describe("seller catalogue ownership and atomic writes", () => {
       variant: "delivery",
     };
     const create = {
-      entity: "stores-to-products-to-stores-to-products",
+      resource: service.offerLinkAccess,
       method: "POST",
       data,
     };
     const save = jest.fn(async () => undefined);
     await expect(
-      service.mutate({ ...create, subjectId: other }, save),
+      service.withCatalogWrite({ ...create, subjectId: other }, save),
     ).rejects.toThrow("another owner");
     expect(save).not.toHaveBeenCalled();
-    await service.mutate({ ...create, subjectId: owner }, save);
-    await service.mutate({ ...create, operator: true }, save);
+    await service.withCatalogWrite({ ...create, subjectId: owner }, save);
+    await service.withCatalogWrite({ ...create, operator: true }, save);
     expect(save).toHaveBeenCalledTimes(2);
 
     const id = randomUUID();
     tables["stores-to-products-to-stores-to-products"].push({ id, ...data });
     await expect(
-      service.mutate(
+      service.withCatalogWrite(
         {
           ...create,
           id,
@@ -499,9 +504,9 @@ describe("seller catalogue ownership and atomic writes", () => {
       ),
     ).rejects.toThrow("another owner");
     await expect(
-      service.mutate(
+      service.withCatalogWrite(
         {
-          entity: "stores-to-products",
+          resource: service.offerAccess,
           method: "DELETE",
           subjectId: owner,
           id: offerId,
@@ -523,10 +528,10 @@ describe("seller catalogue ownership and atomic writes", () => {
       offerId,
       orderPaymentAllocationId: randomUUID(),
     });
-    await service.mutate(
+    await service.withCatalogWrite(
       {
         subjectId: owner,
-        entity: "stores-to-products",
+        resource: service.offerAccess,
         id: offerId,
         method: "PATCH",
         data: { variant: "hidden" },
@@ -539,10 +544,10 @@ describe("seller catalogue ownership and atomic writes", () => {
     );
     expect(tables["stores-to-products"][0].variant).toBe("hidden");
     await expect(
-      service.mutate(
+      service.withCatalogWrite(
         {
           subjectId: owner,
-          entity: "stores-to-products",
+          resource: service.offerAccess,
           id: offerId,
           method: "DELETE",
           data: {},
@@ -897,10 +902,10 @@ describe("seller catalogue ownership and atomic writes", () => {
     const { service } = setup();
     for (const subjectId of [other, admin, randomUUID()]) {
       await expect(
-        service.mutate(
+        service.withCatalogWrite(
           {
             subjectId,
-            entity: "stores-to-products",
+            resource: service.offerAccess,
             id: offerId,
             method: "PATCH",
             data: { variant: "hidden" },
@@ -910,10 +915,10 @@ describe("seller catalogue ownership and atomic writes", () => {
       ).rejects.toThrow("another owner");
     }
     await expect(
-      service.mutate(
+      service.withCatalogWrite(
         {
           operator: true,
-          entity: "stores-to-products",
+          resource: service.offerAccess,
           id: offerId,
           method: "PATCH",
           data: { variant: "hidden" },
@@ -935,21 +940,18 @@ describe("seller catalogue ownership and atomic writes", () => {
       "another owner",
     );
     await expect(
-      service.mutate(
-        {
-          subjectId: owner,
-          entity: "subjects-to-ecommerce-module-stores",
-          method: "POST",
-          data: {
-            subjectId: owner,
-            ecommerceModuleStoreId: otherStoreId,
-            variant: "owner",
-            admin: true,
-          },
-        },
-        async () => undefined,
+      new CreateStore({ ecommerceCatalog: service }).execute({
+        subjectId: owner,
+        data: { slug: "forged", subjectId: owner, variant: "owner" } as never,
+      }),
+    ).rejects.toThrow();
+    expect(
+      tables["subjects-to-ecommerce-module-stores"].filter(
+        (row) =>
+          row.subjectId === owner &&
+          row.ecommerceModuleStoreId === otherStoreId,
       ),
-    ).rejects.toThrow("another owner");
+    ).toHaveLength(0);
   });
 
   test("raw stock update, unlink, retarget and key deletion refuse outstanding holds", async () => {
@@ -958,28 +960,41 @@ describe("seller catalogue ownership and atomic writes", () => {
     held[offerId] = 2;
     for (const mutation of [
       {
-        entity: "attributes",
+        resource: service.attributeAccess,
         id: attributeId,
         method: "PATCH",
         data: { number: "1" },
       },
-      { entity: "attributes", id: attributeId, method: "DELETE", data: {} },
       {
-        entity: "stores-to-products-to-attributes",
+        resource: service.attributeAccess,
+        id: attributeId,
+        method: "DELETE",
+        data: {},
+      },
+      {
+        resource: service.offerAttributeAccess,
         id: linkId,
         method: "DELETE",
         data: {},
       },
       {
-        entity: "stores-to-products-to-attributes",
+        resource: service.offerAttributeAccess,
         id: linkId,
         method: "PATCH",
         data: { attributeId: randomUUID() },
       },
-      { entity: "attribute-keys", id: keyId, method: "DELETE", data: {} },
+      {
+        resource: service.attributeKeyAccess,
+        id: keyId,
+        method: "DELETE",
+        data: {},
+      },
     ]) {
       await expect(
-        service.mutate({ operator: true, ...mutation }, async () => "saved"),
+        service.withCatalogWrite(
+          { operator: true, ...mutation },
+          async () => "saved",
+        ),
       ).rejects.toThrow(/reservations/);
     }
     expect(locks.some((ids) => ids.includes(offerId))).toBe(true);
@@ -1027,10 +1042,10 @@ describe("seller catalogue ownership and atomic writes", () => {
       attributeId,
     });
     await expect(
-      service.mutate(
+      service.withCatalogWrite(
         {
           subjectId: other,
-          entity: "attributes",
+          resource: service.attributeAccess,
           id: attributeId,
           method: "PATCH",
           data: { string: { en: "0" } },
@@ -1039,10 +1054,10 @@ describe("seller catalogue ownership and atomic writes", () => {
       ),
     ).rejects.toThrow("another owner");
     await expect(
-      service.mutate(
+      service.withCatalogWrite(
         {
           subjectId: other,
-          entity: "stores-to-attributes",
+          resource: service.storeAttributeAccess,
           method: "POST",
           data: { storeId: otherStoreId, attributeId },
         },
@@ -1059,14 +1074,14 @@ describe("seller catalogue ownership and atomic writes", () => {
         [
           {
             subjectId: owner,
-            entity: "stores",
+            resource: service.storeAccess,
             id: storeId,
             method: "PATCH",
             data: {},
           },
           {
             subjectId: owner,
-            entity: "stores",
+            resource: service.storeAccess,
             id: otherStoreId,
             method: "PATCH",
             data: {},
@@ -1085,7 +1100,7 @@ describe("seller catalogue ownership and atomic writes", () => {
       service.findOrCreate(
         {
           subjectId: other,
-          entity: "products",
+          resource: service.productAccess,
           method: "POST",
           data: { title: { en: "Wardrobe" } },
         },
@@ -1097,7 +1112,7 @@ describe("seller catalogue ownership and atomic writes", () => {
       service.findOrCreate(
         {
           operator: true,
-          entity: "products",
+          resource: service.productAccess,
           method: "POST",
           data: { title: { en: "Wardrobe" } },
         },
@@ -1170,9 +1185,9 @@ describe("administrator-managed offers", () => {
     const { service, tables } = setup();
     const save = jest.fn();
     await expect(
-      service.mutate(
+      service.withCatalogWrite(
         {
-          entity: "products",
+          resource: service.productAccess,
           method: "PATCH",
           id: productId,
           subjectId: owner,
@@ -1208,34 +1223,34 @@ describe("administrator-managed offers", () => {
     const save = jest.fn(async () => ({}));
     for (const mutation of [
       {
-        entity: "products",
+        resource: service.productAccess,
         method: "PATCH",
         id: productId,
         data: { title: { en: "Changed" } },
         subjectId: other,
       },
       {
-        entity: "attributes",
+        resource: service.attributeAccess,
         method: "PATCH",
         id: attributeId,
         data: { number: "9000" },
         subjectId: other,
       },
       {
-        entity: "products-to-attributes",
+        resource: service.productAttributeAccess,
         method: "POST",
         data: { productId, attributeId },
         subjectId: other,
       },
       {
-        entity: "stores-to-products",
+        resource: service.offerAccess,
         method: "PATCH",
         id: offerId,
         data: { settings: { closedForNewOrders: true } },
         subjectId: owner,
       },
     ]) {
-      await expect(service.mutate(mutation, save)).rejects.toThrow(
+      await expect(service.withCatalogWrite(mutation, save)).rejects.toThrow(
         "require an administrator",
       );
     }
@@ -1253,9 +1268,9 @@ describe("administrator-managed offers", () => {
       }),
     ).rejects.toThrow("require an administrator");
     expect(save).not.toHaveBeenCalled();
-    await service.mutate(
+    await service.withCatalogWrite(
       {
-        entity: "stores-to-products",
+        resource: service.offerAccess,
         method: "PATCH",
         id: offerId,
         data: { settings: { closedForNewOrders: true } },

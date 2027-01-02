@@ -13,7 +13,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { UseFormReturn } from "react-hook-form";
-import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
+import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-module-article-private-files";
 
 const read = jest.fn();
 const change = jest.fn();

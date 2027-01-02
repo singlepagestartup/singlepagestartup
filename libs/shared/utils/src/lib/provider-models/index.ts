@@ -1,4 +1,5 @@
 import {
+  CHAT_CONTEXT_TARGET,
   OPEN_AI_CHAT_REASONING,
   OPEN_AI_STAGE_TEXT_MODELS,
   OPEN_AI_WORK_IMAGE_MODELS,
@@ -52,6 +53,27 @@ export function openAIWorkTextModel(modelId: string) {
   return OPEN_AI_WORK_TEXT_MODELS.find(({ modelIds }) =>
     modelIds.includes(modelId),
   );
+}
+
+/** The application target includes completion and reasoning tokens. */
+export function workContextLimits(
+  provider: string,
+  model: string,
+  output: number,
+  configuredInput?: number,
+) {
+  const spec = provider === "openai" ? openAIWorkTextModel(model) : undefined;
+  const window = Math.min(
+    CHAT_CONTEXT_TARGET,
+    spec?.contextWindow ?? (configuredInput ?? 50_000) + output,
+  );
+  const input = Math.min(
+    window - output,
+    spec?.maxInputTokens ?? window,
+    configuredInput ?? window,
+  );
+  if (input < 1) throw new Error("Validation error. No context left for input");
+  return { window, input };
 }
 
 // Shutdown dates are published by OpenAI and compared as calendar dates in UTC.

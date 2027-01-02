@@ -18,7 +18,7 @@ interface IArticleWidgetContentProps {
   subjectId: string;
 }
 
-export function blogArticleWidgetContent({
+export function blogModuleArticleWidgetContent({
   articleId,
   renderedIds,
   subjectId,
@@ -63,11 +63,12 @@ export function blogArticleWidgetContent({
       ({ websiteBuilderModuleWidgetId }) => websiteBuilderModuleWidgetId,
     ),
   );
-  const materials = websiteBuilderModuleWidgetApi.publicationMaterials(
-    context,
-    [...widgets.records.keys()],
-  );
+  const materials = websiteBuilderModuleWidgetApi.widgetMaterials(context, [
+    ...widgets.records.keys(),
+  ]);
   return {
+    deniedPlacements: placements.deniedIds,
+    placementIds: placements.orderedIds,
     files: attachments.flatMap((data) => {
       const file = metadata.records.get(data.fileStorageModuleFileId);
       return file ? [{ data, metadata: file }] : [];

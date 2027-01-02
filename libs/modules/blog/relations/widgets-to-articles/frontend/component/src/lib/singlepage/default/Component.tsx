@@ -4,25 +4,25 @@ import { Component as Article } from "@sps/blog/models/article/frontend/componen
 
 export function Component(props: IComponentPropsExtended) {
   return (
-    <div
-      data-module="blog"
-      data-relation="widgets-to-articles"
-      data-id={props.data?.id}
-      data-variant={props.variant}
-      className={cn(
-        "w-full flex flex-col",
-        props.data.className,
-        props.className,
-      )}
+    <Article
+      language={props.language}
+      variant="find-by-id"
+      isServer={props.isServer}
+      id={props.data.articleId}
     >
-      <Article
-        language={props.language}
-        variant="find-by-id"
-        isServer={props.isServer}
-        id={props.data.articleId}
-      >
-        {({ data: entity }) =>
-          entity ? (
+      {({ data: entity }) =>
+        entity && entity.variant !== "hidden" ? (
+          <div
+            data-module="blog"
+            data-relation="widgets-to-articles"
+            data-id={props.data?.id}
+            data-variant={props.variant}
+            className={cn(
+              "w-full flex flex-col",
+              props.data.className,
+              props.className,
+            )}
+          >
             <Article
               key={entity.id}
               isServer={props.isServer}
@@ -33,9 +33,9 @@ export function Component(props: IComponentPropsExtended) {
               layout={props.cardLayout}
               author={props.renderAuthor?.({ data: entity, size: "xs" })}
             />
-          ) : null
-        }
-      </Article>
-    </div>
+          </div>
+        ) : null
+      }
+    </Article>
   );
 }

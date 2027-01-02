@@ -23,7 +23,8 @@ export class Service {
     );
     if (!Object.keys(data).length)
       throw new Error("Validation error. Supply at least one change");
-    return this.subject.ecommerceCatalog.updateRecord("stores", {
+    const catalog = this.subject.ecommerceCatalog;
+    return catalog.updateRecord(catalog.storeAccess, {
       subjectId: input.subjectId,
       id: input.storeId,
       expectedUpdatedAt: input.expectedUpdatedAt,

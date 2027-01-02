@@ -1,6 +1,7 @@
 "use client";
 import { getLocalizedText } from "@sps/shared-utils/localized-text";
 
+import { ContextMeter } from "./ContextMeter";
 import { ChatCommandPicker } from "./ChatCommandPicker";
 import {
   SelectedComposerPills,
@@ -45,6 +46,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
 } from "react";
 
@@ -56,6 +58,7 @@ interface ComposerProps {
   onStorefrontCommand?: (command: string) => Promise<boolean>;
   loadingMessageInput?: boolean;
   isEmployeeChat?: boolean;
+  hasAssignedAgent?: boolean;
   onEmployeeMessageSaved?: () => void;
   isCustomerWork: boolean;
   canUseKnowledge: boolean;
@@ -134,7 +137,6 @@ function ThreadComposer(props: ComposerProps & { draftKey?: string }) {
       setDraftLoaded(true);
     }
   }, [draftKey]);
-  const allowAttachments = allowFileInput && !attachedProduct;
   function clearAttachedProduct() {
     if (draftKey) {
       sessionStorage.removeItem(draftKey);
@@ -237,6 +239,48 @@ function ThreadComposer(props: ComposerProps & { draftKey?: string }) {
   const isSending =
     props.navigating ||
     (props.dialog?.isSending ?? composer.createMessage.isPending);
+  const allowAttachments =
+    allowFileInput && draftLoaded && !attachedProduct && !isSending;
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const dragDepth = useRef(0);
+
+  function appendFiles(list: FileList | null) {
+    if (!allowAttachments || !list?.length) return;
+    const added = Array.from(list);
+    for (const file of added) {
+      if (!fileIds.current.has(file)) {
+        fileIds.current.set(file, `local-file-${++fileSequence.current}`);
+      }
+    }
+    const current = composer.form.getValues("files");
+    composer.form.setValue(
+      "files",
+      current && isFileArray(current) ? [...current, ...added] : added,
+      {
+        shouldDirty: true,
+        shouldValidate: true,
+      },
+    );
+  }
+
+  // During dragover browsers expose the types, but the file bytes are only available on drop.
+  function captureFiles(event: DragEvent<HTMLFormElement>) {
+    if (
+      !event.dataTransfer.types.includes("Files") &&
+      !event.dataTransfer.files.length
+    )
+      return false;
+    // Keep file drops out of the browser's navigation and the attachment reorder handlers.
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  function endFileDrag() {
+    dragDepth.current = 0;
+    setDraggingFiles(false);
+  }
+
   const canSubmit =
     (Boolean(description?.trim()) || selectedFileItems.length > 0) &&
     (!modelControls?.isSelectionUnavailable ||
@@ -468,6 +512,23 @@ function ThreadComposer(props: ComposerProps & { draftKey?: string }) {
     <Form {...composer.form}>
       <form
         className="max-h-[75%] min-w-0 shrink-0 overflow-y-auto border-t border-border p-4"
+        onDragEnterCapture={(event) => {
+          if (!captureFiles(event)) return;
+          dragDepth.current++;
+          if (dragDepth.current === 1) setDraggingFiles(true);
+        }}
+        onDragOverCapture={(event) => {
+          if (!captureFiles(event)) return;
+          event.dataTransfer.dropEffect = allowAttachments ? "copy" : "none";
+        }}
+        onDragLeaveCapture={() => {
+          if (dragDepth.current > 0 && --dragDepth.current === 0) endFileDrag();
+        }}
+        onDropCapture={(event) => {
+          if (!captureFiles(event)) return;
+          endFileDrag();
+          appendFiles(event.dataTransfer.files);
+        }}
         onSubmit={composer.form.handleSubmit(async (data) => {
           if (canSubmit) {
             typing.stop();
@@ -496,26 +557,7 @@ function ThreadComposer(props: ComposerProps & { draftKey?: string }) {
           multiple
           className="hidden"
           onChange={(event) => {
-            const newlySelectedFiles = event.target.files
-              ? Array.from(event.target.files)
-              : [];
-            for (const file of newlySelectedFiles) {
-              if (!fileIds.current.has(file)) {
-                fileSequence.current += 1;
-                fileIds.current.set(file, `local-file-${fileSequence.current}`);
-              }
-            }
-            const currentFiles = composer.form.getValues("files");
-            const files =
-              Array.isArray(currentFiles) && isFileArray(currentFiles)
-                ? [...currentFiles, ...newlySelectedFiles]
-                : newlySelectedFiles;
-
-            composer.form.setValue("files", files.length ? files : undefined, {
-              shouldDirty: true,
-              shouldValidate: true,
-            });
-
+            appendFiles(event.currentTarget.files);
             event.currentTarget.value = "";
           }}
         />
@@ -526,7 +568,18 @@ function ThreadComposer(props: ComposerProps & { draftKey?: string }) {
               : "Couldn't send the product question. Try again or remove the product."}
           </p>
         )}
-        <div className="min-w-0 rounded-2xl border border-border p-3">
+        <div className="relative min-w-0 rounded-2xl border border-border p-3">
+          {draggingFiles && allowAttachments && (
+            <div
+              role="status"
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-background/95 p-3 text-center text-sm font-medium"
+            >
+              <Paperclip aria-hidden="true" className="size-4 shrink-0" />
+              {ru
+                ? "Отпустите файлы, чтобы прикрепить"
+                : "Drop files to attach"}
+            </div>
+          )}
           {attachedProduct && (
             <div className="mb-2 inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-muted px-2 py-1 text-sm">
               <Package className="size-4 shrink-0" aria-hidden="true" />
@@ -601,9 +654,10 @@ function ThreadComposer(props: ComposerProps & { draftKey?: string }) {
             )}
           />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            {allowAttachments && (
+            {allowFileInput && !attachedProduct && (
               <button
                 type="button"
+                disabled={!allowAttachments}
                 className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 onClick={() => composer.fileInputRef.current?.click()}
               >
@@ -612,6 +666,18 @@ function ThreadComposer(props: ComposerProps & { draftKey?: string }) {
               </button>
             )}
             <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+              {(props.isEmployeeChat ||
+                props.isArtificialIntelligenceOpponent ||
+                props.hasAssignedAgent) && (
+                <ContextMeter
+                  subjectId={props.subjectId}
+                  socialModuleChatId={props.socialModuleChatId}
+                  socialModuleThreadId={props.socialModuleThreadId}
+                  socialModuleProfileId={props.socialModuleProfileId}
+                  language={props.language}
+                  models={modelControls}
+                />
+              )}
               {modelControls?.fixedModelLabel && (
                 <span className="text-xs text-muted-foreground opacity-75">
                   {modelControls.fixedModelLabel}

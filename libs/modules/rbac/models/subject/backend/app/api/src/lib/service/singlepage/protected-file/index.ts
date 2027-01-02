@@ -100,7 +100,7 @@ export class Service {
     );
   }
 
-  protected async isPublicationAttachment(fileId: string) {
+  protected async isArticleAttachment(fileId: string) {
     const placements =
       await this.subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
         [fileId],
@@ -135,7 +135,7 @@ export class Service {
     return Boolean(owner);
   }
 
-  protected async publicationOwners(fileId: string) {
+  protected async articleOwners(fileId: string) {
     const owners =
       await this.subject.module.subjectsToFileStorageModuleFiles.find({
         params: {
@@ -230,7 +230,7 @@ export class Service {
       destination &&
       destination !== "video"
     ) {
-      const owners = await this.publicationOwners(file.id);
+      const owners = await this.articleOwners(file.id);
       // The author needs the original to move a saved video to a public block.
       // Purchased access remains playback-only. Both require the exact grant above.
       const editing =
@@ -240,7 +240,7 @@ export class Service {
         owners[0].subjectId === input.subjectId;
       if (
         !editing &&
-        (owners.length > 0 || (await this.isPublicationAttachment(file.id)))
+        (owners.length > 0 || (await this.isArticleAttachment(file.id)))
       ) {
         throw new Error("Not Found error. File not found");
       }

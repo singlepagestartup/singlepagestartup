@@ -40,14 +40,29 @@ export interface IOpenAIWorkTextModel extends IOpenAIWorkModel {
   cachedInputUsdPerMillion?: string;
   cacheWriteUsdPerMillion?: string;
   responsesOnly?: true;
+  contextWindow: number;
+  maxInputTokens?: number;
+  longContextPricing?: true;
 }
 
-// Standard API rates for the store worker's short-context requests.
+export const CHAT_CONTEXT_TARGET = 1_000_000;
+export const CHAT_COMPACTION_THRESHOLD = 0.85;
+export const OPEN_AI_LONG_INPUT_THRESHOLD = 272_000;
+
+const largeWindow = {
+  contextWindow: 1_050_000,
+  longContextPricing: true,
+} as const;
+const largeInput = { ...largeWindow, maxInputTokens: 922_000 };
+const standardWindow = { contextWindow: 400_000, maxInputTokens: 272_000 };
+
+// Standard short-context rates. Apply the long-input tariff to the full request.
 // https://developers.openai.com/api/docs/models/all
 // https://developers.openai.com/api/docs/pricing
 export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   {
     modelIds: [OPEN_AI_STAGE_TEXT_DEFAULT.modelId],
+    ...largeInput,
     name: OPEN_AI_STAGE_TEXT_MODEL_LABEL,
     inputUsdPerMillion: "8",
     outputUsdPerMillion: "40",
@@ -55,7 +70,17 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
     cacheWriteUsdPerMillion: "10",
   },
   {
+    modelIds: ["gpt-6.3-astra"],
+    ...largeInput,
+    name: "GPT-6.3 Astra",
+    inputUsdPerMillion: "8",
+    outputUsdPerMillion: "40",
+    cachedInputUsdPerMillion: "0.40",
+    cacheWriteUsdPerMillion: "10",
+  },
+  {
     modelIds: [OPEN_AI_STAGE_TEXT_SOL.modelId],
+    ...largeInput,
     name: "GPT-6.2 Sol",
     inputUsdPerMillion: "2",
     outputUsdPerMillion: "10",
@@ -64,6 +89,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-6.1-terra"],
+    ...largeInput,
     name: "GPT-6.1 Terra",
     inputUsdPerMillion: "1",
     outputUsdPerMillion: "5",
@@ -72,6 +98,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: [OPEN_AI_STAGE_DECISION_MODEL],
+    ...largeInput,
     name: "GPT-6 Luna",
     inputUsdPerMillion: "0.10",
     outputUsdPerMillion: "0.50",
@@ -80,6 +107,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-6-astra"],
+    ...largeInput,
     name: "GPT-6 Astra",
     inputUsdPerMillion: "10",
     outputUsdPerMillion: "50",
@@ -88,6 +116,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-6.1-sol"],
+    ...largeInput,
     name: "GPT-6.1 Sol",
     inputUsdPerMillion: "2",
     outputUsdPerMillion: "10",
@@ -96,6 +125,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-6-sol"],
+    ...largeInput,
     name: "GPT-6 Sol",
     inputUsdPerMillion: "2",
     outputUsdPerMillion: "10",
@@ -104,6 +134,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.6-sol"],
+    ...largeInput,
     name: "GPT-5.6 Sol",
     inputUsdPerMillion: "5",
     outputUsdPerMillion: "30",
@@ -112,6 +143,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.6-terra"],
+    ...largeInput,
     name: "GPT-5.6 Terra",
     inputUsdPerMillion: "2",
     outputUsdPerMillion: "12",
@@ -120,6 +152,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.6-luna"],
+    ...largeInput,
     name: "GPT-5.6 Luna",
     inputUsdPerMillion: "0.20",
     outputUsdPerMillion: "1.20",
@@ -128,6 +161,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.5", "gpt-5.5-2026-04-23"],
+    ...largeWindow,
     name: "GPT-5.5",
     inputUsdPerMillion: "5",
     outputUsdPerMillion: "30",
@@ -135,6 +169,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.5-pro", "gpt-5.5-pro-2026-04-23"],
+    ...largeWindow,
     name: "GPT-5.5 Pro",
     inputUsdPerMillion: "30",
     outputUsdPerMillion: "180",
@@ -142,6 +177,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.4", "gpt-5.4-2026-03-05"],
+    ...largeWindow,
     name: "GPT-5.4",
     inputUsdPerMillion: "2.50",
     outputUsdPerMillion: "15",
@@ -149,6 +185,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.4-pro", "gpt-5.4-pro-2026-03-05"],
+    ...largeWindow,
     name: "GPT-5.4 Pro",
     inputUsdPerMillion: "30",
     outputUsdPerMillion: "180",
@@ -156,6 +193,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.4-mini", "gpt-5.4-mini-2026-03-17"],
+    ...standardWindow,
     name: "GPT-5.4 mini",
     inputUsdPerMillion: "0.75",
     outputUsdPerMillion: "4.50",
@@ -163,6 +201,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.4-nano", "gpt-5.4-nano-2026-03-17"],
+    ...standardWindow,
     name: "GPT-5.4 nano",
     inputUsdPerMillion: "0.20",
     outputUsdPerMillion: "1.25",
@@ -171,6 +210,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.3-codex"],
+    ...standardWindow,
     name: "GPT-5.3-Codex",
     inputUsdPerMillion: "1.75",
     outputUsdPerMillion: "14",
@@ -180,6 +220,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.2", "gpt-5.2-2025-12-11"],
+    contextWindow: 400_000,
     name: "GPT-5.2",
     inputUsdPerMillion: "1.75",
     outputUsdPerMillion: "14",
@@ -187,6 +228,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.2-pro", "gpt-5.2-pro-2025-12-11"],
+    contextWindow: 400_000,
     name: "GPT-5.2 Pro",
     inputUsdPerMillion: "21",
     outputUsdPerMillion: "168",
@@ -194,6 +236,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5.1", "gpt-5.1-2025-11-13"],
+    contextWindow: 400_000,
     name: "GPT-5.1",
     inputUsdPerMillion: "1.25",
     outputUsdPerMillion: "10",
@@ -202,6 +245,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5", "gpt-5-2025-08-07"],
+    ...standardWindow,
     name: "GPT-5",
     inputUsdPerMillion: "1.25",
     outputUsdPerMillion: "10",
@@ -210,6 +254,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5-mini", "gpt-5-mini-2025-08-07"],
+    ...standardWindow,
     name: "GPT-5 mini",
     inputUsdPerMillion: "0.25",
     outputUsdPerMillion: "2",
@@ -218,6 +263,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5-nano", "gpt-5-nano-2025-08-07"],
+    ...standardWindow,
     name: "GPT-5 nano",
     inputUsdPerMillion: "0.05",
     outputUsdPerMillion: "0.40",
@@ -226,6 +272,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-5-pro", "gpt-5-pro-2025-10-06"],
+    contextWindow: 400_000,
     name: "GPT-5 pro",
     inputUsdPerMillion: "15",
     outputUsdPerMillion: "120",
@@ -234,6 +281,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-4.1", "gpt-4.1-2025-04-14"],
+    contextWindow: 1_047_576,
     name: "GPT-4.1",
     inputUsdPerMillion: "2",
     outputUsdPerMillion: "8",
@@ -242,6 +290,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-4.1-mini", "gpt-4.1-mini-2025-04-14"],
+    contextWindow: 1_047_576,
     name: "GPT-4.1 mini",
     inputUsdPerMillion: "0.40",
     outputUsdPerMillion: "1.60",
@@ -250,6 +299,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-4o", "gpt-4o-2024-08-06", "gpt-4o-2024-11-20"],
+    contextWindow: 128_000,
     name: "GPT-4o",
     inputUsdPerMillion: "2.50",
     outputUsdPerMillion: "10",
@@ -258,6 +308,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["gpt-4o-mini", "gpt-4o-mini-2024-07-18"],
+    contextWindow: 128_000,
     name: "GPT-4o mini",
     inputUsdPerMillion: "0.15",
     outputUsdPerMillion: "0.60",
@@ -266,6 +317,7 @@ export const OPEN_AI_WORK_TEXT_MODELS: readonly IOpenAIWorkTextModel[] = [
   },
   {
     modelIds: ["chat-latest"],
+    ...standardWindow,
     name: "Chat Latest",
     inputUsdPerMillion: "5",
     outputUsdPerMillion: "30",
@@ -344,7 +396,7 @@ const noneToXHigh = ["xhigh", "high", "medium", "low", "none"] as const;
 // https://developers.openai.com/api/docs/models/all
 export const OPEN_AI_CHAT_REASONING: readonly IOpenAIChatReasoning[] = [
   {
-    modelIds: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra"],
+    modelIds: ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra"],
     supportedEfforts: lowToMax,
     defaultEffort: null,
   },

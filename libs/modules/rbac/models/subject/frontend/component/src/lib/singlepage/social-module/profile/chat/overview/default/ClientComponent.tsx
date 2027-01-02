@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@sps/shared-ui-shadcn/skeleton";
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import type {
@@ -32,7 +33,10 @@ import {
   FormField,
   Icon,
 } from "@sps/ui-adapter";
-import type { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
+import {
+  getLocalizedProfilePlainText,
+  type IModel as ISocialModuleProfile,
+} from "@sps/social/models/profile/sdk/model";
 import { internationalization } from "@sps/shared-configuration";
 import { Button, Form, ImageUploadField } from "@sps/shared-ui-shadcn";
 import {
@@ -448,6 +452,9 @@ function ChatOverview(props: IComponentPropsExtended) {
     }
     return threads;
   }, [accessDenied, linkedRequestedThread, loadedThreads, scopedThreadId]);
+  const threadsLoading =
+    socialModuleThreadsIsLoading ||
+    (lookupRequestedThread && requestedThread.isLoading);
   const activeSocialModuleThread = requestedThreadId
     ? socialModuleThreads?.find(({ id }) => id === requestedThreadId)
     : (socialModuleThreads?.find(({ variant }) => variant !== "support") ??
@@ -733,11 +740,20 @@ function ChatOverview(props: IComponentPropsExtended) {
       };
     });
   }, [searchedAgentSubjects, ru]);
-  const chatDisplayTitle = getLocalizedText(
-    props.socialModuleChat.title,
-    props.language,
-    ru ? "Чат без названия" : "Untitled chat",
-  );
+  const employeeTitle =
+    employeeChat && props.socialModuleEmployeeProfileId
+      ? getLocalizedProfilePlainText(
+          artificialIntelligenceOpponentProfile?.title,
+          props.language,
+        )
+      : "";
+  const chatDisplayTitle =
+    employeeTitle ||
+    getLocalizedText(
+      props.socialModuleChat.title,
+      props.language,
+      ru ? "Чат без названия" : "Untitled chat",
+    );
   const membersCount = memberProfileIds.size;
 
   const refetchChatQueries = () => {
@@ -1143,7 +1159,17 @@ function ChatOverview(props: IComponentPropsExtended) {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : threadsLoading ? (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label={ru ? "Загрузка обсуждений" : "Loading threads"}
+          className="grid gap-2 p-3"
+        >
+          <Skeleton className="h-4 w-2/3 motion-reduce:animate-none" />
+          <Skeleton className="h-3 w-full motion-reduce:animate-none" />
+        </div>
+      ) : socialModuleThreadsIsError ? null : (
         <p role="status" className="px-3 py-4 text-sm text-muted-foreground">
           {ru ? "Обсуждения не найдены" : "No matching threads"}
         </p>
@@ -1186,7 +1212,7 @@ function ChatOverview(props: IComponentPropsExtended) {
     >
       <ChatWorkspace
         siteLayout
-        className={embedded ? "h-[clamp(32rem,70dvh,48rem)]" : undefined}
+        embedded={embedded}
         navigation={navigation}
         navigationId={mobileNavigationId}
         navigationClassName={cn(
@@ -1220,9 +1246,8 @@ function ChatOverview(props: IComponentPropsExtended) {
               profileOpenRef={profileOpenRef}
               onOrderThreadOpen={openOrderThread}
             />
-          ) : socialModuleThreadsIsLoading ||
-            (lookupRequestedThread && requestedThread.isLoading) ? (
-            <ChatThreadSkeleton />
+          ) : threadsLoading ? (
+            <ChatThreadSkeleton embedded={embedded} />
           ) : (
             <section className="flex min-h-0 min-w-0 flex-1 flex-col">
               <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 lg:hidden">

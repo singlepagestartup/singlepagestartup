@@ -47,7 +47,7 @@ export async function submitEmployee(page, name) {
 }
 
 export async function createEmployee(page, name) {
-  await link(storeSections(page), "Сотрудники").click();
+  await openEmployeeList(page);
   await link(page, "Добавить сотрудника").click();
   await Promise.all([
     page.waitForURL(/\/employees\/(?!new$)[\w-]+$/),
@@ -68,14 +68,116 @@ export async function connectEmployeeOpenAI(
   if (!key || !connectionName || !externalAccount) {
     throw new Error("An OpenAI test connection and account are required");
   }
+  await openEmployeeKeySettings(page);
   const region = keyRegion(page);
-  await region.getByLabel("Провайдер", { exact: true }).selectOption("openai");
+  await fillEmployeeConnection(page, {
+    provider: "openai",
+    connectionName,
+    externalAccount,
+  });
+  await saveEmployeeKey(page, key);
+  await region.getByLabel("Текущий ключ", { exact: true }).waitFor();
+  expect(
+    await region
+      .getByLabel("Название подключения", { exact: true })
+      .innerText(),
+  ).toBe(connectionName);
+  expect(
+    await region
+      .getByLabel("Аккаунт у провайдера", { exact: true })
+      .innerText(),
+  ).toBe(externalAccount);
+  await closeEmployeeSettings(page);
+}
+
+async function fillEmployeeConnection(
+  page,
+  { provider, connectionName, externalAccount },
+) {
+  const region = keyRegion(page);
+  await region.getByLabel("Провайдер", { exact: true }).selectOption(provider);
   await region
     .getByLabel("Название подключения", { exact: true })
     .fill(connectionName);
   await region
     .getByLabel("Название или ID аккаунта у провайдера", { exact: true })
     .fill(externalAccount);
+}
+
+export async function readEmployeeModels(page) {
+  await button(page, "Модель ответа").click({ timeout: 12000 });
+  const search = page.getByRole("searchbox", { name: "Поиск модели" });
+  await search.waitFor();
+  const catalog = await page
+    .getByRole("dialog", { name: "Модель ответа" })
+    .innerText();
+  await search.press("Escape");
+  return catalog;
+}
+
+export async function employeeModelPickerVisible(page) {
+  return button(page, "Модель ответа").isVisible();
+}
+
+export async function beginEmployeeKeyReplacement(page) {
+  const region = keyRegion(page);
+  await button(region, "Заменить").click();
+  return {
+    provider: await region
+      .getByLabel("Провайдер", { exact: true })
+      .inputValue(),
+    connectionName: await region
+      .getByLabel("Название подключения", { exact: true })
+      .inputValue(),
+    externalAccount: await region
+      .getByLabel("Название или ID аккаунта у провайдера", { exact: true })
+      .inputValue(),
+    empty:
+      (await region
+        .getByLabel("Новый API-ключ", { exact: true })
+        .inputValue()) === "",
+  };
+}
+
+export async function cancelEmployeeKeyReplacement(page) {
+  const region = keyRegion(page);
+  await region
+    .getByLabel("Название подключения", { exact: true })
+    .fill("Отменённое изменение");
+  await region
+    .getByLabel("Новый API-ключ", { exact: true })
+    .fill("discard-this-test-key");
+  await button(region, "Отмена").click();
+}
+
+export async function replaceEmployeeKey(
+  page,
+  { provider, connectionName, externalAccount, key },
+) {
+  await fillEmployeeConnection(page, {
+    provider,
+    connectionName,
+    externalAccount,
+  });
+  if (provider === "openrouter") {
+    const region = keyRegion(page);
+    for (const [name, value] of [
+      ["ID модели", "test/small"],
+      ["Лимит входных токенов", "1000"],
+      ["Лимит выходных токенов", "250"],
+      ["Лимит стоимости вызова в USD", "1"],
+      ["USD за миллион входных токенов", "2"],
+      ["USD за миллион выходных токенов", "3"],
+      ["Версия тарифа", "test-1"],
+    ]) {
+      await region.getByLabel(name, { exact: true }).fill(value);
+    }
+  }
+  await saveEmployeeKey(page, key);
+}
+
+async function saveEmployeeKey(page, key) {
+  const region = keyRegion(page);
   const field = region.getByLabel("Новый API-ключ", { exact: true });
   await field.waitFor();
   try {
@@ -83,35 +185,183 @@ export async function connectEmployeeOpenAI(
   } catch {
     throw new Error("The employee provider key could not be entered");
   }
-  await button(region, "Сохранить ключ").click();
-  await region
-    .getByText(`Ключ задан · OpenAI · ${connectionName} · ${externalAccount}`, {
-      exact: true,
-    })
+  await button(region, "Сохранить").click();
+  await region.getByText("Ключ сохранён.", { exact: true }).waitFor();
+  await field.waitFor({ state: "detached" });
+}
+
+export async function readEmployeeKey(page) {
+  const region = keyRegion(page);
+  await region.getByText("Текущий ключ", { exact: true }).waitFor();
+  const value = (name) => region.getByLabel(name, { exact: true }).innerText();
+  const [revoke, replace] = await Promise.all([
+    button(region, "Отозвать ключ").boundingBox(),
+    button(region, "Заменить").boundingBox(),
+  ]);
+  return {
+    revokeOnLeft: Boolean(
+      revoke &&
+      replace &&
+      revoke.x + revoke.width <= replace.x &&
+      Math.abs(revoke.y - replace.y) < 3,
+    ),
+    key: await value("Текущий ключ"),
+    provider: await value("Провайдер"),
+    connectionName: await value("Название подключения"),
+    externalAccount: await value("Аккаунт у провайдера"),
+    rates: await region
+      .getByText("Модели и тарифы", { exact: true })
+      .isVisible(),
+    editing: await region
+      .getByLabel("Новый API-ключ", { exact: true })
+      .isVisible(),
+  };
+}
+
+export async function hasEmployeeKey(page) {
+  const region = keyRegion(page);
+  const replace = button(region, "Заменить");
+  await replace
+    .or(region.getByLabel("Новый API-ключ", { exact: true }))
     .waitFor();
-  // Check only whether the field is empty so a failing assertion cannot expose the key.
-  expect((await field.inputValue()) === "").toBe(true);
+  return replace.isVisible();
 }
 
-function payoutRegion(page) {
-  return page.getByRole("region", { name: "Выплаты исполнителю" });
+export async function cancelEmployeeKeyRevocation(page) {
+  const region = keyRegion(page);
+  await button(region, "Отозвать ключ").click();
+  await button(region, "Отмена").click();
 }
 
-export async function submitPayoutAccount(page) {
-  await button(payoutRegion(page), "Создать USD-счёт исполнителя").click();
+export async function revokeCurrentEmployeeKey(page) {
+  const region = keyRegion(page);
+  await button(region, "Отозвать ключ").click();
+  await button(region, "Подтвердить отзыв").click();
+  await region.getByText("Ключ отозван.", { exact: true }).waitFor();
+  await region.getByLabel("Провайдер", { exact: true }).waitFor();
 }
 
-export async function readPayoutAccount(page) {
-  const status = payoutRegion(page).getByText(/^Счёт для выплат — /);
-  await status.waitFor();
-  return status.getAttribute("data-id");
+async function selectEmployeeSetting(page, name) {
+  await button(page, "Настройки сотрудника").click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
-export async function createEmployeePayoutAccount(page) {
-  await submitPayoutAccount(page);
-  const status = payoutRegion(page).getByText(/^Счёт для выплат — /);
-  await status.waitFor();
-  return status.innerText();
+export async function openEmployeeKeySettings(page) {
+  await selectEmployeeSetting(page, "API-ключ агента");
+}
+
+export async function closeEmployeeSettings(page) {
+  const dialog = page.getByRole("dialog");
+  await button(dialog, "Закрыть").click();
+  await dialog.waitFor({ state: "hidden" });
+}
+
+async function openProfileEditor(page) {
+  await selectEmployeeSetting(page, /редактировать профиль$/i);
+  return page.getByRole("dialog", { name: "Редактирование профиля" });
+}
+
+export async function editEmployeeProfile(page, { name, description }) {
+  const editor = await openProfileEditor(page);
+  await editor.getByLabel("Имя", { exact: true }).fill(name);
+  await editor
+    .getByRole("textbox", { name: "Описание", exact: true })
+    .fill(description);
+  await button(editor, "Сохранить профиль").click();
+  await editor.waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
+  await page
+    .getByRole("region", { name: "Служебный чат" })
+    .getByRole("heading", { name, exact: true })
+    .waitFor();
+  await button(page, "Открыть профиль «" + name + "»").waitFor();
+}
+
+export async function readEmployeeProfile(page) {
+  const editor = await openProfileEditor(page);
+  return {
+    name: await editor.getByLabel("Имя", { exact: true }).inputValue(),
+    description: await editor
+      .getByRole("textbox", { name: "Описание", exact: true })
+      .inputValue(),
+  };
+}
+
+export async function openEmployeeList(page) {
+  await link(storeSections(page), "Сотрудники").click();
+}
+
+export async function readEmployeeListLoading(page) {
+  const section = page.getByRole("region", { name: "Сотрудники", exact: true });
+  return {
+    busy: await section
+      .getByRole("status", { name: "Загрузка списка" })
+      .getAttribute("aria-busy"),
+    search: await section.getByRole("searchbox").isEnabled(),
+    text: await section.innerText(),
+  };
+}
+
+export async function employeeProfileHref(page, name) {
+  return link(page, name).getAttribute("href");
+}
+
+export async function readEmployeeKeyLoading(page) {
+  const panel = keyRegion(page);
+  return {
+    busy: await panel.getByRole("status").getAttribute("aria-busy"),
+    text: await panel.innerText(),
+    editable: await panel
+      .getByLabel("Новый API-ключ", { exact: true })
+      .isVisible(),
+  };
+}
+
+export async function waitForEmployeeKeyForm(page) {
+  await keyRegion(page).getByLabel("Новый API-ключ", { exact: true }).waitFor();
+}
+
+export async function readEmployeeLoading(page) {
+  const profile = page.getByRole("status", {
+    name: "Загрузка профиля сотрудника",
+  });
+  const main = page.getByRole("main");
+  return {
+    visible: await profile.isVisible(),
+    busy: await profile.getAttribute("aria-busy", { timeout: 3000 }),
+    text: await main.innerText(),
+    overflow: await main.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  };
+}
+
+export async function readEmployeeChatInsets(page) {
+  const region = page.getByRole("region", { name: "Служебный чат" });
+  const workspace = region.locator(
+    '[data-variant="social-module-profile-chat-overview-default"]',
+  );
+  await workspace.waitFor();
+  const [outer, inner] = await Promise.all([
+    region.boundingBox(),
+    workspace.boundingBox(),
+  ]);
+  if (!outer || !inner) throw new Error("Employee chat is not visible");
+  return {
+    horizontal: Math.round(outer.width - inner.width),
+    vertical: Math.round(outer.height - inner.height),
+  };
+}
+
+export async function readEmployeePage(page) {
+  await button(page, "Настройки сотрудника").waitFor();
+  return {
+    chat: await page.getByRole("region", { name: "Служебный чат" }).isVisible(),
+    key: await keyRegion(page).isVisible(),
+    payouts: await page
+      .getByRole("region", { name: "Выплаты исполнителю" })
+      .isVisible(),
+  };
 }
 
 async function openEmployeeProfile(page, name) {
@@ -355,19 +605,11 @@ export async function readHiringRefusal(page) {
     .innerText();
 }
 
-export async function openPayouts(page, storeSlug, employeeId) {
+export async function visitEmployee(page, storeSlug, employeeId) {
   await visit(
     page,
     `/ru/ecommerce/stores/${storeSlug}/employees/${employeeId}`,
   );
-  await payoutRegion(page).waitFor();
-}
-
-export async function readPayoutRefusal(page) {
-  return payoutRegion(page)
-    .getByRole("alert")
-    .filter({ hasText: "Не удалось сохранить счёт" })
-    .innerText();
 }
 
 export async function readRevokedEmployee(page) {
@@ -377,7 +619,8 @@ export async function readRevokedEmployee(page) {
   await error.waitFor();
   return {
     error: await error.innerText(),
-    payouts: await payoutRegion(page).isVisible(),
+    settings: await button(page, "Настройки сотрудника").isVisible(),
+    key: await keyRegion(page).isVisible(),
     navigation: await page.getByRole("navigation").first().isVisible(),
   };
 }

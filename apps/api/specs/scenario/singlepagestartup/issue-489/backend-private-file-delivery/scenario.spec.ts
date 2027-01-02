@@ -1458,14 +1458,15 @@ it("checks exact widget and placement grants on every ordinary read, search and 
     marker: string,
   ) =>
     withConsistencyTransaction(getDrizzle({}), async () => {
-      const pair = await placements.createPrivateTextWidget({
+      const pair = await placements.createArticleWidget({
+        visibility: "private",
         articleId,
         orderIndex: 1,
         ...content(marker),
       });
       trackRow(widgets, pair.widget);
       trackRow(placements, pair.placement);
-      await subject.publicationGrants.setPlacementRoles(
+      await subject.articleGrants.setPlacementRoles(
         [pair.placement],
         [roleId],
         true,
@@ -1514,7 +1515,7 @@ it("checks exact widget and placement grants on every ordinary read, search and 
     async () => {
       const saved = trackRow(
         widgets,
-        await widgets.createPublicationWidget(content(randomUUID())),
+        await widgets.createArticleWidget(content(randomUUID())),
       );
       await subject.protectedContent.setRole(
         widgetRoute + "/" + saved.id,
@@ -1755,7 +1756,7 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   await denied(widgetPath, a.headers);
   await denied(placementPath, a.headers);
   expect(ids(await read(a))).toEqual([introLink.id]);
-  await subject.publicationGrants.setPlacementRoles(
+  await subject.articleGrants.setPlacementRoles(
     [placement],
     [audience.id],
     false,

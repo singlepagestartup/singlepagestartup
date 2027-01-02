@@ -20,9 +20,11 @@ Widgets store reusable content blocks (text, media, structured sections) for bui
 
 ## Publication sections
 
-The author editor stores a localized title and rich text in a
-`content-protected-rich` Widget. This variant guides creation and rendering.
-Subsequent reads use the exact [Permission](../../../rbac/models/permission/README.md#blog-website-builder-and-file-storage-reads)
+Each body block in **My publications** has an ordered Article–Widget
+placement. Public text uses `content-rich`. Restricted text and blocks with
+nested materials use `content-protected-rich`. A public carousel also uses
+this renderer. The placement stores the author’s audience selection.
+Reads use the exact [Permission](../../../rbac/models/permission/README.md#blog-website-builder-and-file-storage-reads)
 for the Widget ID. Administrators use the regular Widget list and editor.
 Removing the last placement revokes its managed grants.
 
@@ -34,18 +36,23 @@ deletion time. Restrict access to Git and the API image accordingly.
 
 ### Nested publication materials
 
-An author can add one composition to a protected section in **My publications**.
-The [Widget repository](backend/app/api/src/lib/repository/publication-material.ts)
+An author can add one composition to each public or restricted section.
+The [Widget service](backend/app/api/src/lib/service/singlepage/widget-material.ts)
 owns the ordered Slider and Slides, Features, ButtonsArrays and Buttons, or
-Logotype. A single media block links the Widget directly to a private file.
+Logotype. A media block links the Widget directly to one video, one download
+or up to 20 photos. Photos appear in a column in link order. Each link holds
+its own localized caption. The reader falls back to the Widget subtitle for
+the first photo in older articles.
 Cards and slides can include their own buttons. Each placement uses a dedicated
 set of child rows. Replacing a composition locks the Widget and updates the
-children in the same transaction. Removing its placement leaves the protected
-Widget intact.
+children in the same transaction. Removing a block through
+`deleteArticleWidget` also removes the Widget and nested material owned
+exclusively by that block.
 
 The editor and the Widget client SDK use `publication-private` to identify
-children and their links. Subject supplies the session and grants the owner and
-selected product roles access to each record. The Widget SDK checks the parent
+children and their links for both audiences. The Subject service grants
+the author access to draft content. On publication it opens public records
+to guests and grants selected product roles access to restricted records. The Widget SDK checks the parent
 and variant of each link, then reads each distinct target through its own SDK.
 Only matching targets contribute to the section. A reader who can open the
 Widget can still be denied a particular Slide, Button or link.

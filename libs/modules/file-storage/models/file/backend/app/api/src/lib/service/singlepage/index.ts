@@ -1,3 +1,4 @@
+import { Service as Content } from "../startup/content";
 import {
   type IReadProjection,
   consistencyContext,
@@ -24,19 +25,19 @@ import QueryString from "qs";
 import { Table } from "@sps/file-storage/models/file/backend/repository/database";
 import path from "path";
 import {
-  publicationPhotoMimeTypes,
+  editorPhotoMimeTypes,
   isLegacyOrderReceipt,
-  publicationImageDirectory,
-  publicationVideoDirectory,
-  publicationDownloadDirectory,
-  publicPublicationDownloadId,
-  publicPublicationDownloadPath,
-  publicationVideoMaxBytes,
-  publicPublicationVideoId,
-  publicPublicationVideoPath,
-  publicationImageFileLimits,
-  publicPublicationImageId,
-  publicPublicationImagePath,
+  editorImageDirectory,
+  editorVideoDirectory,
+  editorDownloadDirectory,
+  publicEditorDownloadId,
+  publicEditorDownloadPath,
+  editorVideoMaxBytes,
+  publicEditorVideoId,
+  publicEditorVideoPath,
+  editorImageFileLimits,
+  publicEditorImageId,
+  publicEditorImagePath,
   route,
 } from "@sps/file-storage/models/file/sdk/model";
 import {
@@ -86,9 +87,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         file.variant === "publication-inline-download") &&
       (await this.repository.hasFileReferences(file.id))
     ) {
-      throw new Error(
-        "Conflict error. The publication file is still referenced",
-      );
+      throw new Error("Conflict error. The editor file is still referenced");
     }
     if (action === "delete")
       await this.repository.invalidateAttachments?.(file.id);
@@ -98,6 +97,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   declare repository: Repository;
+
+  get content() {
+    return new Content(this);
+  }
 
   get privateContent() {
     return new PrivateContent(this.repository);
@@ -295,10 +298,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     };
   }
 
-  configurePublicationImageScope(
-    scope: NonNullable<Repository["publicationImageScope"]>,
+  configureEditorImageScope(
+    scope: NonNullable<Repository["editorImageScope"]>,
   ) {
-    this.repository.publicationImageScope = scope;
+    this.repository.editorImageScope = scope;
   }
 
   configureAttachmentInvalidation(invalidate: (id: string) => Promise<void>) {
@@ -390,7 +393,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return (
       (directory === FILE_STORAGE_STATIC_FOLDER ||
         (!!folder && directory === folder)) &&
-      !name.startsWith(`${publicationImageDirectory}${path.sep}`) &&
+      !name.startsWith(`${editorImageDirectory}${path.sep}`) &&
       /^image\/(?:webp|jpeg|png|avif|gif)$/.test(type)
     );
   }
@@ -428,24 +431,24 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           if (key) this.approvedImages.del(key);
           return;
         }
-        const publicationDirectories = [
+        const editorDirectories = [
           [
-            publicationVideoDirectory,
-            publicPublicationVideoId,
+            editorVideoDirectory,
+            publicEditorVideoId,
             "publication-inline-video",
           ],
           [
-            publicationImageDirectory,
-            publicPublicationImageId,
+            editorImageDirectory,
+            publicEditorImageId,
             "publication-inline-image",
           ],
           [
-            publicationDownloadDirectory,
-            publicPublicationDownloadId,
+            editorDownloadDirectory,
+            publicEditorDownloadId,
             "publication-inline-download",
           ],
         ] as const;
-        for (const [directory, readId, variant] of publicationDirectories) {
+        for (const [directory, readId, variant] of editorDirectories) {
           if (!relative.startsWith(directory + path.sep)) {
             continue;
           }
@@ -859,35 +862,31 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
   }
 
-  async storePublicationMedia(
+  async storeEditorMedia(
     file: File,
     slug: string,
     kind: "image" | "video" | "download",
   ) {
     const rollback = consistencyContext.getStore()?.rollbackEffects;
     if (!rollback) {
-      throw new Error(
-        "Internal error. Publication media require a transaction",
-      );
+      throw new Error("Internal error. Editor media require a transaction");
     }
     const limit =
       kind === "video"
-        ? publicationVideoMaxBytes
-        : publicationImageFileLimits.maxFileBytes;
+        ? editorVideoMaxBytes
+        : editorImageFileLimits.maxFileBytes;
     if (!file.size || file.size > limit) {
-      throw new Error(
-        "Validation error. Publication file size is out of range",
-      );
+      throw new Error("Validation error. Editor file size is out of range");
     }
     const bytes = Buffer.from(await file.arrayBuffer());
     const id = randomUUID();
-    const media = await this.publicationUpload(id, file.name, bytes, kind);
+    const media = await this.editorUpload(id, file.name, bytes, kind);
     const { source, data, ...metadata } = media;
-    const filename = await this.publicationMediaFilename(source);
+    const filename = await this.editorMediaFilename(source);
     await fs.mkdir(path.dirname(filename), { recursive: true });
     await fs.writeFile(filename, data, { flag: "wx" });
     rollback.push(() => fs.rm(filename, { force: true }));
-    return this.repository.insertPublicationMedia({
+    return this.repository.insertEditorMedia({
       id,
       file: source.slice("/public".length),
       slug,
@@ -896,7 +895,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  private async publicationUpload(
+  private async editorUpload(
     id: string,
     name: string,
     bytes: Buffer,
@@ -912,7 +911,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       }
       return {
         data: bytes,
-        source: publicPublicationDownloadPath(id),
+        source: publicEditorDownloadPath(id),
         variant: "publication-inline-download",
         adminTitle: name.trim(),
         extension: "bin",
@@ -922,33 +921,33 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const { fileTypeFromBuffer } = await import("file-type");
     const detected = await fileTypeFromBuffer(bytes).catch(() => undefined);
     if (kind === "video") {
-      return this.publicationVideo(id, bytes, detected?.mime);
+      return this.editorVideo(id, bytes, detected?.mime);
     }
-    return this.publicationImage(id, bytes, detected?.mime);
+    return this.editorImage(id, bytes, detected?.mime);
   }
 
-  private publicationVideo(id: string, data: Buffer, mimeType?: string) {
+  private editorVideo(id: string, data: Buffer, mimeType?: string) {
     if (mimeType !== "video/mp4" && mimeType !== "video/webm") {
       throw new Error("Validation error. Upload an MP4 or WebM video");
     }
     const extension = mimeType === "video/mp4" ? "mp4" : "webm";
     return {
       data,
-      source: publicPublicationVideoPath(id, extension),
+      source: publicEditorVideoPath(id, extension),
       variant: "publication-inline-video",
-      adminTitle: "Publication video",
+      adminTitle: "Editor video",
       extension,
       mimeType,
     };
   }
 
-  private async publicationImage(id: string, bytes: Buffer, mimeType?: string) {
-    if (!mimeType || !publicationPhotoMimeTypes.includes(mimeType)) {
+  private async editorImage(id: string, bytes: Buffer, mimeType?: string) {
+    if (!mimeType || !editorPhotoMimeTypes.includes(mimeType)) {
       throw new Error(
         "Validation error. Upload a PNG, JPEG, WebP or AVIF image",
       );
     }
-    const limits = publicationImageFileLimits;
+    const limits = editorImageFileLimits;
     const { default: sharp } = await import("sharp");
     const image = sharp(bytes, {
       limitInputPixels: limits.maxPixels,
@@ -972,20 +971,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           .toBuffer({ resolveWithObject: true });
       } catch {
         throw new Error(
-          "Validation error. Publication image could not be decoded within the size limits",
+          "Validation error. Editor image could not be decoded within the size limits",
         );
       }
     })();
     if (encoded.data.length > limits.maxFileBytes) {
-      throw new Error(
-        "Validation error. Publication image size is out of range",
-      );
+      throw new Error("Validation error. Editor image size is out of range");
     }
     return {
       data: encoded.data,
-      source: publicPublicationImagePath(id),
+      source: publicEditorImagePath(id),
       variant: "publication-inline-image",
-      adminTitle: "Publication photo",
+      adminTitle: "Editor photo",
       extension: "webp",
       mimeType: "image/webp",
       width: encoded.info.width,
@@ -993,7 +990,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     };
   }
 
-  private async publicationMediaFilename(source: string) {
+  private async editorMediaFilename(source: string) {
     let directory = path.resolve("public");
     try {
       directory = await fs.realpath("apps/api/public");

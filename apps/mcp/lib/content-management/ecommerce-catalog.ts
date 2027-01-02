@@ -63,10 +63,36 @@ export async function setEcommerceCatalogueAttribute(
       dryRun: true,
     };
   }
-  const result = await rbacModuleSubjectApi.ecommerceModuleCatalogAttributeSet({
-    id: parsed.subjectId,
-    data: parsed.data,
-    options: { headers: authHeaders },
-  });
-  return result;
+  const { owner, ...data } = parsed.data;
+  const scope = { id: parsed.subjectId, options: { headers: authHeaders } };
+  if (owner.type === "store") {
+    return rbacModuleSubjectApi.ecommerceModuleStoreFindByIdAttributeSet({
+      ...scope,
+      ecommerceModuleStoreId: owner.id,
+      data,
+    });
+  }
+  if (owner.type === "product") {
+    return rbacModuleSubjectApi.ecommerceModuleProductFindByIdAttributeSet({
+      ...scope,
+      ecommerceModuleProductId: owner.id,
+      data,
+    });
+  }
+  // Existing MCP callers only send an offer ID. Resolve its parent as the caller.
+  const catalogue =
+    await rbacModuleSubjectApi.ecommerceModuleCatalogContext(scope);
+  const offer = catalogue.offers.find(
+    ({ id }) => id === owner.id.toLowerCase(),
+  );
+  if (!offer)
+    throw new Error("Offer is unavailable in this seller's catalogue");
+  return rbacModuleSubjectApi.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet(
+    {
+      ...scope,
+      ecommerceModuleStoreId: offer.storeId,
+      ecommerceModuleOfferId: offer.id,
+      data,
+    },
+  );
 }

@@ -1,7 +1,7 @@
 /**
  * BDD Suite: independent store CRM actions.
- * Given two owners of one store and separate permissions for staff and payouts
- * When they create an employee, select a wallet or lose access during an edit
+ * Given two owners of one store and separate permissions for hiring
+ * When they create an employee, try to change its account or lose access during an edit
  * Then only the authorized changes are visible on the next read.
  */
 import { randomUUID } from "node:crypto";
@@ -15,8 +15,6 @@ import {
 } from "@sps/shared-backend-database-config";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { Handler as CreateEmployee } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/store/id/employee/create";
-import { Handler as SetPayout } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/store/id/employee/id/work-wallet/update";
-import { Service as PayoutService } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce-module/store/id/employee/id/work-wallet/update";
 import type {
   IStoreEmployeePage,
   IStoreCreateEmployeeResult,
@@ -59,26 +57,6 @@ async function setup() {
     ).data;
   const profile = (id: string) =>
     second.read<IStoreEmployeeProfile>(employees(second) + "/" + id);
-  function revokeBeforeWalletLock(id: string) {
-    const lock = subject.repository.withWalletLocks.bind(subject.repository);
-    jest
-      .spyOn(subject.repository, "withWalletLocks")
-      .mockImplementationOnce(async (...args) => {
-        await members.delete({ id });
-        return lock(...args);
-      });
-  }
-  const setPayout = (
-    actor: typeof first,
-    agentId: string,
-    walletId?: string,
-    store = storeId,
-  ) =>
-    actor.request(
-      path(actor, store) + "/employees/" + agentId + "/work-wallet",
-      "PATCH",
-      { data: { walletId } },
-    );
   const funnel = () =>
     ecommerce.storesToCrmModuleFunnels.save({
       storeId,
@@ -119,8 +97,6 @@ async function setup() {
     employee,
     create,
     profile,
-    revokeBeforeWalletLock,
-    setPayout,
     funnel,
   };
 }
@@ -147,54 +123,73 @@ function scenario(
 }
 
 scenario(
-  "keeps the employee's payout when ownership is revoked while waiting for the wallet",
-  async ({
-    subject,
-    storeId,
-    first,
-    membership,
-    revokeBeforeWalletLock,
-    setPayout,
-    create,
-    profile,
-  }) => {
+  "hires once before funding exists and uses that same account for the first payment",
+  async ({ subject, storeId, first, create, profile }) => {
     const agent = await create();
-    const { open } = await workAccounts(subject, storeId, first.id);
-    const current = await open(agent.id);
-    const next = await open(agent.id);
-    expect((await setPayout(first, agent.id, current)).status).toBe(200);
-    revokeBeforeWalletLock(membership.id);
-    expect((await setPayout(first, agent.id, next)).status).toBe(403);
-    expect((await profile(agent.id)).workPayout?.selectedWalletId).toBe(
-      current,
-    );
+    expect((await create()).id).toBe(agent.id);
+    const owners = subject.module.subjectsToBillingModuleWallets;
+    const accounts = await owners.accessible(agent.id);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]).toMatchObject({ variant: "default", workPayout: true });
+    const walletId = accounts[0].billingModuleWalletId;
+    expect(await profile(agent.id)).not.toHaveProperty("workPayout");
+    const { billing, ecommerce } = subject.modules;
+    const balances = billing.walletsToCurrencies;
+    const currencies = await balances.currencyIdsByWallet([walletId]);
+    const codes = (await billing.currency.find())
+      .filter((row) => currencies.get(walletId)?.includes(row.id))
+      .map((row) => row.slug);
+    expect(codes).toEqual(expect.arrayContaining(["rub", "usd"]));
+    const { bank, usd } = await workAccounts(subject, storeId, first.id);
+    const assignments = ecommerce.storesToBillingModuleWallets;
+    expect(JSON.stringify(await profile(agent.id))).not.toContain(walletId);
+    expect(await assignments.current({ walletId })).toEqual([]);
+    const payment = await subject.workPayment.storePayment({
+      storeId,
+      orderIds: [],
+      recipientId: agent.id,
+      currencyId: usd.id,
+    });
+    expect(payment.workFunding.recipientWalletId).toBe(walletId);
+    expect(await assignments.current({ walletId })).toMatchObject([
+      { storeId: bank.id, role: "servicing" },
+    ]);
+    expect(await owners.accessible(agent.id)).toHaveLength(1);
+    expect(await balances.total(walletId, usd.id)).toBe("0");
   },
 );
 
 scenario(
-  "does not open a payout account for an agent detached while the request waits",
-  async ({
-    subject,
-    storeId,
-    first,
-    revokeBeforeWalletLock,
-    create,
-    setPayout,
-  }) => {
+  "keeps employee accounts private even from owners with hiring rights",
+  async ({ subject, first, second, employees, storeId, create, profile }) => {
+    const { open, usd } = await workAccounts(subject, storeId, first.id);
     const agent = await create();
-    await workAccounts(subject, storeId, first.id);
-    const [link] = await subject.storeAccess.grants({
-      subjectId: agent.id,
+    const links = subject.module.subjectsToBillingModuleWallets;
+    const before = await links.accessible(agent.id);
+    const original = before[0].billingModuleWalletId;
+    const alternate = await open(agent.id);
+    const response = await profile(agent.id);
+    expect(response).not.toHaveProperty("workPayout");
+    for (const id of [original, alternate])
+      expect(JSON.stringify(response)).not.toContain(id);
+    for (const actor of [first, second]) {
+      for (const data of [{}, { walletId: alternate }]) {
+        const result = await actor.request(
+          employees(actor) + "/" + agent.id + "/work-wallet",
+          "PATCH",
+          { data },
+        );
+        expect([403, 404]).toContain(result.status);
+      }
+    }
+    expect(await links.accessible(agent.id)).toHaveLength(2);
+    const payment = await subject.workPayment.storePayment({
       storeId,
+      orderIds: [],
+      recipientId: agent.id,
+      currencyId: usd.id,
     });
-    revokeBeforeWalletLock(link.id);
-    const response = await setPayout(first, agent.id);
-    expect(response.status).toBe(404);
-    const payout = await subject.workPayment.agentPayoutOptions(
-      storeId,
-      agent.id,
-    );
-    expect(payout?.wallets).toEqual([]);
+    expect(payment.workFunding.recipientWalletId).toBe(original);
   },
 );
 
@@ -232,20 +227,8 @@ scenario(
 );
 
 scenario(
-  "grants creation and payout separately to two owners before dispatch",
-  async ({
-    subject,
-    storeId,
-    first,
-    second,
-    employee,
-    create,
-    setPayout,
-    employees,
-    profile,
-    path,
-    owner,
-  }) => {
+  "checks the hiring permission before dispatch and rejects legacy commands",
+  async ({ subject, storeId, first, second, employee, create, employees }) => {
     const { role, subjectsToRoles } = subject.module;
     const { permission, rolesToPermissions } = role.module;
     async function allow(subjectId: string, method: string, route: string) {
@@ -260,13 +243,7 @@ scenario(
       await subjectsToRoles.create({ data: { roleId: grant.id, subjectId } });
     }
     await allow(first.id, "POST", employees(first));
-    await allow(
-      second.id,
-      "PATCH",
-      employees(second) + "/" + randomUUID() + "/work-wallet",
-    );
     const post = jest.spyOn(CreateEmployee.prototype, "execute");
-    const patch = jest.spyOn(SetPayout.prototype, "execute");
     expect(
       (await second.request(employees(second), "POST", { data: employee }))
         .status,
@@ -301,51 +278,6 @@ scenario(
     const agent = result.data;
     expect(post).toHaveBeenCalledTimes(1);
     expect((await create()).id).toBe(agent.id);
-    const { open, storeWallet } = await workAccounts(
-      subject,
-      storeId,
-      first.id,
-    );
-    const selected = await open(agent.id);
-    const other = await open(agent.id);
-    const payout = "/employees/" + agent.id + "/work-wallet";
-    expect((await setPayout(first, agent.id, other)).status).toBe(403);
-    expect(patch).not.toHaveBeenCalled();
-    expect(
-      (await profile(agent.id)).workPayout?.selectedWalletId,
-    ).toBeUndefined();
-    const saved =
-      await rbacModuleSubjectApi.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate(
-        {
-          id: second.id,
-          host,
-          data: { storeId, subjectId: agent.id, walletId: selected },
-        },
-      );
-    expect(saved.data.walletId).toBe(selected);
-    expect(patch).toHaveBeenCalledTimes(1);
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      host + employees(first),
-      expect.objectContaining({ method: "POST" }),
-    );
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      host + path(second) + payout,
-      expect.objectContaining({ method: "PATCH" }),
-    );
-    const foreign = await subject.modules.ecommerce.store.create({
-      data: { slug: randomUUID() },
-    });
-    expect((await setPayout(second, agent.id, other, foreign.id)).status).toBe(
-      403,
-    );
-    await owner(second.id, foreign.id);
-    expect((await setPayout(second, agent.id, other, foreign.id)).status).toBe(
-      404,
-    );
-    expect((await setPayout(second, agent.id, storeWallet)).status).toBe(400);
-    expect((await profile(agent.id)).workPayout?.selectedWalletId).toBe(
-      selected,
-    );
     const data = {
       ...employee,
       operationKey: randomUUID(),
@@ -375,44 +307,18 @@ scenario(
 );
 
 scenario(
-  "inherits employee creation and task transitions when Startup restricts payouts",
+  "checks store ownership and task roles on each transition",
   async ({
     subject,
     session,
     storeId,
     first,
-    second,
-    create,
-    setPayout,
     path,
     owner,
     funnel,
     members,
     membership,
   }) => {
-    class RestrictedPayout extends PayoutService {
-      protected override async authorize(
-        actorId: string,
-        store: string,
-        employeeId: string,
-      ) {
-        await super.authorize(actorId, store, employeeId);
-        if (actorId === first.id) {
-          throw new Error("Permission error. Payout manager required");
-        }
-      }
-    }
-    jest
-      .spyOn(
-        subject,
-        "ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate",
-        "get",
-      )
-      .mockReturnValue(new RestrictedPayout(subject));
-    const agent = await create();
-    await workAccounts(subject, storeId, first.id);
-    expect((await setPayout(first, agent.id)).status).toBe(403);
-    expect((await setPayout(second, agent.id)).status).toBe(200);
     const customer = await session(null);
     const { task } = subject.modules.crm;
     const original = await task.open({

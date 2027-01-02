@@ -98,10 +98,9 @@ export async function createCrmStore(host: string) {
       variant: "owner",
     });
     const link = await members.create({ data: owner(first.id) });
-    const other = await members.create({ data: owner(second.id) });
+    await members.create({ data: owner(second.id) });
     const permissions: string[] = [];
     const wallets: string[] = [];
-    const detached = new Set<string>();
     const banks: string[] = [];
     const funnels: string[] = [];
 
@@ -155,41 +154,6 @@ export async function createCrmStore(host: string) {
         });
         await restrict("POST", "/employees", first.id);
       },
-      restrictPayout: (id: string) =>
-        restrict("PATCH", "/employees/" + id + "/work-wallet", second.id),
-      hire: () =>
-        subjects.storeEmployees.create(first.id, {
-          storeId,
-          name: "Помощник",
-          operationKey: randomUUID(),
-        }),
-      async revokeDuringPayout(
-        id: string,
-        target: "owner" | "employee",
-        submit: () => Promise<void>,
-      ) {
-        const membership =
-          target === "owner"
-            ? other
-            : (
-                await subjects.storeAccess.grants({ subjectId: id, storeId })
-              ).find((row) => row.variant === "crm-agent");
-        if (!membership) throw new Error("Missing test store employee");
-        if (target === "employee") detached.add(id);
-        await subjects.repository.withWalletLocks(["owner:" + id], async () => {
-          await submit();
-          await waitForWriter();
-          await rbacModuleSubjectsToEcommerceModuleStoresApi.delete({
-            id: membership.id,
-            options,
-          });
-        });
-      },
-      restoreEmployee: (id: string) =>
-        rbacModuleSubjectsToEcommerceModuleStoresApi.create({
-          data: { ...owner(id), variant: "crm-agent" },
-          options,
-        }),
       revokeHiring: () =>
         rbacModuleSubjectsToEcommerceModuleStoresApi.delete({
           id: link.id,
@@ -256,10 +220,7 @@ export async function createCrmStore(host: string) {
           const employees = (
             await members.find(by("ecommerceModuleStoreId", storeId))
           ).filter((row) => row.variant === "crm-agent");
-          const agentIds = new Set([
-            ...detached,
-            ...employees.map((row) => row.subjectId),
-          ]);
+          const agentIds = new Set([...employees.map((row) => row.subjectId)]);
           async function removeWallet(id: string) {
             await cleanWallet(id);
             if (await billing.wallet.findById({ id }))
@@ -281,13 +242,27 @@ export async function createCrmStore(host: string) {
                 const threads = await social.chatsToThreads.find(
                   by("chatId", chatId),
                 );
+                for (const { threadId } of threads) {
+                  const messages = await social.threadsToMessages.find(
+                    by("threadId", threadId),
+                  );
+                  for (const { messageId } of messages)
+                    await purgeFixtureRecord(social.message, messageId);
+                }
                 await purgeFixtureRecord(social.chat, chatId);
                 for (const { threadId } of threads)
                   await purgeFixtureRecord(social.thread, threadId);
               }
               await purgeFixtureRecord(social.profile, socialModuleProfileId);
             }
-            await cleanAccount(subjects, { id: subjectId });
+            const connection =
+              await subjects.module.subjectsToIdentities.providerConnection(
+                subjectId,
+              );
+            await cleanAccount(subjects, {
+              id: subjectId,
+              identityId: connection?.identityId,
+            });
           }
           for (const id of wallets) await removeWallet(id);
           for (const id of banks) await purgeFixtureRecord(ecommerce.store, id);
@@ -306,5 +281,49 @@ export async function createCrmStore(host: string) {
         });
       },
     };
+  });
+}
+
+/** Seed only the newly registered owner's empty, store-designated test wallet. */
+export async function creditWorkWallet(
+  host: string,
+  ownerId: string,
+  slug: string,
+  walletId: string,
+) {
+  if (
+    host !== API_SERVICE_URL ||
+    !["localhost", "127.0.0.1"].includes(process.env.DATABASE_HOST ?? "")
+  ) {
+    throw new Error(
+      "Work payment fixtures require the local test API and development database",
+    );
+  }
+  const subject = configureSubjectRecordAccess(createAppAssembly());
+  await withConsistencyTransaction(getDrizzle({}), async () => {
+    const { billing, ecommerce } = subject.modules;
+    const [usd] = await billing.currency.find(by("slug", "usd"));
+    const [store] = await ecommerce.store.find(by("slug", slug));
+    const links = await subject.module.subjectsToEcommerceModuleStores.find(
+      by("ecommerceModuleStoreId", store.id),
+    );
+    const assignment = await ecommerce.storesToBillingModuleWallets.settlement(
+      store.id,
+      "work-funding",
+      usd.id,
+    );
+    if (
+      !/^Статьи [a-f0-9]{8}$/.test(store.title?.ru ?? "") ||
+      !links.some(
+        (link) => link.subjectId === ownerId && link.variant === "owner",
+      ) ||
+      assignment?.walletId !== walletId ||
+      usd.minorUnitDigits !== 8 ||
+      Number(await billing.walletsToCurrencies.total(walletId, usd.id)) !== 0
+    ) {
+      throw new Error("Expected an empty USD wallet for this test store");
+    }
+    // Each model round reserves its maximum cost on top of earlier settled calls.
+    await billing.walletsToCurrencies.applyDelta(walletId, usd.id, "5");
   });
 }

@@ -64,6 +64,7 @@ export class Middleware {
 
       if (
         c.get(PRIVATE_RESPONSE_CONTEXT_KEY) ||
+        /(?:^|,)\s*private\b/i.test(c.res.headers.get("Cache-Control") ?? "") ||
         c.get(MUTATION_SKIPPED_CONTEXT_KEY) ||
         c.get(READ_ONLY_OPERATION_CONTEXT_KEY) ||
         this.skippedRoutesMatcher.matches(path, method)

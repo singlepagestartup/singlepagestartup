@@ -217,6 +217,11 @@ it("keeps board links within the current store without opening the legacy editor
     "href",
     `${storePath}/crm/funnels`,
   );
+  const accounts = screen.getByRole("link", { name: "Счета" });
+  expect(accounts).toHaveAttribute(
+    "href",
+    `/ru/rbac/subjects/ecommerce-module/stores/${funnel.storeId}/billing-module/wallets`,
+  );
   for (const link of screen.getAllByRole("link")) {
     const destination = new URL(
       link.getAttribute("href")!,
@@ -224,7 +229,8 @@ it("keeps board links within the current store without opening the legacy editor
     );
     expect(destination.origin).toBe(window.location.origin);
     expect(
-      destination.pathname === storePath ||
+      link === accounts ||
+        destination.pathname === storePath ||
         destination.pathname.startsWith(`${storePath}/`),
     ).toBe(true);
     expect(destination.searchParams.get("edit")).not.toBe("1");

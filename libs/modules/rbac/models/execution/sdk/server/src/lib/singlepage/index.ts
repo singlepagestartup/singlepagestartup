@@ -71,6 +71,8 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
+  /** @summary Queue knowledge indexing for a store task. The ID in the execution route identifies the signed-in Subject. */
   queueKnowledgeIndex,
+  /** @summary Run scheduled execution processing. This may start pending work. */
   runCron,
 };

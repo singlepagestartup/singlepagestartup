@@ -3,23 +3,12 @@ import { hasStatus } from "../../../../../subject-me-crm-module-store-workspace/
 
 interface IProductStatusProps {
   language: string;
-  isPending: boolean;
   error: unknown;
   retry: () => void;
 }
 
-export function ProductStatus({
-  language,
-  isPending,
-  error,
-  retry,
-}: IProductStatusProps) {
+export function ProductStatus({ language, error, retry }: IProductStatusProps) {
   const ru = language === "ru";
-  if (isPending) {
-    return (
-      <p role="status">{ru ? "Загружаем товары…" : "Loading products…"}</p>
-    );
-  }
   if (hasStatus(error, 401, 403)) {
     return (
       <p role="alert">

@@ -61,6 +61,8 @@ describe("MCP project guidance delivery", () => {
         "project-guide",
         "content-operations-guide",
         "module-list",
+        "sdk-methods",
+        "sdk-call",
         "model-schema",
         "relation-schema",
         "model-record-count",
@@ -134,6 +136,7 @@ describe("MCP project guidance delivery", () => {
         );
       }
       const mutations = new Set([
+        "sdk-call",
         "ecommerce-offer-create",
         "ecommerce-catalogue-attribute-set",
         "model-record-create",

@@ -479,7 +479,11 @@ export function FilePreview(props: IFilePreviewProps) {
           />
         ) : (messagePhoto || barePhoto) && availability === "preview" ? (
           <span className="grid aspect-[4/3] w-full place-items-center bg-muted text-xs text-muted-foreground">
-            {previewFailed ? cannotPreview : busy}
+            {previewFailed ? (
+              cannotPreview
+            ) : (
+              <span className="size-full animate-pulse bg-border motion-reduce:animate-none" />
+            )}
           </span>
         ) : (
           <span className="flex flex-col items-center gap-1">
@@ -746,6 +750,13 @@ export function FilePreview(props: IFilePreviewProps) {
             <button
               type="button"
               aria-label={openLabel}
+              aria-busy={
+                ((messagePhoto || barePhoto) &&
+                  availability === "preview" &&
+                  !src &&
+                  !previewFailed) ||
+                undefined
+              }
               className={triggerClassName}
             >
               {label}

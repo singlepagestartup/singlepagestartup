@@ -27,10 +27,13 @@ Links articles to website-builder widgets for embedding content blocks within ar
 
 ## Mixed articles
 
-In **My publications**, the introduction stays public. Each continuation
-uses an ordered `private` placement with a Website Builder Widget. The author
-can remove a section and undo the change before saving. Saving removes that
-placement and its grants. Other sections and attachments stay in place.
+The introduction of a published article is public. Each body block has an
+ordered placement. The author selects `public` (stored as `default`) or
+`private` when adding the Widget. Drafts remain author-only for either choice.
+Use the [Subject SDK](../../../rbac/models/subject/README.md#author-sdk)
+to edit a block, change its audience or delete it by placement ID.
+Reordering takes the complete list of placement IDs. A guest sees an access
+notice in place of each restricted block, including between public blocks.
 
 The reader filters the relation by `articleId`. HTTP `find` returns technical
 metadata including `id` and `orderIndex`. GET by placement ID provides the

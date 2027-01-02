@@ -320,7 +320,7 @@ it("keeps a clear work request without a specialized skill separate from no work
     workLedger: { reserve },
   });
   jest.spyOn(noWork.service, "messageLinks", "get").mockReturnValue({
-    repository: { forSource: async () => [] },
+    forSource: async () => [],
   } as never);
   noWork.production.mockRestore();
 
@@ -334,6 +334,10 @@ it("keeps a clear work request without a specialized skill separate from no work
       text: expect.stringMatching(/когда получу задание/i),
     }),
   );
-  expect(ack).toHaveBeenCalledWith({ eventId: input.eventId, messageId, failed: false });
+  expect(ack).toHaveBeenCalledWith({
+    eventId: input.eventId,
+    messageId,
+    failed: false,
+  });
   expect(reserve).not.toHaveBeenCalled();
 });

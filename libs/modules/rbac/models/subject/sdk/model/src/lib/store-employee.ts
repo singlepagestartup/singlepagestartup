@@ -29,12 +29,8 @@ export interface IStoreEmployee {
 }
 
 export interface IStoreEmployeeProfile extends IStoreParticipant {
+  profile?: Pick<ISocialProfile, "title">;
   canTrain: boolean;
-  workPayout?: {
-    wallets: { id: string; title: string }[];
-    selectedWalletId?: string;
-    bankStoreId: string;
-  };
   training?: IStoreEmployeeTraining;
 }
 
@@ -73,20 +69,6 @@ export interface IStoreCreateEmployeeInput extends z.input<
 export interface IStoreCreateEmployeeResult {
   kind: "create-employee";
   data: IStoreEmployeeChat;
-}
-
-export const storeSetEmployeeWorkWalletSchema =
-  storeEmployeeDetailSchema.extend({
-    walletId: z.uuid().optional(),
-  });
-
-export interface IStoreSetEmployeeWorkWalletInput extends z.input<
-  typeof storeSetEmployeeWorkWalletSchema
-> {}
-
-export interface IStoreSetEmployeeWorkWalletResult {
-  kind: "set-employee-work-wallet";
-  data: { id: string; walletId: string };
 }
 
 export const storeOpenEmployeeChatSchema = storeEmployeeDetailSchema;

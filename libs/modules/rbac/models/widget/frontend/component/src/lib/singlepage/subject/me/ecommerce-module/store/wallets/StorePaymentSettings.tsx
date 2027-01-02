@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreFieldsSkeleton } from "../Skeleton";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
@@ -166,11 +167,7 @@ export function StorePaymentSettings({
             </Button>
           </div>
         )}
-        {pending && (
-          <p role="status">
-            {ru ? "Загружаем настройки…" : "Loading settings…"}
-          </p>
-        )}
+        {pending && <StoreFieldsSkeleton language={language} />}
         {commandError && (
           <p className="text-sm text-destructive" role="alert">
             {commandError}

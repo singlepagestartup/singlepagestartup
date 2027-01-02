@@ -159,12 +159,22 @@ it.each([PublicContent, PrivateContent])(
     );
     expect(neighborReads.map((props) => props.apiProps.params)).toEqual([
       {
-        filters: { and: [{ column: "id", method: "lt", value: currentId }] },
+        filters: {
+          and: [
+            { column: "id", method: "lt", value: currentId },
+            { column: "variant", method: "ne", value: "hidden" },
+          ],
+        },
         orderBy: { and: [{ column: "id", method: "desc" }] },
         limit: 1,
       },
       {
-        filters: { and: [{ column: "id", method: "gt", value: currentId }] },
+        filters: {
+          and: [
+            { column: "id", method: "gt", value: currentId },
+            { column: "variant", method: "ne", value: "hidden" },
+          ],
+        },
         orderBy: { and: [{ column: "id", method: "asc" }] },
         limit: 1,
       },

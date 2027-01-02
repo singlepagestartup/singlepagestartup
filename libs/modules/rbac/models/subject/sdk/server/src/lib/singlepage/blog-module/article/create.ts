@@ -2,7 +2,7 @@ import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
 import type {
   IArticleCreateInput,
   IArticleCreateResult,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
+} from "@sps/rbac/models/subject/sdk/model/src/lib/blog-module-article-create";
 import {
   type NextRequestOptions,
   responsePipe,

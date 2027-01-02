@@ -1,9 +1,10 @@
 {
   "id": "155752c2-fb75-473c-8f97-f6f2e4c0031b",
   "createdAt": "2026-12-14T19:53:15.354Z",
-  "updatedAt": "2026-12-14T19:53:15.354Z",
+  "updatedAt": "2027-01-01T18:21:00.862Z",
   "variant": "default",
   "type": "HTTP",
   "method": "GET",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/publication-products"
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/blog-module/article-access-products",
+  "deletedAt": null
 }

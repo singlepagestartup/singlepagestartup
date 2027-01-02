@@ -26,6 +26,8 @@ export function ClientComponent({
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}
       section="wallets"
+      waitForStoreAccess={false}
+      skeleton={billingModuleWalletId ? <Skeleton /> : undefined}
     >
       {(session) =>
         !session.subjectId ? (

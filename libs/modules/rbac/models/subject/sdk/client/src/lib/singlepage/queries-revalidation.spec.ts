@@ -32,6 +32,7 @@ import { QueryObserver, useQuery } from "@tanstack/react-query";
 import { queryClient } from "@sps/shared-frontend-client-api";
 import { action as profiles } from "./social-module/profile/find";
 import { action as avatar } from "./social-module/profile/find-by-id/avatar/find";
+import { action as chatModels } from "./social-module/profile/find-by-id/chat/find-by-id/openrouter/models";
 import { action as identities } from "./identity/find";
 import { action as balance } from "./billing-module/balance";
 import { action as me } from "./authentication/me";
@@ -43,6 +44,17 @@ const readers = [
     avatar,
     { id: "owner", socialModuleProfileId: "profile" },
     "file-storage.files",
+  ],
+  [
+    "chat models",
+    chatModels,
+    {
+      id: "owner",
+      socialModuleProfileId: "profile",
+      socialModuleChatId: "chat",
+      socialModuleThreadId: "thread",
+    },
+    "rbac.subjects-to-identities",
   ],
   ["identities", identities, { id: "owner" }, "rbac.identities"],
   ["balance", balance, { id: "owner" }, "billing.wallets-to-currencies"],

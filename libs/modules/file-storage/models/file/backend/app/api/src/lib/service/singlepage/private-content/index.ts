@@ -254,18 +254,26 @@ export class PrivateContent {
         headers.set("Content-Length", "0");
         return new Response(null, { status: 416, headers });
       }
+      // Reuse a single verified chunk. Bun switches asynchronous streams to chunked encoding.
+      if (opened.verifiedBytes) await opened.close();
       if (range) {
         headers.set(
           "Content-Range",
           `bytes ${range.start}-${range.end}/${file.size}`,
         );
         headers.set("Content-Length", String(range.end - range.start + 1));
-        return new Response(opened.stream(range.start, range.end), {
-          status: 206,
-          headers,
-        });
+        return new Response(
+          opened.verifiedBytes?.subarray(range.start, range.end + 1) ??
+            opened.stream(range.start, range.end),
+          {
+            status: 206,
+            headers,
+          },
+        );
       }
       headers.set("Content-Length", String(file.size));
+      if (opened.verifiedBytes)
+        return new Response(opened.verifiedBytes, { headers });
       if (head || file.size === 0) {
         await opened.close();
         return new Response(null, { headers });

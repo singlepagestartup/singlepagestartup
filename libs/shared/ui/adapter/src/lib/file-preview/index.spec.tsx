@@ -276,6 +276,8 @@ it("shows a message photo before a click and keeps it in the message after closi
   const read = jest.fn(async () => png);
   render(<FilePreview name="cover.png" onDownload={read} layout="message" />);
   const trigger = screen.getByRole("button", { name: "Preview cover.png" });
+  expect(trigger.getAttribute("aria-busy")).toBe("true");
+  expect(trigger.textContent).not.toContain("Loading preview…");
   await waitFor(() =>
     expect(trigger.querySelector("img")?.src).toBe("blob:fixture"),
   );
@@ -312,9 +314,12 @@ it("aborts an old private read and ignores its late response when the reader cha
   expect(previous.mock.calls[0][0]?.aborted).toBe(true);
   await act(async () => resolve(png));
   await waitFor(() =>
-    expect(screen.queryByText("Loading preview…")).toBeNull(),
+    expect(
+      screen
+        .getByRole("button", { name: "Preview same.png" })
+        .getAttribute("aria-busy"),
+    ).toBeNull(),
   );
-  expect(screen.getByRole("button", { name: "Preview same.png" })).toBeTruthy();
   expect(URL.createObjectURL).not.toHaveBeenCalled();
   expect(document.querySelector("img, video, audio, iframe")).toBeNull();
 });

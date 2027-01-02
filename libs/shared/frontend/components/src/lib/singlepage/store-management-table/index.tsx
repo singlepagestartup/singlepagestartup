@@ -1,3 +1,4 @@
+import { StoreManagementTableSkeleton } from "./Skeleton";
 import { Suspense } from "react";
 import { ErrorBoundary } from "@sps/ui-adapter";
 import { Component as Client } from "./client";
@@ -28,11 +29,7 @@ export function Component<T>(props: IComponentProps<T>) {
 
   return (
     <ErrorBoundary>
-      <Suspense
-        fallback={
-          <p role="status">{language === "ru" ? "Загрузка…" : "Loading…"}</p>
-        }
-      >
+      <Suspense fallback={<StoreManagementTableSkeleton language={language} />}>
         {Provider ? <Provider>{reader}</Provider> : reader}
       </Suspense>
     </ErrorBoundary>

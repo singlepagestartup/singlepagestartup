@@ -8,33 +8,7 @@ import { IRouteRule } from "@sps/shared-utils";
  * extend in `./startup.ts` or via constructor options.
  */
 export const skippedRoutes: IRouteRule[] = [
-  // Mutation responses may contain unpublished text, file names and grants.
   {
-    regexPath:
-      /^\/api\/rbac\/subjects\/blog-module\/articles\/[^/]+\/private-files\/?$/i,
-    methods: ["POST"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/blog-module\/articles\/[^/]+\/private-files\/[^/]+\/roles\/[^/]+\/?$/i,
-    methods: ["POST", "DELETE"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publication-products\/?$/i,
-    methods: ["POST"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publications(?:\/[^/]+\/(?:widgets|files))?\/?$/i,
-    methods: ["POST"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publications\/[^/]+\/?$/i,
-    methods: ["PATCH", "DELETE"],
-  },
-  {
-    regexPath: /\/api\/broadcast/,
+    regexPath: /^\/api\/broadcast(?:\/|$)/,
   },
 ];

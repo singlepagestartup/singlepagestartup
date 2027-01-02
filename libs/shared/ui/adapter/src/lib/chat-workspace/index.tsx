@@ -6,6 +6,7 @@ export function ChatWorkspace({
   navigation,
   navigationClassName,
   navigationId,
+  embedded,
   siteLayout,
   children,
   className,
@@ -17,6 +18,7 @@ export function ChatWorkspace({
         siteLayout
           ? "h-[100cqh] min-h-0"
           : "h-[calc(100dvh-9rem)] min-h-[560px]",
+        embedded && "h-[clamp(32rem,70dvh,48rem)]",
         className,
       )}
     >

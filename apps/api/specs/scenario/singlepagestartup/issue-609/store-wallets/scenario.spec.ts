@@ -924,14 +924,20 @@ it("keeps all SKUs in one store and lets only current owners manage their produc
         );
       };
       const attribute = (who: Session, type: "product" | "offer", id: string) =>
-        who.request(shop(who) + "/catalogue-attributes", "POST", {
-          data: {
-            owner: { type, id },
-            key: "test-" + randomUUID(),
-            field: "string",
-            string: "x",
+        who.request(
+          shop(who) +
+            (type === "product"
+              ? `/products/${id}/attributes`
+              : `/stores/${store.id}/offers/${id}/attributes`),
+          "POST",
+          {
+            data: {
+              key: "test-" + randomUUID(),
+              field: "string",
+              string: "x",
+            },
           },
-        });
+        );
       expect((await update(b, store.id, "Revised")).status).toBe(200);
       expect((await attribute(b, "product", product.id)).status).toBe(200);
       expect((await attribute(b, "offer", offer.id)).status).toBe(200);
@@ -1000,11 +1006,10 @@ it("gives the store's successor access to a legacy product even when its creator
       });
       const edit = (who: Session) =>
         who.request(
-          who.path + "/ecommerce-module/catalogue-attributes",
+          who.path + `/ecommerce-module/products/${item.id}/attributes`,
           "POST",
           {
             data: {
-              owner: { type: "product", id: item.id },
               key: "test-" + randomUUID(),
               field: "string",
               string: "x",

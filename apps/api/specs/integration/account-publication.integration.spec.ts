@@ -52,7 +52,7 @@ globalThis.fetch=async(input,init)=>{
 const deadline=async(promise,label)=>{let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+" timed out")),10000);})]);}finally{clearTimeout(timer);}};
 if(rawRedis.status!=="ready")await deadline(new Promise((done,reject)=>{rawRedis.once("ready",done);rawRedis.once("error",reject);}),"Redis readiness");
 assert.equal(await rawRedis.ping(),"PONG");
-const {app:rbac,rbacHttpCacheExcludeRoutes}=await import("@sps/rbac/backend/app/api");
+const {app:rbac}=await import("@sps/rbac/backend/app/api");
 const modules={
  rbac,
  social:(await import("@sps/social/backend/app/api")).app,
@@ -113,7 +113,7 @@ try{
   // Profile reads use the normal database-backed RBAC policy.
   app.use(new IsAuthorized({dispatchAuthorizationRequest:rbac.dispatchAuthorizationRequest}).init());
   app.use(new ParseQueryMiddleware().init());
-  app.use(new HTTPCache({runtime,excludedRoutes:rbacHttpCacheExcludeRoutes}).init());
+  app.use(new HTTPCache({runtime}).init());
   for(const [name,owner] of Object.entries(modules))app.route("/api/"+name,owner.hono);
   const request=async(path,who="anonymous",options={})=>{currentApp=app;return app.request("http://account-"+token+"-"+mode+".test"+path,{...options,headers:{...(tokens[who]?{Authorization:"Bearer "+tokens[who]}:{}),...(who==="operator"?{"X-RBAC-SECRET-KEY":RBAC_SECRET_KEY}:{}),...(options.headers||{})}});};
   const publish=(data,who="a",subject=a.id)=>request("/api/rbac/subjects/"+subject+"/blog-module/articles",who,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({data})});
@@ -153,11 +153,11 @@ try{
   await checkChanged(false);
   return () => checkChanged(true);
  }
- const expectPublication = await readDirectory(false);
+ const expectArticle = await readDirectory(false);
  const cacheCreated = await publish(input(randomUUID()), "c", c.id);
  assert.equal(cacheCreated.status, 201, await cacheCreated.clone().text());
  const cacheArticle = (await cacheCreated.json()).data.article;
- await expectPublication();
+ await expectArticle();
  const expectRemoval = await readDirectory(true);
  const [cacheLink] = await find("social/profiles-to-blog-module-articles", "blogModuleArticleId", cacheArticle.id);
  await service("social/profiles-to-blog-module-articles").delete({id:cacheLink.id});

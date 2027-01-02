@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Deprecating webpack support as Next.js moves to Turbopack</title>
+<article><header><time>16 Dec 2026</time><a href="/blog">Blog</a>
+<h1>Deprecating webpack support as Next.js moves to Turbopack</h1></header><aside></aside>
+<p>Over 90% of Next.js 16 production builds and development sessions now run on Turbopack.</p>
+
+<p><strong>In early 2027, Next.js 17 will make Turbopack the only bundler in Next.js and remove support for webpack.</strong></p>
+
+<p>We're announcing this ahead of Next.js 17 so teams can plan on a predictable timeline. We're also extending Next.js 16 LTS beyond our usual support window, providing critical bug fixes and security updates for at least 18 months after Next.js 17 ships (through late 2028), and we've published a <a href="/docs/app/guides/migrating/turbopack">Turbopack migration guide</a> to help teams still on webpack make the switch.</p>
+
+<h2><a></a>Turbopack adoption</h2>
+
+<p>Across Next.js 16 workloads over the past month, Turbopack powered 90.4% of production builds and 91.0% of development sessions:</p>
+<figure>
+<p>Production builds, 90.4% Turbopack</p>90.4%9.6%
+<p>Development sessions, 91.0% Turbopack</p>91.0%9.0%Turbopackwebpack<figcaption>Bundler share across Next.js 16 workloads over the past month.</figcaption></figure>
+
+<p>Among the 9.0% of Next.js 16 development sessions still using webpack, more than half (4.6% of all sessions) have no custom webpack configuration. That tells us many teams still on webpack may not be blocked on custom plugins or loaders at all.</p>
+
+<h2><a></a>Faster builds and everyday development</h2>
+
+<p>Across Next.js 16 projects over the past month that ran both bundlers on matching CPU count, Turbopack cut median total <code>next build</code> time by 70% on 4-core machines and up to 85% on 30-core machines:</p>
+<figure>
+<p>4-core build machine, 70% less time</p>webpackTurbopack
+<p>8-core build machine, 75% less time</p>webpackTurbopack
+<p>30-core build machine, 85% less time</p>webpackTurbopack<figcaption>Relative total <code>next build</code> time for Next.js 16 projects that ran both bundlers on matching CPU count (lower is better).</figcaption></figure>
+
+<p>Because Turbopack parallelizes compilation across CPU cores instead of processing the module graph on a single thread, larger build machines actually pay off. Paired with <a href="/blog/next-16-3-turbopack#file-system-cache-for-builds">persistent file system caching for builds</a>, unchanged modules don't need to be recompiled on every deploy.</p>
+
+<p>We also spent much of the Next.js 16 cycle improving day-to-day local development. <a href="/blog/next-16-1#turbopack-file-system-caching-for-next-dev">Persistent disk caching for <code>next dev</code></a> makes restarts much faster, while <a href="/blog/next-16#turbopack-stable">Fast Refresh</a> and <a href="/blog/next-16-2-turbopack#server-fast-refresh">Server Fast Refresh</a> keep edits fast across client and server code. For long sessions, <a href="/blog/next-16-3-turbopack#reducing-memory-usage-in-dev-mode">automatic memory eviction</a> keeps the dev server from steadily eating your machine's RAM.</p>
+
+<p>On the production side, we focused on closing the remaining bundle size gaps with webpack. Improvements to <a href="/blog/next-16-2-turbopack#tree-shaking-of-dynamic-imports">tree shaking</a>, <a href="/blog/turbopack-chunking">chunking</a>, and <a href="/blog/next-16-4#smaller-production-bundles">export mangling</a> brought production bundles to parity.</p>
+
+<p>We also built tooling to inspect production output directly. The <a href="/docs/app/guides/package-bundling">Turbopack Bundle Analyzer</a> (<code>next build --analyze</code>) and the <a href="/blog/ship-less-javascript-with-ai"><code>next-bundle-optimizer</code> agent skill</a> let you inspect browser and server bundles per route.</p>
+
+<h2><a></a>Why we're moving to one bundler</h2>
+
+<p>With webpack, Next.js has to spin up and coordinate multiple compiler instances to build server, browser, and edge targets separately. Building Turbopack around a single multi-runtime module graph removes that coordination layer, making Server Components, Server Actions, and dev-to-production parity faster and simpler to reason about.</p>
+
+<p>Keeping both bundlers around also carries a growing cost for every Next.js user. Shipping alternate webpack-compatible builds increases the <code>next</code> package install size. Turbopack and webpack use different <a href="/docs/architecture/fast-refresh">Fast Refresh</a> protocols, and we regularly find stale-state bugs hidden in the branching codepaths needed to support both. Our Babel integration for webpack also duplicates transforms we already maintain in SWC for Turbopack, which risks subtle differences between the two.</p>
+
+<p>More of what we're building next depends on the framework and bundler understanding each other directly. Recent features like <a href="/blog/next-16-5#cross-deployment-caching">cross-deployment <code>"use cache: remote"</code> caching</a>, <a href="/docs/app/api-reference/adapters/immutable-static-assets">immutable static assets</a>, <a href="/blog/native-languages-in-nextjs">experimental Go support</a> (<code>route.go</code> and <code>proxy.go</code>), and the <a href="/blog/next-16-3-turbopack#experimental-rust-react-compiler">experimental Rust React Compiler</a> all rely on deep integration with Turbopack. Maintaining a second implementation in webpack slows down everything else we want to improve across the dev and production servers. Owning one compiler also gives us built-in profiling so we can diagnose performance and memory issues directly and ship fixes in Next.js.</p>
+
+<h2><a></a>Migrating from webpack</h2>
+
+<p>If your project doesn't have a custom webpack configuration, upgrading to Next.js 16.5 and removing <code>--webpack</code> from your scripts is usually all it takes to switch over.</p>
+
+<p>If you rely on custom loaders, plugins, or aliases, Turbopack already supports <a href="/docs/app/api-reference/config/next-config-js/turbopack#configuring-webpack-loaders">most webpack loaders</a> and <a href="https://webpack.js.org/api/loaders/">loader APIs</a> (<code>utils</code>, <code>fs</code>, and build dependencies) while handling many common loaders out of the box. Start with our <a href="/docs/app/guides/migrating/turbopack">Turbopack migration guide</a>, written from our experience helping hundreds of teams migrate, which maps common webpack patterns to built-in features and loader equivalents for both developers and coding agents.</p>
+
+<p>We know some projects will still run into edge cases. If a missing loader API or incompatibility is blocking your migration, <a href="https://github.com/vercel/next.js/discussions/103420">report it in our migration discussion</a>. We're actively closing remaining gaps ahead of Next.js 17 and will use those reports to prioritize what to fix next.</p>
+
+<h2><a></a>Extended support for Next.js 16 LTS</h2>
+
+<p>We know many teams, including large enterprises with heavily customized build pipelines, still run webpack in production today and can't rearrange their roadmap overnight.</p>
+
+<p>To give those teams a real runway, we're amending our support policy for Next.js 16. <strong>Next.js 16 LTS will receive critical bug fixes and security updates for at least 18 months after Next.js 17 releases in early 2027, extending support through late 2028.</strong></p>
+
+<p>In Next.js 16.5, we also added support for <a href="/docs/app/guides/custom-webpack">using custom versions of webpack with Next.js</a>, so teams staying on Next.js 16 LTS can keep adopting newer webpack releases through the end of that support window.</p>
+
+<h2><a></a>Thank you to the broader ecosystem</h2>
+
+<p>Turbopack is only possible because we've been able to learn from and build on the ideas of the broader JavaScript tooling community. We're grateful for our years of collaboration with both the webpack and Rspack teams, and we look forward to continuing to work alongside them and other maintainers across the ecosystem as we build what comes next for Next.js.</p>
+</article>
+</html>

@@ -1,6 +1,8 @@
-import { and, eq, inArray, like, ne, or } from "drizzle-orm";
+import { editorImageFileLimits } from "@sps/file-storage/models/file/sdk/model";
+import { and, eq, inArray, like, ne, or, desc, sql } from "drizzle-orm";
 import {
   FILE_STORAGE_MAX_UPLOAD_BYTES,
+  workContextLimits,
   OPEN_ROUTER_JEV_REQUEST_MAX_BYTES,
 } from "@sps/shared-utils";
 import { createService as createMessageLinks } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
@@ -924,7 +926,7 @@ export class Service extends CRUDService<IModel> {
     return execution;
   }
 
-  private async imageSourceInputs(
+  async imageSourceInputs(
     attachments: ICustomerWorkRunAttachment[],
     model: string,
   ) {
@@ -962,7 +964,10 @@ export class Service extends CRUDService<IModel> {
     return sources;
   }
 
-  async readInputFiles(attachments: ICustomerWorkRunAttachment[]) {
+  async readInputFiles(
+    attachments: ICustomerWorkRunAttachment[],
+    model?: string,
+  ) {
     const files: IWorkInputFile[] = [];
     for (const attachment of attachments) {
       const file = await this.modules.fileStorage.file.privateContent.findById({
@@ -974,11 +979,32 @@ export class Service extends CRUDService<IModel> {
           "Conflict error. The message attachment is unavailable",
         );
       }
-      files.push({
-        name: attachment.name,
-        mimeType: attachment.mimeType,
-        bytes: file.bytes,
-      });
+      if (model && attachment.mimeType === "image/avif") {
+        // Keep the private original for authorized reuse in a publication.
+        const { default: sharp } = await import("sharp");
+        try {
+          const bytes = await sharp(file.bytes, {
+            limitInputPixels: editorImageFileLimits.maxPixels,
+            failOn: "warning",
+          })
+            .rotate()
+            .webp()
+            .toBuffer();
+          files.push({
+            name: attachment.name + ".webp",
+            mimeType: "image/webp",
+            bytes,
+          });
+        } catch {
+          throw new WorkInputFileRejected(model, attachment.name);
+        }
+      } else {
+        files.push({
+          name: attachment.name,
+          mimeType: attachment.mimeType,
+          bytes: file.bytes,
+        });
+      }
     }
     return files;
   }
@@ -1081,13 +1107,102 @@ export class Service extends CRUDService<IModel> {
     return new DirectMessages(this).linkReply(input);
   }
 
-  async countProviderInput(request: IWorkRequest, secret: string) {
+  private async contextOutput(ids: string[], privateRead = false) {
+    if (!ids.length) return;
+    const source = this.readProjection("context_execution");
+    const link = this.messageLinks.readProjection("context_message");
+    await link.track({
+      and: [
+        { column: "variant", method: "eq", value: "output" },
+        { column: "socialModuleMessageId", method: "inArray", value: ids },
+      ],
+    });
+    await source.track();
+    const row = source.records;
+    const message = link.records;
+    const [snapshot] = await this.readQueries
+      .select({
+        messageId: message.socialModuleMessageId,
+        provider: row.provider,
+        model: row.model,
+        inputTokens: sql<number>`${row.result}->'usage'->'inputTokens'`,
+        outputTokens: sql<number>`${row.result}->'usage'->'outputTokens'`,
+        maxOutput: sql<number | null>`${row.terms}->'maxOutputTokens'`,
+        maxInput: sql<number>`${row.terms}->'maxInputTokens'`,
+        compacted: sql<boolean>`${row.result}->'compacted'`,
+        checkpoint: privateRead
+          ? sql<IWorkRequest["checkpoint"]>`${row.result}->'checkpoint'`
+          : sql<null>`null`,
+      })
+      .from(row)
+      .innerJoin(message, eq(row.id, message.executionId))
+      .where(
+        and(
+          eq(message.variant, "output"),
+          inArray(message.socialModuleMessageId, ids),
+          eq(row.state, "delivered"),
+          eq(row.capability, "text"),
+        ),
+      )
+      .orderBy(desc(row.createdAt))
+      .limit(1);
+    return snapshot;
+  }
+
+  /** Only the last delivered generation in the caller's visible thread. */
+  async chatContext(ids: string[]) {
+    const data = await this.contextOutput(ids);
+    if (
+      !data ||
+      !Number.isSafeInteger(data.inputTokens) ||
+      !Number.isSafeInteger(data.outputTokens)
+    )
+      return;
+    const {
+      messageId,
+      model,
+      inputTokens,
+      outputTokens,
+      provider,
+      maxOutput,
+      maxInput,
+      compacted,
+    } = data;
+    const limits = workContextLimits(provider, model, maxOutput ?? 0, maxInput);
+    return {
+      messageId,
+      usage: {
+        model,
+        inputTokens,
+        outputTokens,
+        window: limits.window,
+        inputLimit: limits.input,
+        compacted: Boolean(compacted),
+      },
+    };
+  }
+
+  async countProviderInput(
+    request: IWorkRequest,
+    secret: string,
+    summarize?: Parameters<typeof estimateWorkWithFiles>[3],
+  ) {
     if (consistencyContext.getStore()?.database) {
       throw new Error(
         "Conflict error. Input counting requires a committed request",
       );
     }
-    return estimateWorkWithFiles(request, secret);
+    const checkpoint =
+      request.previousReplyId && summarize && needsRemoteInputCount(request)
+        ? (await this.contextOutput([request.previousReplyId], true))
+            ?.checkpoint
+        : undefined;
+    return estimateWorkWithFiles(
+      checkpoint ? { ...request, checkpoint } : request,
+      secret,
+      fetch,
+      summarize,
+    );
   }
 
   private async prepareRequest(
@@ -1103,7 +1218,31 @@ export class Service extends CRUDService<IModel> {
       return prepared;
     }
     const { request, secret } = prepared.countInput;
-    const estimate = await this.countProviderInput(request, secret);
+    const estimate = await this.countProviderInput(
+      request,
+      secret,
+      step
+        ? undefined
+        : async (messages) => {
+            const execution = await this.executeStep(
+              input,
+              {
+                operation: "context-summary",
+                input: { capability: "text", messages },
+              },
+              {
+                stageResponse: plan?.stageResponse,
+                workSkills: plan?.workSkills,
+              },
+            );
+            if (
+              execution.state !== "delivered" ||
+              !execution.result?.text.trim()
+            )
+              throw new Error("Conflict error. Context summary is unavailable");
+            return execution.result.text;
+          },
+    );
     // Rebuild under the same locks. Another replica may have reserved this
     // event or the stage, input files or funding conditions may have changed.
     const current = await this.prepareLocked(input, step, plan, {
@@ -1139,7 +1278,10 @@ export class Service extends CRUDService<IModel> {
     const publicSearchInput = round?.publicSearchInput;
     const publicSearch = plan?.publicSearch;
     const usesPublicSources = Boolean(publicSearch?.sources.length);
-    const stepKey = round?.stepKey ?? step?.operation ?? "reply";
+    const stepKey =
+      step?.operation === "context-summary"
+        ? "context-" + workStepDigest(step)
+        : (round?.stepKey ?? step?.operation ?? "reply");
     let requestDigest = round?.digest;
     if (
       step &&
@@ -1320,6 +1462,10 @@ export class Service extends CRUDService<IModel> {
             step &&
             step.operation !== "knowledge-index" &&
             !(
+              step.operation === "context-summary" &&
+              step.input.capability === "text"
+            ) &&
+            !(
               step.operation === "skill-selection" &&
               step.skillSelection &&
               step.input.capability === "decision" &&
@@ -1347,6 +1493,7 @@ export class Service extends CRUDService<IModel> {
             (step.operation === "stage-check" ||
               step.operation === "image-options" ||
               step.operation === "skill-selection" ||
+              step.operation === "context-summary" ||
               !stage.operations?.includes(step.operation))
           ) {
             throw new Error(
@@ -1656,7 +1803,10 @@ export class Service extends CRUDService<IModel> {
             capability === "text" &&
             "inputAttachments" in context &&
             context.inputAttachments?.length
-              ? await this.readInputFiles(context.inputAttachments)
+              ? await this.readInputFiles(
+                  context.inputAttachments,
+                  binding.provider === "openai" ? binding.model : undefined,
+                )
               : undefined;
           if (
             output === "pdf" &&
@@ -1843,7 +1993,11 @@ export class Service extends CRUDService<IModel> {
               ...requestProps,
               capability: "text",
               reasoning: binding.reasoning,
-              tools: round?.session.tools,
+              previousReplyId:
+                "previousReplyId" in context
+                  ? context.previousReplyId
+                  : undefined,
+              tools: round?.tools,
               toolHistory: publicSearchInput
                 ? undefined
                 : plan?.mcpAdvice?.history,
@@ -1949,6 +2103,8 @@ export class Service extends CRUDService<IModel> {
               secret,
             );
           }
+          if ("toolContext" in estimate)
+            Object.assign(request, estimate.toolContext);
           const actualCost = terms.settlementPolicy === "actual-usd";
           const estimatedCharge = actualCost
             ? estimate.usd
@@ -2180,6 +2336,13 @@ export class Service extends CRUDService<IModel> {
         id: current.id,
         data: {
           state: "received",
+          ...(current.taskId === null &&
+            result.imageRequest && { stepKey: "employee-image-plan" }),
+          // Save a direct answer and its final step key together. A retry can
+          // resume settlement without reopening MCP or buying a second reply.
+          ...(current.taskId === null &&
+            current.stepKey.startsWith("employee-mcp-tools-") &&
+            result.text.trim() && { stepKey: "employee-reply" }),
           providerRequestId: result.providerRequestId,
           result,
           updatedAt: now(),

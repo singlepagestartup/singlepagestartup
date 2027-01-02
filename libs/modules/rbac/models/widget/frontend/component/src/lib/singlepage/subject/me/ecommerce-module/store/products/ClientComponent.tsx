@@ -28,7 +28,7 @@ export function ClientComponent({
             language={language}
             canManageCatalog={storeMembership(session.access.store).owner}
           />
-        ) : session.pending || session.retry ? (
+        ) : session.retry ? (
           <StoreSectionStatus
             session={session}
             language={language}

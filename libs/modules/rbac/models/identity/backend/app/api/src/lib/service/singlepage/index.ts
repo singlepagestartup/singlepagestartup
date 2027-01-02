@@ -72,12 +72,23 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.outboundProviderProjection(alias);
   }
 
-  async outboundProvider(id: string, requireCredential = false) {
-    const identity = await this.repository.findOutboundProvider(id);
-    if (!identity || (requireCredential && !identity.hasCredential)) {
+  async outboundProvider(
+    id: string,
+    view: "metadata" | "settings" | "dispatch" = "metadata",
+  ) {
+    const includeKeyMask = view === "settings";
+    const identity = await this.repository.findOutboundProvider(
+      id,
+      includeKeyMask,
+    );
+    if (!identity || (view === "dispatch" && !identity.hasCredential)) {
       return;
     }
-    return { provider: identity.provider };
+    return {
+      provider: identity.provider,
+      ...(includeKeyMask &&
+        identity.maskedKey && { maskedKey: identity.maskedKey }),
+    };
   }
 
   // ProviderConnections checks the dispatch binding before requesting this key.
@@ -89,9 +100,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return identity.secret;
   }
 
-  async replaceOutboundCredential(id: string, secret: string | null) {
+  async replaceOutboundCredential(
+    id: string,
+    secret: string | null,
+    provider?: "openai" | "openrouter",
+  ) {
     const identity = await this.repository
-      .updateOutboundCredential({ id, secret, updatedAt: new Date() })
+      .updateOutboundCredential({ id, secret, provider, updatedAt: new Date() })
       .catch(() => {
         throw new Error("Could not update provider credential");
       });

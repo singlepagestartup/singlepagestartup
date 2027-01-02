@@ -27,5 +27,6 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary List billing currencies linked to a particular ecommerce attribute. */
   billingModuleCurrencyFind,
 };

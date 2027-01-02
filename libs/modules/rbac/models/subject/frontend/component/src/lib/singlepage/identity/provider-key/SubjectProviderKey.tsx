@@ -1,6 +1,7 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { ProviderKeyFieldsSkeleton } from "./Skeleton";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
   providerConnectBody,
@@ -16,7 +17,63 @@ interface IKeyProps {
   actorId: string;
   subjectId: string;
   storeId?: string;
+  inDialog?: boolean;
   language: string;
+}
+
+interface IKeyDetailsProps {
+  connection: IProviderConnection;
+  language: string;
+}
+
+function KeyDetails({ connection, language }: IKeyDetailsProps) {
+  const t = keyLabels(language);
+  const id = useId();
+  return (
+    <dl className="grid min-w-0 gap-3 rounded-xl border border-border bg-muted/40 p-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+        <dt id={id + "-key"} className="font-medium">
+          {t.current}
+        </dt>
+        <dd
+          aria-labelledby={id + "-key"}
+          className="font-mono tracking-wider"
+          dir="ltr"
+        >
+          {connection.maskedKey ?? "••••••••"}
+        </dd>
+      </div>
+      {[
+        [
+          t.provider,
+          connection.provider === "openai" ? "OpenAI" : "OpenRouter",
+        ],
+        [t.label, connection.label],
+        [t.accountName, connection.externalAccount],
+      ].map(([label, value], index) => (
+        <div key={label} className="grid min-w-0 gap-1 sm:grid-cols-2 sm:gap-4">
+          <dt id={id + "-field-" + index} className="text-muted-foreground">
+            {label}
+          </dt>
+          <dd
+            aria-labelledby={id + "-field-" + index}
+            className="min-w-0 font-medium wrap-anywhere sm:text-right"
+          >
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+interface IKeyFormProps {
+  connection?: IProviderConnection;
+  language: string;
+  pending: boolean;
+  submit: (data: FormData, provider: IProviderType) => void;
+  canEditModels: boolean;
+  onCancel: () => void;
 }
 
 function KeyForm({
@@ -24,22 +81,19 @@ function KeyForm({
   language,
   pending,
   submit,
-  invalid,
-}: {
-  connection?: IProviderConnection;
-  language: string;
-  pending: boolean;
-  submit: (data: FormData, provider: IProviderType) => void;
-  invalid: string;
-}) {
+  canEditModels,
+  onCancel,
+}: IKeyFormProps) {
   const t = keyLabels(language);
   const [provider, setProvider] = useState<IProviderType>(
     connection?.provider ?? "openai",
   );
   const [editingModels, setEditingModels] = useState(false);
+  const sameProvider = provider === connection?.provider;
+  const needsModels = provider === "openrouter" && !sameProvider;
   return (
     <form
-      className="grid max-w-xl gap-3"
+      className="grid w-full min-w-0 max-w-xl gap-4"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -49,36 +103,44 @@ function KeyForm({
         submit(values, provider);
       }}
     >
-      <fieldset disabled={pending} className="grid gap-3">
-        {!connection && (
-          <>
-            <label className="grid gap-1 text-sm">
-              {t.provider}
-              <select
-                className="rounded-md border bg-background p-2"
-                aria-label={t.provider}
-                value={provider}
-                onChange={(event) =>
-                  setProvider(event.target.value as IProviderType)
-                }
-              >
-                <option value="openai">OpenAI</option>
-                <option value="openrouter">OpenRouter</option>
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm">
-              {t.label}
-              <Input name="label" required maxLength={150} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              {t.account}
-              <Input name="externalAccount" required maxLength={150} />
-            </label>
-          </>
-        )}
+      <fieldset disabled={pending} className="grid min-w-0 gap-4">
+        <label className="grid gap-1 text-sm">
+          {t.provider}
+          <select
+            className="rounded-md border bg-background p-2"
+            aria-label={t.provider}
+            value={provider}
+            onChange={(event) =>
+              setProvider(event.target.value as IProviderType)
+            }
+          >
+            <option value="openai">OpenAI</option>
+            <option value="openrouter">OpenRouter</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          {t.label}
+          <Input
+            name="label"
+            defaultValue={connection?.label}
+            required
+            maxLength={150}
+          />
+        </label>
+        <label className="grid gap-1 text-sm">
+          {t.account}
+          <Input
+            key={provider}
+            name="externalAccount"
+            defaultValue={sameProvider ? connection?.externalAccount : ""}
+            required
+            maxLength={150}
+          />
+        </label>
         <label className="grid gap-1 text-sm">
           {t.secret}
           <Input
+            key={provider}
             type="password"
             name="secret"
             autoComplete="new-password"
@@ -89,35 +151,44 @@ function KeyForm({
             pattern="\S+"
           />
         </label>
-        {(!connection && provider === "openrouter") || editingModels ? (
+        {needsModels || (canEditModels && editingModels) ? (
           <>
             <input type="hidden" name="editModels" value="true" />
             <ModelFields
               key={provider}
               language={language}
               required={provider === "openrouter"}
-              models={connection?.models}
+              models={sameProvider ? connection?.models : undefined}
             />
           </>
         ) : (
-          <Button
-            type="button"
-            className="w-fit"
-            variant="outline"
-            onClick={() => setEditingModels(true)}
-          >
-            {t.models}
-          </Button>
+          canEditModels && (
+            <Button
+              type="button"
+              className="w-fit"
+              variant="outline"
+              onClick={() => setEditingModels(true)}
+            >
+              {t.models}
+            </Button>
+          )
         )}
-        <Button type="submit" className="w-fit">
-          {connection ? t.rotate : t.save}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {connection && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-fit px-3 sm:px-4"
+              onClick={onCancel}
+            >
+              {t.cancel}
+            </Button>
+          )}
+          <Button type="submit" className="ml-auto w-fit px-3 sm:px-4">
+            {t.save}
+          </Button>
+        </div>
       </fieldset>
-      {invalid && (
-        <p role="alert" className="text-sm text-destructive">
-          {invalid}
-        </p>
-      )}
     </form>
   );
 }
@@ -126,6 +197,7 @@ export function SubjectProviderKey({
   actorId,
   subjectId,
   storeId,
+  inDialog,
   language,
 }: IKeyProps) {
   const t = keyLabels(language);
@@ -143,10 +215,23 @@ export function SubjectProviderKey({
   );
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
-  const [confirmingVersion, setConfirmingVersion] = useState<string>();
+  const [action, setAction] = useState<{
+    mode: "replace" | "revoke";
+    version: string;
+  }>();
+  const mode =
+    action && action.version === connection?.version ? action.mode : undefined;
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   const target = { id: actorId, agentSubjectId: subjectId };
+  function show(mode?: "replace" | "revoke") {
+    setError("");
+    setFeedback("");
+    setAction(
+      connection && mode ? { mode, version: connection.version } : undefined,
+    );
+  }
+
   async function save(request: () => Promise<unknown>, feedback: string) {
     if (submitting.current) return;
     submitting.current = true;
@@ -155,14 +240,17 @@ export function SubjectProviderKey({
     setError("");
     try {
       await request();
-      setConfirmingVersion(undefined);
+      setAction(undefined);
       setFeedback(feedback);
     } catch (reason) {
       const status = (reason as { status?: number } | null)?.status;
       setError(
         status === 409 ? t.conflict : status === 403 ? t.denied : t.failed,
       );
-      if (status === 409 || status === 403) await query.refetch();
+      if (status === 409 || status === 403) {
+        setAction(undefined);
+        await query.refetch();
+      }
     } finally {
       submitting.current = false;
       setPending(false);
@@ -170,12 +258,21 @@ export function SubjectProviderKey({
   }
   function submit(form: FormData, provider: IProviderType) {
     setFeedback("");
-    const secret = form.get("secret");
-    const models = form.has("editModels") ? { models: readModels(form) } : {};
+    const editModels =
+      form.has("editModels") &&
+      (!storeId ||
+        (provider === "openrouter" && provider !== connection?.provider));
+    const values = {
+      provider,
+      label: form.get("label"),
+      externalAccount: form.get("externalAccount"),
+      secret: form.get("secret"),
+      ...(editModels && { models: readModels(form) }),
+    };
     if (connection) {
+      if (mode !== "replace") return;
       const parsed = providerRotateBody.safeParse({
-        ...models,
-        secret,
+        ...values,
         expectedVersion: connection.version,
       });
       if (!parsed.success) return setError(t.invalid);
@@ -193,13 +290,7 @@ export function SubjectProviderKey({
       );
       return;
     }
-    const parsed = providerConnectBody.safeParse({
-      ...models,
-      secret,
-      label: form.get("label"),
-      externalAccount: form.get("externalAccount"),
-      provider,
-    });
+    const parsed = providerConnectBody.safeParse(values);
     if (!parsed.success) return setError(t.invalid);
     const input = { ...target, data: parsed.data };
     void save(
@@ -211,7 +302,7 @@ export function SubjectProviderKey({
     );
   }
   function revoke() {
-    if (!connection || confirmingVersion !== connection.version) return;
+    if (!connection || mode !== "revoke") return;
     const input = {
       ...target,
       connectionId: connection.id,
@@ -228,15 +319,19 @@ export function SubjectProviderKey({
   return (
     <section
       aria-label={t.title}
-      className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5"
+      className={
+        inDialog
+          ? "grid min-w-0 gap-4"
+          : "grid gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5"
+      }
     >
-      <h2 className="text-xl font-semibold">{t.title}</h2>
+      {!inDialog && <h2 className="text-xl font-semibold">{t.title}</h2>}
       {!data ? (
         <>
           {denied ? (
             <p role="alert">{t.denied}</p>
           ) : query.isPending ? (
-            <p role="status">{t.loading}</p>
+            <ProviderKeyFieldsSkeleton language={language} />
           ) : (
             <>
               <p role="alert">{t.unavailable}</p>
@@ -253,58 +348,74 @@ export function SubjectProviderKey({
         </>
       ) : (
         <>
-          <p className="text-sm">
-            {connection
-              ? [
-                  t.active,
-                  connection.provider === "openai" ? "OpenAI" : "OpenRouter",
-                  connection.label,
-                  connection.externalAccount,
-                ].join(" · ")
-              : t.missing}
-          </p>
-          <KeyForm
-            key={connection?.version ?? subjectId}
-            connection={connection}
-            language={language}
-            submit={submit}
-            pending={pending}
-            invalid={error}
-          />
-          {connection &&
-            (confirmingVersion === connection.version ? (
-              <div className="grid justify-items-start gap-2">
-                <p>{t.confirmRevoke}</p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    disabled={pending}
-                    onClick={revoke}
-                  >
-                    {t.confirm}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => setConfirmingVersion(undefined)}
-                  >
-                    {t.cancel}
-                  </Button>
-                </div>
-              </div>
-            ) : (
+          {connection && mode !== "replace" && (
+            <KeyDetails connection={connection} language={language} />
+          )}
+          {!connection && (
+            <p className="text-sm text-muted-foreground">{t.missing}</p>
+          )}
+          {connection && !mode && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Button
-                className="w-fit"
-                variant="outline"
                 type="button"
+                variant="outline"
+                className="w-fit px-3 text-destructive hover:bg-destructive-surface hover:text-destructive sm:px-4"
                 disabled={pending}
-                onClick={() => setConfirmingVersion(connection.version)}
+                onClick={() => show("revoke")}
               >
                 {t.revoke}
               </Button>
-            ))}
+              <Button
+                type="button"
+                className="w-fit px-3 sm:px-4"
+                disabled={pending}
+                onClick={() => show("replace")}
+              >
+                {t.replace}
+              </Button>
+            </div>
+          )}
+          {mode === "revoke" && (
+            <div className="grid gap-4">
+              <p className="text-sm">{t.confirmRevoke}</p>
+              <div className="flex flex-wrap justify-between gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-fit px-3 sm:px-4"
+                  disabled={pending}
+                  onClick={() => show()}
+                >
+                  {t.cancel}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="w-fit px-3 sm:px-4"
+                  disabled={pending}
+                  onClick={revoke}
+                >
+                  {t.confirm}
+                </Button>
+              </div>
+            </div>
+          )}
+          {(!connection || mode === "replace") && (
+            <KeyForm
+              key={connection?.version ?? subjectId}
+              connection={connection}
+              language={language}
+              submit={submit}
+              pending={pending}
+              canEditModels={!storeId}
+              onCancel={() => show()}
+            />
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
           {feedback && <p role="status">{feedback}</p>}
         </>
       )}

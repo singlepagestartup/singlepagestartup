@@ -26,6 +26,7 @@ import {
   OPEN_AI_WORK_TEXT_MODELS,
   providerModelDisplayName,
   openAIStageTextModel,
+  workContextLimits,
   OPEN_AI_STAGE_TEXT_REASONING,
   providerModelFavoriteId,
 } from "@sps/shared-utils";
@@ -327,26 +328,38 @@ export class ProviderConnections {
         }
         continue;
       }
-      const { storeId, assigneeId, kind } = scope;
+      const { storeId, assigneeId } = scope;
       await this.assertStoreAgent(storeId, assigneeId);
       const connection = await this.connection(assigneeId);
       if (!connection?.active) continue;
-      for (const rate of this.modelRates(connection, kind)) {
-        const { model, terms } = rate;
-        const provider = connection.provider;
-        models.set(model + ":" + kind, {
-          id: model,
-          canonicalId: providerModelFavoriteId(model),
-          name: providerModelDisplayName(model),
-          description: provider === "openai" ? "OpenAI API" : "OpenRouter",
-          contextLength: terms.maxInputTokens,
-          provider,
-          kind,
-          storeText:
-            provider === "openai" && Boolean(openAIStageTextModel(model)),
-          inputModalities: kind === "image" ? ["text", "image"] : ["text"],
-          outputModalities: [kind],
-        });
+      const kinds = employeeChat ? (["text", "image"] as const) : [scope.kind];
+      for (const kind of kinds) {
+        for (const rate of this.modelRates(connection, kind)) {
+          const { model, terms } = rate;
+          const provider = connection.provider;
+          models.set(model + ":" + kind, {
+            id: model,
+            canonicalId: providerModelFavoriteId(model),
+            name: providerModelDisplayName(model),
+            description: provider === "openai" ? "OpenAI API" : "OpenRouter",
+            contextLength:
+              kind === "text"
+                ? workContextLimits(
+                    provider,
+                    model,
+                    terms.maxOutputTokens,
+                    terms.maxInputTokens,
+                  ).window
+                : terms.maxInputTokens,
+            maxInputTokens: terms.maxInputTokens,
+            provider,
+            kind,
+            storeText:
+              provider === "openai" && Boolean(openAIStageTextModel(model)),
+            inputModalities: kind === "image" ? ["text", "image"] : ["text"],
+            outputModalities: [kind],
+          });
+        }
       }
     }
     const options = await Promise.all(
@@ -454,7 +467,10 @@ export class ProviderConnections {
     };
   }
 
-  private async connection(subjectId: string, requireCredential = false) {
+  private async connection(
+    subjectId: string,
+    view: "metadata" | "settings" | "dispatch" = "metadata",
+  ) {
     const row =
       await this.subject.module.subjectsToIdentities.providerConnection(
         subjectId,
@@ -462,9 +478,9 @@ export class ProviderConnections {
     if (!row || row.subjectId !== subjectId) return;
     const identity = await this.subject.module.identity.outboundProvider(
       row.identityId,
-      requireCredential,
+      view === "settings" && !row.active ? "metadata" : view,
     );
-    if (!identity && requireCredential) {
+    if (!identity && view === "dispatch") {
       return undefined;
     }
     const provider = providerType.safeParse(identity?.provider);
@@ -479,6 +495,9 @@ export class ProviderConnections {
       label: row.label,
       externalAccount: row.externalAccount,
       provider: provider.data,
+      ...(view === "settings" &&
+        row.active &&
+        identity?.maskedKey && { maskedKey: identity.maskedKey }),
       models: providerModelBindings.parse(row.models ?? []),
     };
   }
@@ -540,7 +559,7 @@ export class ProviderConnections {
   ) {
     if (subjectId) {
       await this.assertManageAgent(actorId, storeId, subjectId);
-      const conn = await this.connection(subjectId);
+      const conn = await this.connection(subjectId, "settings");
       return { connections: conn ? [conn] : [] };
     }
     if (!storeId) throw new Error("Validation error. Select an agent Subject");
@@ -725,13 +744,19 @@ export class ProviderConnections {
       command.connectionId,
       async () => {
         const conn = await this.current(actorId, command);
-        if (conn.provider === "openrouter" && command.models?.length === 0)
+        const provider = command.provider ?? conn.provider;
+        // A provider switch must not carry the previous provider's models or rates.
+        const models =
+          command.models ?? (provider === conn.provider ? conn.models : []);
+        if (provider === "openrouter" && !models.length) {
           throw new Error(
             "Validation error. Configure an OpenRouter model and its rates",
           );
+        }
         await this.subject.module.identity.replaceOutboundCredential(
           conn.identityId,
           command.secret,
+          provider,
         );
         return this.subject.module.subjectsToIdentities.updateProviderConnection(
           command.subjectId,
@@ -739,7 +764,9 @@ export class ProviderConnections {
           {
             active: true,
             version: randomUUID(),
-            ...(command.models && { models: command.models }),
+            label: command.label ?? conn.label,
+            externalAccount: command.externalAccount ?? conn.externalAccount,
+            models,
           },
         );
       },
@@ -970,25 +997,36 @@ export class ProviderConnections {
             model,
             terms: { ...serverTerms, ...prices },
           }));
-    return rates.filter(({ model }) => {
-      if (
-        connection.provider === "openai" &&
-        !isOpenAIWorkModelAvailable(model)
-      ) {
-        return false;
-      }
-      if (
-        capability === "transcription" &&
-        transcriptionFormat === "segment-timestamps"
-      ) {
-        const prefix = connection.provider === "openrouter" ? "openai/" : "";
-        return model === prefix + KNOWLEDGE_TIMESTAMPED_TRANSCRIPTION_MODEL;
-      }
-      if (capability === "image")
-        return supportsImageWork(connection.provider, model);
-      if (capability === "text") return true;
-      return supportsNestedWork(connection.provider, model, capability);
-    });
+    return rates
+      .filter(({ model }) => {
+        if (
+          connection.provider === "openai" &&
+          !isOpenAIWorkModelAvailable(model)
+        ) {
+          return false;
+        }
+        if (
+          capability === "transcription" &&
+          transcriptionFormat === "segment-timestamps"
+        ) {
+          const prefix = connection.provider === "openrouter" ? "openai/" : "";
+          return model === prefix + KNOWLEDGE_TIMESTAMPED_TRANSCRIPTION_MODEL;
+        }
+        if (capability === "image")
+          return supportsImageWork(connection.provider, model);
+        if (capability === "text") return true;
+        return supportsNestedWork(connection.provider, model, capability);
+      })
+      .map(({ model, terms }) => {
+        if (capability !== "text") return { model, terms };
+        const limits = workContextLimits(
+          connection.provider,
+          model,
+          terms.maxOutputTokens,
+          configured.length ? terms.maxInputTokens : undefined,
+        );
+        return { model, terms: { ...terms, maxInputTokens: limits.input } };
+      });
   }
 
   async stageModels(
@@ -1005,7 +1043,7 @@ export class ProviderConnections {
 
   async activeAgentConnection(storeId: string, subjectId: string) {
     await this.assertStoreAgent(storeId, subjectId);
-    const conn = await this.connection(subjectId, true);
+    const conn = await this.connection(subjectId, "dispatch");
     if (!conn?.active) throw new AgentCredentialUnavailable();
     return conn;
   }

@@ -2,7 +2,7 @@ import type { ISpsComponentBase } from "@sps/ui-adapter";
 import type { ReactNode } from "react";
 import type {
   IModel,
-  IPublicationMaterial,
+  IWidgetMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
 import type {
   IComponentProps as IParentProps,
@@ -13,8 +13,8 @@ export const variant = "content-protected-rich" as const;
 
 interface IRecordProps extends IParentProps<IModel, typeof variant> {
   language: string;
-  material?: IPublicationMaterial;
-  media?: IPublicationSectionProps["media"];
+  material?: IWidgetMaterial;
+  media?: IWidgetSectionProps["media"];
 }
 
 interface IDraftProps extends ISpsComponentBase {
@@ -25,21 +25,21 @@ interface IDraftProps extends ISpsComponentBase {
     title: Partial<Record<string, string>>;
     subtitle?: Partial<Record<string, string>>;
     description: Partial<Record<string, string>>;
-    material?: IPublicationMaterial | null;
+    material?: IWidgetMaterial | null;
   };
-  media?: IPublicationSectionProps["media"];
+  media?: IWidgetSectionProps["media"];
 }
 
 export type IComponentProps = IRecordProps | IDraftProps;
 export type IComponentPropsExtended =
   IParentPropsExtended<IModel, typeof variant, IRecordProps> | IDraftProps;
 
-export interface IPublicationSectionProps {
+export interface IWidgetSectionProps {
   language: string;
   title?: string;
   subtitle?: string;
   description?: string;
-  material?: IPublicationMaterial | null;
+  material?: IWidgetMaterial | null;
   /** Only the caller can authorize a file and supply its rendered view. */
   media?: Readonly<Record<string, ReactNode>>;
   preview?: boolean;
@@ -48,8 +48,8 @@ export interface IPublicationSectionProps {
 }
 
 export interface IMaterialViewProps extends Pick<
-  IPublicationSectionProps,
-  "language" | "media" | "preview"
+  IWidgetSectionProps,
+  "language" | "media" | "preview" | "subtitle"
 > {
-  material: IPublicationMaterial;
+  material: IWidgetMaterial;
 }

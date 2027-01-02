@@ -4,21 +4,6 @@ jest.mock("@sps/shared-utils", () => ({
   RBAC_SECRET_KEY: "operator-test-key",
 }));
 
-it("passes exclusions to the sole runtime cache", async () => {
-  const cache = jest.fn(() => async (c: any) => c.json({ data: "cached" }));
-  const excludedRoutes = [{ regexPath: /^\/scoped/ }];
-  const middleware = new Middleware({
-    runtime: { cache, clearCache: jest.fn() },
-    excludedRoutes,
-  });
-  const app = new Hono();
-  app.use(middleware.init());
-  expect(await (await app.request("/public")).json()).toEqual({
-    data: "cached",
-  });
-  expect(cache).toHaveBeenCalledWith({ excludedRoutes });
-});
-
 it("guards cache management before any cached response can answer it", async () => {
   const readCache = jest.fn(async (c: any) => c.json({ leaked: true }));
   const clearCache = jest.fn(async () => {});

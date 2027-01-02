@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { publicationHref } from "@sps/rbac/models/subject/sdk/model";
+import { authorArticleHref } from "@sps/rbac/models/subject/sdk/model";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   BookOpen,
@@ -219,7 +219,7 @@ function AccountMenu({
             </DropdownMenu.Item>
             <DropdownMenu.Item asChild>
               <Link
-                href={publicationHref({ language })}
+                href={authorArticleHref({ language })}
                 className={menuItemClassName}
               >
                 <BookOpen aria-hidden="true" className="size-5" />

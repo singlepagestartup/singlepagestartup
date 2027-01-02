@@ -44,6 +44,7 @@ export type IResult = {
 };
 
 export const api = {
+  /** @summary Download the file contents by ID using the caller's access to the stored file. */
   content,
   ...factory<IModel>({
     route,
@@ -51,7 +52,10 @@ export const api = {
     options,
     params: query,
   }),
+  /** @summary Fetch an allowed remote URL and save the downloaded content as a file record. */
   createFromUrl,
+  /** @summary Upload a file to private storage. Access to the stored content requires authorization. */
   createPrivate,
+  /** @summary Generate a file from the supplied rendering parameters and return the stored file record. */
   generate,
 };

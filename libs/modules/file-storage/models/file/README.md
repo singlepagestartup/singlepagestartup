@@ -36,7 +36,7 @@ the request body for either operation below. A stale value causes a conflict.
 The worker checks for remaining references, including deleted aliases, before
 removing an uploaded object. If the provider rejects deletion, the worker
 retries after the lease expires. The Agent's Broadcast expiration run drains
-pending cleanup. Public article photos, videos and downloadable attachments
+pending cleanup. Legacy inline article photos, videos and downloadable attachments
 live under `file-storage/dynamic` in `publication-images`, `publication-videos`
 and `publication-downloads` respectively. Removing a
 block detaches the file. A soft delete preserves the bytes. Destroy removes
@@ -188,10 +188,20 @@ records. A reader needs an exact HTTP GET Permission for
 File Storage omits the storage path, checksum and source ID. Private chat,
 order and knowledge files use their owning Subject operations.
 
-The `GET` and `HEAD` routes at `/api/file-storage/files/<id>/content`
-serve files from public storage. They check the File read grant in addition
-to the permission for the content route. The `content` SDK sends the caller's
-credentials and supports cancellation.
+The `content` SDK sends the caller's credentials to
+`/api/file-storage/files/<id>/content` and supports cancellation. Public
+storage reads require both the content route and the File read grant.
+
+For a published public Widget, the same route can serve an image kept in
+private storage. The server requires public access to the File metadata and
+an exact public GET Permission for its content. A route template alone
+cannot expose these bytes. Restricting the Widget, removing its last public
+reference or returning to draft also stops new range requests.
+
+On upgrades, preview the record permission migration before applying it.
+It moves existing exact GET grants from the former `publication-content`
+path to `content`, preserving IDs and role assignments. Resolve conflicting
+grants explicitly before retrying.
 
 The Host forwards private article downloads to
 `/api/rbac/subjects/me/file-storage-module/files/<id>/content`. Assign the
@@ -376,7 +386,9 @@ Private GET verifies size and SHA-256 before streaming
 the whole file or one byte range. HEAD checks the stored size and returns the
 length without reading the body. Responses use `private, no-store`. A GET
 reads the entire file in 64 KiB blocks to verify the checksum before sending
-the first byte, even for a short range. Keep files immutable while in use.
+the first byte, even for a short range. For files up to 64 KiB, the API
+reuses the verified bytes and preserves Content-Length. Larger files stream
+from the same open handle. Keep files immutable while in use.
 The operator multipart upload limit defaults to 50 MiB
 (`FILE_STORAGE_MAX_UPLOAD_BYTES`). Larger lessons also need an appropriate
 `API_MAX_REQUEST_BODY_BYTES` and proxy body limit. Allow room for multipart

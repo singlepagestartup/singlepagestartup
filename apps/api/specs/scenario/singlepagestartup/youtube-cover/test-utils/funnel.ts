@@ -1,3 +1,4 @@
+import { employeePayoutWalletId } from "../../../test-utils/work-accounts";
 import { randomUUID } from "node:crypto";
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
 import { route as storesToProductsToAttributesRoute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
@@ -129,17 +130,7 @@ export async function prepareCoverFunnel(
     });
   if (created.kind !== "create-employee") throw new Error("Missing designer");
   const { id: employeeId, profileId } = created.data;
-  const payout =
-    await subject.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate.execute(
-      ownerId,
-      {
-        storeId,
-        subjectId: employeeId,
-      },
-    );
-  if (payout.kind !== "set-employee-work-wallet") {
-    throw new Error("Missing designer payout wallet");
-  }
+  const workPayoutId = await employeePayoutWalletId(subject, employeeId);
   const slug = `youtube-cover-${randomUUID()}`;
   const skill = await social.skill.create({
     data: {
@@ -221,6 +212,6 @@ export async function prepareCoverFunnel(
     customerProfileId,
     funnelId: funnel.id,
     sourceId: source.id,
-    workPayoutId: payout.data.walletId,
+    workPayoutId,
   };
 }

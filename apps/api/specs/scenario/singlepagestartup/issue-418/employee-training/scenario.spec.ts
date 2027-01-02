@@ -1,3 +1,13 @@
+/**
+ * BDD Suite: Private conversations with a store employee
+ * Given an owner with a trained employee and an authorized stock tool
+ * When the owner attaches a saved article and requests a stock check
+ * Then each call holds the configured USD amount, pays measured usage even
+ * for long answers, and never pays twice when delivery retries. Only the
+ * active thread shows typing and can reuse the generated image. Only
+ * reviewed facts reach the writer, including when unrelated notes rank equally.
+ * Each direct reply uses the employee's current role and linked skills.
+ */
 import {
   connectAgentProvider,
   useOfflineInputCount,
@@ -37,7 +47,10 @@ import {
   customerWorkAttachmentPath,
   route as subjectRoute,
 } from "@sps/rbac/models/subject/sdk/model";
-import { workAccounts } from "../../../test-utils/work-accounts";
+import {
+  workAccounts,
+  employeePayoutWalletId,
+} from "../../../test-utils/work-accounts";
 import { route as subjectProfilesRoute } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/model";
 import type { IChatMessage } from "@sps/social/models/message/sdk/model";
 import { route as socialProfilesRoute } from "@sps/social/models/profile/sdk/model";
@@ -79,6 +92,8 @@ afterAll(async () => {
 });
 
 it("keeps employee training private and reports insufficient store funds in the training thread", async () => {
+  const originalReserve = process.env.EXECUTION_RESERVE_USD;
+  delete process.env.EXECUTION_RESERVE_USD;
   const operation = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
       const worker = createService(createScenarioAssembly());
@@ -137,7 +152,7 @@ it("keeps employee training private and reports insufficient store funds in the 
         employee.id,
         secret,
       );
-      await open(employee.id);
+      const employeeWallet = await employeePayoutWalletId(subject, employee.id);
       const product = await ecommerce.product.create({
         data: { adminTitle: "Marketplace cover", kind: "service" },
       });
@@ -199,6 +214,19 @@ it("keeps employee training private and reports insufficient store funds in the 
       await social.profile.update({
         id: employee.profileId,
         data: { description: { en: employeeRole } },
+      });
+      const skillText = "Check dimensions before recommending a layout.";
+      const revisedSkillText =
+        "Check furniture dimensions and door clearances.";
+      const skill = await social.skill.create({
+        data: {
+          slug: `layout-${randomUUID()}`,
+          title: "Layout",
+          description: skillText,
+        },
+      });
+      await social.profilesToSkills.create({
+        data: { profileId: employee.profileId, skillId: skill.id },
       });
       const chat = await social.chat.findById({ id: employee.chatId });
       if (!chat) {
@@ -265,6 +293,22 @@ it("keeps employee training private and reports insufficient store funds in the 
         expect(data.metadata).not.toHaveProperty("employeeTrainingReplyImage");
         return data;
       };
+      const readActions = async (threadId: string) => {
+        const response = await route.request(
+          `/subjects/${owner.id}/profiles/${scope.actorProfileId}/chats/${chat.id}/actions?socialModuleThreadId=${threadId}`,
+          { headers: { Authorization: `Bearer ${ownerAccess}` } },
+        );
+        expect(response.status).toBe(200);
+        return (
+          (await response.json()) as {
+            data: { id: string; variant: string; actorProfileIds: string[] }[];
+          }
+        ).data;
+      };
+      const employeeTyping = expect.objectContaining({
+        variant: "typing",
+        actorProfileIds: [employee.profileId],
+      });
       const send = (description: string, ...files: File[]) =>
         sendTo(named.threadId, description, ...files);
       const imageFile = async (background: string) => {
@@ -284,6 +328,8 @@ it("keeps employee training private and reports insufficient store funds in the 
         employee.threadId,
         `Запомни ${learnedFact}`,
       );
+      const unrelated = "Обложку серии К27 печатают на матовой бумаге.";
+      await sendTo(employee.threadId, "Запомни " + unrelated);
       const separateQuestion = "Как подготовиться к отдельному совещанию?";
       const separate = await sendTo(
         employee.threadId,
@@ -389,8 +435,81 @@ it("keeps employee training private and reports insufficient store funds in the 
       };
       const reply = "Стул М13 сделан из ясеня.";
       const followUpQuestion = "Какого цвета фон на последней фотографии?";
-      const followUpReply = "Каркас М13 изготовлен из ясеня.";
+      const followUpReply = "Фон на фотографии синий.";
       const inFlight: { followUp?: string } = {};
+      const publish = "Опубликуй её.";
+      const contextual = "¿Qué garantía tiene ese modelo?";
+      const chooseDecision = (
+        options: RequestInit | undefined,
+        choice: string,
+      ) => {
+        const raw = String(options?.body);
+        const { model, input, questions } = JSON.parse(raw);
+        expect(model).toBe("gpt-6-luna");
+        expect(questions).toHaveLength(1);
+        const { name, choices } = questions[0];
+        expect(input.at(-1).role).toBe("user");
+        expect(raw).not.toContain("base64,");
+        expect(raw).not.toContain(separateQuestion);
+        const values = choices.map(({ value }: { value: string }) => value);
+        const last = input.at(-1).content;
+        if (name === "employee_knowledge_review") {
+          const evidence = JSON.parse(last);
+          expect(raw).toContain(learnedFact);
+          expect(raw).toContain(unrelated);
+          const fact = evidence.excerpts.find((item: { text: string }) =>
+            item.text.includes(learnedFact),
+          );
+          choice = evidence.query === question ? "use_" + fact.number : "none";
+        } else {
+          expect(raw).not.toContain(learnedFact);
+          expect(raw).not.toContain(unrelated);
+          if (name === "employee_knowledge_query") {
+            if (last === question) {
+              choice = "current";
+            } else if (last === contextual) {
+              const earlier = input.find((turn: { content: string }) =>
+                turn.content.includes(question),
+              );
+              choice = JSON.parse(earlier.content).key;
+            } else {
+              choice = "none";
+            }
+          } else {
+            expect(name).toBe("employee_image");
+            expect(values).toEqual(
+              expect.arrayContaining(["none", "clarify", choice]),
+            );
+            if (last === followUpQuestion) {
+              expect(values).toEqual(["none", "clarify", "image_1", "image_2"]);
+            }
+          }
+        }
+        expect(values).toContain(choice);
+        return Response.json(
+          {
+            model,
+            answers: [
+              {
+                type: "choice",
+                name,
+                choice,
+                confidence: 1,
+                probabilities: values.map((value: string) => ({
+                  value,
+                  probability: value === choice ? 1 : 0,
+                })),
+              },
+            ],
+            usage: {
+              input_tokens: 100,
+              input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 },
+              output_tokens: 0,
+            },
+          },
+          { headers: { "x-request-id": randomUUID() } },
+        );
+      };
       const providerFetch = jest
         .spyOn(globalThis, "fetch")
         .mockImplementation(async (url, options) => {
@@ -403,6 +522,8 @@ it("keeps employee training private and reports insufficient store funds in the 
               input_tokens: 500,
             });
           }
+          if (String(url).endsWith("/decisions"))
+            return chooseDecision(options, "image_2");
           expect(String(url)).toBe("https://api.openai.com/v1/responses");
           expect(new Headers(options?.headers).get("Authorization")).toBe(
             `Bearer ${secret}`,
@@ -411,11 +532,20 @@ it("keeps employee training private and reports insufficient store funds in the 
           const request = JSON.parse(body);
           expect(request.model).toBe(model);
           expect(request.reasoning.effort).toBe("high");
+          expect(request).not.toHaveProperty("max_output_tokens");
           const messages = request.input;
           expect(messages).toContainEqual({
             role: "system",
             content: `Assigned employee role\n${employeeRole}`,
           });
+          const systemText = messages
+            .filter((message: { role: string }) => message.role === "system")
+            .map((message: { content: string }) => message.content)
+            .join("\n");
+          expect(systemText).toContain(
+            inFlight.followUp ? revisedSkillText : skillText,
+          );
+          if (inFlight.followUp) expect(systemText).not.toContain(skillText);
           const userInput = messages
             .filter((message: { role: string }) => message.role === "user")
             .at(-1);
@@ -457,7 +587,12 @@ it("keeps employee training private and reports insufficient store funds in the 
           }
           expect(body).not.toContain("Вложение без запроса");
           expect(body).not.toContain(separateQuestion);
-          expect(body).toContain(learnedFact);
+          expect(body).not.toContain(unrelated);
+          if (inFlight.followUp) {
+            expect(body).not.toContain(learnedFact);
+          } else {
+            expect(body).toContain(learnedFact);
+          }
           expect(body).not.toContain(customerInstruction);
           expect(body).not.toContain("close-customer-task");
           expect(body).not.toContain("request-routing");
@@ -494,13 +629,17 @@ it("keeps employee training private and reports insufficient store funds in the 
                 },
               })
               .where(eq(SocialMessage.id, uploaded.id));
+            await social.skill.update({
+              id: skill.id,
+              data: { description: revisedSkillText },
+            });
             const second = await send(followUpQuestion);
             const savedQuestion = await social.message.findById({
               id: second.id,
             });
-            expect(savedQuestion?.metadata?.employeeTrainingReplyImage).toEqual(
-              { id: file.id, digest: file.digest, messageId: uploaded.id },
-            );
+            expect(
+              savedQuestion?.metadata?.employeeTrainingReplyImage,
+            ).toBeNull();
             inFlight.followUp = second.id;
             expect(
               await social.threadsToCrmModuleTasks.forThread(
@@ -528,9 +667,22 @@ it("keeps employee training private and reports insufficient store funds in the 
       let executionId: string;
       try {
         await dispatch(message.id);
-        const [result] = await operations(message.id);
+        const firstTurn = await operations(message.id);
+        const result = firstTurn.find(
+          (row) => row.stepKey === "employee-reply",
+        )!;
+        expect(firstTurn.map((row) => row.stepKey).sort()).toEqual([
+          "employee-knowledge-query",
+          "employee-knowledge-review",
+          "employee-reply",
+        ]);
+        expect(result.sourceVersions).toEqual([
+          { id: indexed!.id, version: indexed!.contentHash },
+        ]);
         await Promise.all(providerFetch.mock.results.map(({ value }) => value));
         expect(result.state).toBe("delivered");
+        expect(Number(result.maximum)).toBe(1);
+        expect(result.terms).not.toHaveProperty("maxOutputTokens");
         executionId = result.id;
         await replyInThread(reply);
         if (!inFlight.followUp) {
@@ -540,15 +692,108 @@ it("keeps employee training private and reports insufficient store funds in the 
         }
         await send("", await imageFile("#00ff00"));
         const afterReply = await balance(storeWallet);
+        const earnings = await balance(employeeWallet);
+        expect(earnings).toBeGreaterThan(0);
         await dispatch(message.id);
-        expect((await operations(message.id)).map(({ id }) => id)).toEqual([
-          result.id,
-        ]);
+        expect(
+          (await operations(message.id)).map(({ id }) => id).sort(),
+        ).toEqual(firstTurn.map(({ id }) => id).sort());
         expect(await balance(storeWallet)).toBe(afterReply);
+        expect(await balance(employeeWallet)).toBe(earnings);
         await replyInThread(reply);
         await dispatch(inFlight.followUp);
         await Promise.all(providerFetch.mock.results.map(({ value }) => value));
         await replyInThread(followUpReply);
+        const turn = await operations(inFlight.followUp);
+        expect(turn).toHaveLength(3);
+        expect(
+          turn.find(({ stepKey }) => stepKey === "employee-image-selection"),
+        ).toMatchObject({
+          stepKey: "employee-image-selection",
+          state: "delivered",
+          model: "gpt-6-luna",
+          decisionInput: { questions: [{ name: "employee_image" }] },
+          result: { decisionAnswer: { choice: "image_2" } },
+        });
+        await dispatch(inFlight.followUp);
+        expect(await operations(inFlight.followUp)).toHaveLength(3);
+        const searches: string[] = [];
+        await providerFetch.withImplementation(
+          async (url, options) => {
+            const body = String(options?.body);
+            if (String(url).endsWith("/decisions")) {
+              return chooseDecision(options, "none");
+            }
+            if (String(url).endsWith("/embeddings")) {
+              searches.push(...JSON.parse(body).input);
+              return embeddingResponse(url, options, employeeEmbedding);
+            }
+            expect(String(url)).toMatch(/\/(responses|chat\/completions)$/);
+            expect(body).not.toContain(unrelated);
+            expect(body).not.toContain(learnedFact);
+            const text = body.includes(contextual)
+              ? "No hay datos de garantía."
+              : "Уточните статью.";
+            return Response.json({
+              id: randomUUID(),
+              status: "completed",
+              choices: [{ message: { role: "assistant", content: text } }],
+              output: [
+                {
+                  type: "message",
+                  role: "assistant",
+                  content: [{ type: "output_text", text }],
+                },
+              ],
+              usage: {
+                input_tokens: 100,
+                output_tokens: 25,
+                prompt_tokens: 100,
+                completion_tokens: 25,
+              },
+            });
+          },
+          async () => {
+            const action = await send(publish);
+            await dispatch(action.id);
+            await replyInThread("Уточните статью.");
+            expect(searches).toEqual([]);
+            const follow = await send(contextual);
+            await dispatch(follow.id);
+            await replyInThread("No hay datos de garantía.");
+            expect(searches).toHaveLength(1);
+            expect(searches[0]).toContain(contextual);
+            expect(searches[0]).toContain(question);
+            const rejected = await operations(follow.id);
+            expect(
+              rejected.find((row) => row.stepKey === "employee-reply")
+                ?.sourceVersions,
+            ).toEqual([]);
+            expect(
+              rejected.find(
+                (row) => row.stepKey === "employee-knowledge-review",
+              )?.state,
+            ).toBe("delivered");
+          },
+        );
+        // The remaining billing and image cases exercise an employee without a knowledge base.
+        const sources = social.profilesToKnowledgeModuleSources;
+        const assigned = await sources.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "profileId",
+                  method: "eq",
+                  value: employee.profileId,
+                },
+              ],
+            },
+          },
+        });
+        for (const link of assigned) {
+          await sources.delete({ id: link.id });
+        }
 
         const stock = "M13: 18 стульев на складе";
         const callStock = jest.fn(async ({ sku }: { sku: string }) => {
@@ -560,7 +805,7 @@ it("keeps employee training private and reports insufficient store funds in the 
               ],
             };
           }
-          expect(sku).toBe("M13");
+          expect(["M13", "M15"]).toContain(sku);
           return {
             content: [{ type: "text" as const, text: stock }],
             structuredContent: {
@@ -639,7 +884,17 @@ it("keeps employee training private and reports insufficient store funds in the 
         const openTools = jest
           .spyOn(subject, "socialModuleProfileMcpCatalogOpen")
           .mockImplementation((options) => catalog.open(options));
-        const stockQuestion = await send("Проверь на складе остаток М13.");
+        const stockQuestion = await send(
+          "Проверь на складе остаток модели из статьи.",
+          new File(
+            [
+              `<html><head><script>${"tracking();".repeat(22000)}</script></head>
+                <body><article><h1>Каталог</h1><p>Модель M13</p></article></body></html>`,
+            ],
+            "catalogue.html",
+            { type: "application/octet-stream" },
+          ),
+        );
         const callsBeforeMcp = providerFetch.mock.calls.filter(([url]) =>
           /\/(?:chat\/completions|responses)$/.test(String(url)),
         ).length;
@@ -650,6 +905,9 @@ it("keeps employee training private and reports insufficient store funds in the 
           ).operations;
           await expect(dispatch(stockQuestion.id)).rejects.toBeInstanceOf(
             McpCatalogUnavailable,
+          );
+          expect(await readActions(named.threadId)).not.toContainEqual(
+            employeeTyping,
           );
           expect(await operations(stockQuestion.id)).toHaveLength(0);
           expect(connected.size).toBe(0);
@@ -672,11 +930,33 @@ it("keeps employee training private and reports insufficient store funds in the 
               expect(String(url)).toBe("https://api.openai.com/v1/responses");
               const body = JSON.parse(String(options?.body));
               expect(body.store).toBe(false);
+              expect(body).not.toHaveProperty("max_output_tokens");
+              const article = body.input.findLast(
+                (entry: { role?: string }) => entry.role === "user",
+              ).content[1];
+              expect(article).toMatchObject({
+                type: "input_file",
+                filename: "catalogue.html.txt",
+              });
+              const text = Buffer.from(
+                article.file_data.split(",")[1],
+                "base64",
+              ).toString();
+              expect(text).toContain("Модель M13");
+              expect(text).not.toContain("tracking");
               const previous = body.input.at(-1);
               let output;
-              if (body.tools) {
-                const repeat = previous.type === "function_call_output";
-                expect(body.tools).toEqual([
+              const lookups = ["lookup", "lookup-next", "lookup-last"];
+              const completed = body.input.filter(
+                (item: { type: string }) =>
+                  item.type === "function_call_output",
+              ).length;
+              if (body.tools && completed < lookups.length) {
+                const stockTool = body.tools.find(
+                  ({ name }: { name: string }) =>
+                    name.startsWith("singlepagestartup_catalog_stock_"),
+                );
+                expect(stockTool).toEqual(
                   expect.objectContaining({
                     type: "function",
                     strict: false,
@@ -685,11 +965,20 @@ it("keeps employee training private and reports insufficient store funds in the 
                     ),
                     parameters: expect.objectContaining({ required: ["sku"] }),
                   }),
-                ]);
-                if (repeat) {
+                );
+                if (completed) {
+                  // Even after a failed tool the employee is still working in this thread.
+                  expect(await readActions(named.threadId)).toContainEqual(
+                    employeeTyping,
+                  );
+                  expect(
+                    await readActions(employee.threadId),
+                  ).not.toContainEqual(employeeTyping);
                   expect(previous).toMatchObject({
-                    call_id: "lookup",
-                    output: expect.stringContaining(stock),
+                    call_id: lookups[completed - 1],
+                    output: expect.stringContaining(
+                      completed === 1 ? stock : '"isError":true',
+                    ),
                   });
                   expect(body.input).toContainEqual(
                     expect.objectContaining({
@@ -699,8 +988,14 @@ it("keeps employee training private and reports insufficient store funds in the 
                     }),
                   );
                 }
-                const callId = repeat ? "lookup-next" : "lookup";
+                const callId = lookups[completed];
                 output = [
+                  {
+                    type: "message",
+                    content: [
+                      { type: "output_text", text: "Проверяю наличие." },
+                    ],
+                  },
                   {
                     type: "reasoning",
                     id: "rs_" + callId,
@@ -711,20 +1006,23 @@ it("keeps employee training private and reports insufficient store funds in the 
                     type: "function_call",
                     id: "fc_" + callId,
                     call_id: callId,
-                    name: body.tools[0].name,
-                    arguments: JSON.stringify({ sku: repeat ? "M14" : "M13" }),
+                    name: stockTool.name,
+                    arguments: JSON.stringify({ sku: "M" + (13 + completed) }),
                   },
                 ];
               } else {
                 expect(previous).toMatchObject({
                   type: "function_call_output",
-                  call_id: "lookup-next",
-                  output: expect.stringContaining('"isError":true'),
+                  call_id: "lookup-last",
+                  output: expect.stringContaining(stock),
                 });
                 output = [
                   {
                     type: "message",
-                    content: [{ type: "output_text", text: stock }],
+                    // An extra generation after this final answer would be empty.
+                    content: body.tools
+                      ? [{ type: "output_text", text: stock }]
+                      : [],
                   },
                 ];
               }
@@ -738,11 +1036,28 @@ it("keeps employee training private and reports insufficient store funds in the 
             async () => {
               await dispatch(stockQuestion.id);
               await replyInThread(stock);
+              expect(await readActions(named.threadId)).not.toContainEqual(
+                employeeTyping,
+              );
+              // A queue retry can recover the paid answer even when MCP has gone offline.
+              catalogAvailable = false;
+              await expect(
+                worker.dispatchDirectMessage({
+                  storeId: store.id,
+                  requesterId: owner.id,
+                  executorId: employee.id,
+                  messageId: stockQuestion.id,
+                  request: { messages: [] },
+                }),
+              ).resolves.toMatchObject({ text: stock });
               await dispatch(stockQuestion.id);
               await replyInThread(stock);
+              expect(await readActions(named.threadId)).not.toContainEqual(
+                employeeTyping,
+              );
             },
           );
-          expect(callStock).toHaveBeenCalledTimes(2);
+          expect(callStock).toHaveBeenCalledTimes(3);
           expect(connected.size).toBe(0);
           const traces = await social.action.find({
             params: {
@@ -759,20 +1074,12 @@ it("keeps employee training private and reports insufficient store funds in the 
           });
           expect(traces).toHaveLength(1);
           const [trace] = traces;
-          const readActions = async (threadId: string) => {
-            const response = await route.request(
-              `/subjects/${owner.id}/profiles/${scope.actorProfileId}/chats/${chat.id}/actions?socialModuleThreadId=${threadId}`,
-              {
-                headers: { Authorization: `Bearer ${ownerAccess}` },
-              },
-            );
-            expect(response.status).toBe(200);
-            return (
-              (await response.json()) as { data: { id: string }[] }
-            ).data.map(({ id }) => id);
-          };
-          expect(await readActions(named.threadId)).toContain(trace.id);
-          expect(await readActions(employee.threadId)).not.toContain(trace.id);
+          expect(await readActions(named.threadId)).toContainEqual(
+            expect.objectContaining({ id: trace.id }),
+          );
+          expect(await readActions(employee.threadId)).not.toContainEqual(
+            expect.objectContaining({ id: trace.id }),
+          );
           expect(trace?.payload).toMatchObject({
             runId: stockQuestion.id,
             triggerMessageId: stockQuestion.id,
@@ -792,6 +1099,13 @@ it("keeps employee training private and reports insufficient store funds in the 
                 status: "failed",
                 parameters: { sku: "M14" },
                 errorCode: "tool_error",
+              },
+              {
+                serverId: "singlepagestartup",
+                toolName: "catalog_stock",
+                status: "succeeded",
+                parameters: { sku: "M15" },
+                resultSummary: { available: 18 },
               },
             ],
           });
@@ -821,7 +1135,7 @@ it("keeps employee training private and reports insufficient store funds in the 
             expect.objectContaining({ profileId: employee.profileId }),
           ]);
           const charges = await operations(stockQuestion.id);
-          expect(charges).toHaveLength(3);
+          expect(charges).toHaveLength(4);
           expect(
             await Promise.all(
               charges.map(async ({ id, stepKey, state }) => ({
@@ -842,6 +1156,11 @@ it("keeps employee training private and reports insufficient store funds in the 
                 state: "delivered",
                 paid: true,
               },
+              {
+                stepKey: "employee-mcp-tools-3",
+                state: "delivered",
+                paid: true,
+              },
               { stepKey: "employee-reply", state: "delivered", paid: true },
             ]),
           );
@@ -852,7 +1171,48 @@ it("keeps employee training private and reports insufficient store funds in the 
             data: { allowedMcpServerIds: [] },
           });
         }
-        const paidCalls = callsBeforeMcp + 3;
+        const paidCalls = callsBeforeMcp + 4;
+
+        // The text itself can still exceed the limit. A count is safe to
+        // retry, but a rejected message must never reserve or pay for work.
+        const oversized = await send(
+          "Обработай статью целиком.",
+          new File(
+            [
+              "<article><p>",
+              "Длинная статья. ".repeat(12000),
+              "</p></article>",
+            ],
+            "long.html",
+            { type: "text/html" },
+          ),
+        );
+        const beforeLimit = await balance(storeWallet);
+        let counts = 0;
+        await providerFetch.withImplementation(
+          async (url, options) => {
+            if (String(url).endsWith("/embeddings")) {
+              return embeddingResponse(url, options, employeeEmbedding);
+            }
+            expect(String(url)).toBe(
+              "https://api.openai.com/v1/responses/input_tokens",
+            );
+            counts++;
+            return Response.json({
+              object: "response.input_tokens",
+              input_tokens: 930000,
+            });
+          },
+          async () => {
+            await dispatch(oversized.id);
+            await replyInThread(
+              "Сообщение, вложения и данные инструментов превышают лимит модели. Сократите текст, отправьте файлы по отдельности или выберите модель с большим контекстом.",
+            );
+          },
+        );
+        expect(counts).toBe(1);
+        expect(await operations(oversized.id)).toHaveLength(0);
+        expect(await balance(storeWallet)).toBe(beforeLimit);
 
         const remaining = await billing.walletsToCurrencies.total(
           storeWallet,
@@ -870,7 +1230,7 @@ it("keeps employee training private and reports insufficient store funds in the 
         ).operations;
         await dispatch(unaffordable.id);
         await replyInThread(
-          "Проверьте остаток на счёте магазина для оплаты работы сотрудника.",
+          "На счёте магазина не хватает средств для следующего запроса к модели. Если инструменты уже внесли изменения, они сохранились. Проверьте результат перед повтором.",
         );
         expect(
           providerFetch.mock.calls.filter(([url]) =>
@@ -888,6 +1248,7 @@ it("keeps employee training private and reports insufficient store funds in the 
           currency.id,
           "1",
         );
+        process.env.EXECUTION_RESERVE_USD = "0.25";
         const third = await send("Что ещё известно о М13?");
         const answer = "Высота сиденья М13 составляет 450 мм.";
         await providerFetch.withImplementation(
@@ -895,19 +1256,22 @@ it("keeps employee training private and reports insufficient store funds in the 
             if (String(url).endsWith("/embeddings")) {
               return embeddingResponse(url, options, employeeEmbedding);
             }
-            expect(String(url)).toBe(
-              "https://api.openai.com/v1/chat/completions",
-            );
+            if (String(url).endsWith("/decisions"))
+              return chooseDecision(options, "none");
+            expect(String(url)).toBe("https://api.openai.com/v1/responses");
+            expect(String(options?.body)).not.toContain("input_image");
             expect(String(options?.body)).toContain("Что ещё известно о М13?");
             return Response.json({
               id: "resumed-training-reply",
-              choices: [
+              status: "completed",
+              output: [
                 {
-                  message: { role: "assistant", content: answer },
-                  finish_reason: "stop",
+                  type: "message",
+                  role: "assistant",
+                  content: [{ type: "output_text", text: answer }],
                 },
               ],
-              usage: { prompt_tokens: 100, completion_tokens: 25 },
+              usage: { input_tokens: 100, output_tokens: 9000 },
             });
           },
           async () => {
@@ -921,7 +1285,214 @@ it("keeps employee training private and reports insufficient store funds in the 
             await replyInThread(answer);
           },
         );
-        expect(await balance(storeWallet)).toBeLessThan(1);
+        const [longAnswer] = (await operations(third.id)).filter(
+          ({ capability }) => capability === "text",
+        );
+        expect(Number(longAnswer.maximum)).toBe(0.25);
+        expect(longAnswer.result?.usage.outputTokens).toBe(9000);
+        // The measured cost exceeds the hold but the store can cover it.
+        expect(await balance(storeWallet)).toBeCloseTo(1 - 0.3608 - 0.00001, 8);
+
+        await subject.ecommerceCatalog.setAttribute({
+          subjectId: owner.id,
+          data: {
+            owner: { type: "store", id: store.id },
+            key: "work_request_reserve_usd",
+            field: "number",
+            number: "0.30",
+          },
+        });
+        // Given a connected employee and no MCP servers, a single owner request
+        // can buy one image. A retry must reuse both the plan and the private output.
+        const drawing = await send("Нарисуй кресло М13 на белом фоне.");
+        const png = Buffer.from(await (await imageFile("#fff")).arrayBuffer());
+        let generations = 0;
+        let exhausted = false;
+        const clarify = "Quale delle immagini intendi?";
+        const drawingReply = "選んだのは白い椅子です。";
+        const ambiguous = "Usa quella con lo sfondo chiaro.";
+        const reuse = "さっき生成したものを説明してください。";
+        await providerFetch.withImplementation(
+          async (url, options) => {
+            if (String(url).endsWith("/embeddings"))
+              return embeddingResponse(url, options, employeeEmbedding);
+            if (String(url).endsWith("/responses/input_tokens"))
+              return Response.json({
+                object: "response.input_tokens",
+                input_tokens: 500,
+              });
+            const body = JSON.parse(String(options?.body));
+            if (String(url).endsWith("/decisions")) {
+              const question = body.input.at(-1).content;
+              return chooseDecision(
+                options,
+                question === reuse
+                  ? "image_4"
+                  : question === ambiguous
+                    ? "clarify"
+                    : "none",
+              );
+            }
+            if (String(url).endsWith("/chat/completions")) {
+              expect(body.messages.at(-1)).toMatchObject({
+                role: "user",
+                content: ambiguous,
+              });
+              expect(body.tools).toBeUndefined();
+              expect(JSON.stringify(body)).not.toContain("image_url");
+              return Response.json({
+                id: randomUUID(),
+                choices: [{ message: { role: "assistant", content: clarify } }],
+                usage: { prompt_tokens: 100, completion_tokens: 20 },
+              });
+            }
+            if (String(url).endsWith("/responses")) {
+              const last = body.input.findLast(
+                (entry: { role: string }) => entry.role === "user",
+              ).content;
+              if (last[0]?.text === reuse) {
+                expect(last.at(-1)).toMatchObject({
+                  type: "input_image",
+                  image_url: "data:image/png;base64," + png.toString("base64"),
+                });
+                return Response.json({
+                  id: randomUUID(),
+                  status: "completed",
+                  output: [
+                    {
+                      type: "message",
+                      content: [{ type: "output_text", text: drawingReply }],
+                    },
+                  ],
+                  usage: { input_tokens: 100, output_tokens: 20 },
+                });
+              }
+              expect(body.tools).toContainEqual(
+                expect.objectContaining({ name: "generate_image" }),
+              );
+              if (exhausted) {
+                return Response.json({
+                  id: randomUUID(),
+                  status: "incomplete",
+                  incomplete_details: { reason: "max_output_tokens" },
+                  output: [],
+                  usage: { input_tokens: 150, output_tokens: 11000 },
+                });
+              }
+              return Response.json({
+                id: randomUUID(),
+                status: "completed",
+                output: [
+                  {
+                    type: "function_call",
+                    id: "fc_create",
+                    call_id: "create",
+                    name: "generate_image",
+                    arguments: JSON.stringify({
+                      request: "Нарисуй кресло М13",
+                      prompt: "Chair M13 on white",
+                    }),
+                  },
+                ],
+                usage: { input_tokens: 150, output_tokens: 28 },
+              });
+            }
+            expect(String(url)).toBe(
+              "https://api.openai.com/v1/images/generations",
+            );
+            expect(body).toMatchObject({
+              model: "gpt-image-2.5-flare-2026-09-08",
+              prompt: "user: Chair M13 on white",
+              n: 1,
+            });
+            generations++;
+            return Response.json(
+              {
+                data: [{ b64_json: png.toString("base64") }],
+                usage: {
+                  input_tokens: 20,
+                  output_tokens: 420,
+                  input_tokens_details: { text_tokens: 20, image_tokens: 0 },
+                },
+              },
+              { headers: { "x-request-id": randomUUID() } },
+            );
+          },
+          async () => {
+            await dispatch(drawing.id);
+            const paid = await balance(storeWallet);
+            const [image] = (await operations(drawing.id)).filter(
+              ({ capability }) => capability === "image",
+            );
+            expect(image?.state).toBe("delivered");
+            expect(image.result?.imageAttachment).toMatchObject({
+              mimeType: "image/png",
+              size: png.length,
+            });
+            const saved = await worker.dispatchDirectMessage({
+              storeId: store.id,
+              requesterId: owner.id,
+              executorId: employee.id,
+              messageId: drawing.id,
+              request: { messages: [] },
+            });
+            expect(saved.image?.id).toBe(image.result?.imageAttachment?.id);
+            await dispatch(drawing.id);
+            expect(generations).toBe(1);
+            expect(
+              (await operations(drawing.id)).map((op) => Number(op.maximum)),
+            ).toEqual([0.3, 0.3, 0.3]);
+            expect(await balance(storeWallet)).toBe(paid);
+
+            // The owner asks about the generated file without uploading it again.
+            const followUp = await send(reuse);
+            await dispatch(followUp.id);
+            await replyInThread(drawingReply);
+            const nextQuestion = await send(ambiguous);
+            await dispatch(nextQuestion.id);
+            await replyInThread(clarify);
+            expect(generations).toBe(1);
+            const other = await sendTo(
+              employee.threadId,
+              "Опиши это изображение",
+            );
+            const elsewhere = await subject.customerWork.directEmployeeContext(
+              { ...scope, threadId: employee.threadId },
+              other.id,
+            );
+            expect(elsewhere).not.toMatchObject({
+              imageHistory: {
+                images: expect.arrayContaining([
+                  expect.objectContaining({ id: saved.image?.id }),
+                ]),
+              },
+            });
+            expect(await balance(storeWallet)).toBeLessThan(paid);
+
+            // The same tool call quotes an earlier turn. It cannot authorize
+            // another generation, even if the quoted text occurs in a file.
+            const review = await send(
+              "Проверь описание товара.",
+              new File(["Нарисуй кресло М13"], "brief.txt", {
+                type: "text/plain",
+              }),
+            );
+            await dispatch(review.id);
+            await replyInThread(
+              "Не удалось подтвердить запрос на генерацию. Выберите модель изображения и отправьте описание ещё раз.",
+            );
+            expect(generations).toBe(1);
+            expect(await operations(review.id)).toHaveLength(1);
+
+            exhausted = true;
+            const interrupted = await send("Уточни материал спинки кресла.");
+            await dispatch(interrupted.id);
+            await replyInThread(
+              "Модель достигла предела длины ответа. Проверьте уже выполненные действия перед повтором.",
+            );
+            expect(await operations(interrupted.id)).toHaveLength(2);
+          },
+        );
         expect(
           await subject.customerWork.pendingForMessage({
             messageId: third.id,
@@ -965,6 +1536,9 @@ it("keeps employee training private and reports insufficient store funds in the 
       throw error;
     }
     return;
+  } finally {
+    if (originalReserve === undefined) delete process.env.EXECUTION_RESERVE_USD;
+    else process.env.EXECUTION_RESERVE_USD = originalReserve;
   }
   throw new Error("The employee training fixture was not rolled back");
 });

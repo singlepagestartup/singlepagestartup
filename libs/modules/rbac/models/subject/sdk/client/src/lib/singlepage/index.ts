@@ -1,5 +1,6 @@
 "use client";
-import * as authorPublications from "./blog-module/publications";
+import type { IResult as IServerResult } from "@sps/rbac/models/subject/sdk/server";
+import * as authorArticles from "./blog-module/article/author";
 import {
   customerWork,
   customerWorkAvailability,
@@ -204,11 +205,6 @@ import {
   type IProps as IEcommerceModuleStoreFindByIdEmployeeCreateProps,
   type IResult as IEcommerceModuleStoreFindByIdEmployeeCreateResult,
 } from "./ecommerce-module/store/id/employee/create";
-import {
-  action as ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
-  type IProps as IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateProps,
-  type IResult as IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateResult,
-} from "./ecommerce-module/store/id/employee/id/work-wallet/update";
 import {
   action as ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen,
   type IProps as IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenProps,
@@ -604,8 +600,12 @@ import {
   type IAttributeCurrencyDeleteProps as IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps,
   context as ecommerceModuleCatalogContext,
   type IContextProps as IEcommerceModuleCatalogContextProps,
-  attributeSet as ecommerceModuleCatalogAttributeSet,
-  type IAttributeSetProps as IEcommerceModuleCatalogAttributeSetProps,
+  storeAttributeSet as ecommerceModuleStoreFindByIdAttributeSet,
+  productAttributeSet as ecommerceModuleProductFindByIdAttributeSet,
+  offerAttributeSet as ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet,
+  type IStoreAttributeSetProps as IEcommerceModuleStoreFindByIdAttributeSetProps,
+  type IProductAttributeSetProps as IEcommerceModuleProductFindByIdAttributeSetProps,
+  type IOfferAttributeSetProps as IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetProps,
 } from "./ecommerce-module/catalog";
 
 import {
@@ -613,7 +613,7 @@ import {
   type IProps as IBlogModuleArticleCreateProps,
   type IResult as IBlogModuleArticleCreateResult,
 } from "./blog-module/article/create";
-import { blogArticleWidgetContent } from "./blog-module/article/widget-content";
+import { blogModuleArticleWidgetContent } from "./blog-module/article/widget-content";
 import {
   action as blogModuleArticleFindByIdPrivateFileFind,
   type IProps as IBlogModuleArticleFindByIdPrivateFileFindProps,
@@ -1202,7 +1202,6 @@ export type IProps = {
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdProps;
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdProps;
   IEcommerceModuleStoreFindByIdEmployeeCreateProps: IEcommerceModuleStoreFindByIdEmployeeCreateProps;
-  IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateProps;
   IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenProps;
   IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateProps: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateProps;
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinProps: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinProps;
@@ -1252,7 +1251,9 @@ export type IProps = {
   IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateProps: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateProps;
   IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps: IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteProps;
   IEcommerceModuleCatalogContextProps: IEcommerceModuleCatalogContextProps;
-  IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
+  IEcommerceModuleStoreFindByIdAttributeSetProps: IEcommerceModuleStoreFindByIdAttributeSetProps;
+  IEcommerceModuleProductFindByIdAttributeSetProps: IEcommerceModuleProductFindByIdAttributeSetProps;
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetProps: IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetProps;
   IBlogModuleArticleCreateProps: IBlogModuleArticleCreateProps;
   IBlogModuleArticleFindByIdPrivateFileFindProps: IBlogModuleArticleFindByIdPrivateFileFindProps;
   IBlogModuleArticleFindByIdPrivateFileCreateProps: IBlogModuleArticleFindByIdPrivateFileCreateProps;
@@ -1353,6 +1354,38 @@ export type IProps = {
 };
 
 export type IResult = {
+  IEcommerceModuleStoreCreateResult: IServerResult["IEcommerceModuleStoreCreateResult"];
+  IEcommerceModuleStoreFindByIdUpdateResult: IServerResult["IEcommerceModuleStoreFindByIdUpdateResult"];
+  IEcommerceModuleStoreFindByIdDeleteResult: IServerResult["IEcommerceModuleStoreFindByIdDeleteResult"];
+  IEcommerceModuleCatalogProductUpdateResult: IServerResult["IEcommerceModuleCatalogProductUpdateResult"];
+  IEcommerceModuleCatalogProductDeleteResult: IServerResult["IEcommerceModuleCatalogProductDeleteResult"];
+  IEcommerceModuleStoreFindByIdOfferCreateResult: IServerResult["IEcommerceModuleStoreFindByIdOfferCreateResult"];
+  IEcommerceModuleStoreFindByIdOfferFindByIdUpdateResult: IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdUpdateResult"];
+  IEcommerceModuleStoreFindByIdOfferFindByIdDeleteResult: IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdDeleteResult"];
+  IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateResult: IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdLinkCreateResult"];
+  IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateResult: IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdUpdateResult"];
+  IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteResult: IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdLinkFindByIdDeleteResult"];
+  IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdUpdateResult"];
+  IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdDeleteResult"];
+  IEcommerceModuleStoreFindByIdAttributeLinkCreateResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeLinkCreateResult"];
+  IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeLinkFindByIdUpdateResult"];
+  IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeLinkFindByIdDeleteResult"];
+  IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateResult: IServerResult["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkCreateResult"];
+  IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateResult: IServerResult["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdUpdateResult"];
+  IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteResult: IServerResult["IEcommerceModuleStoreFindByIdProductFindByIdAttributeLinkFindByIdDeleteResult"];
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateResult: IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkCreateResult"];
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateResult: IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdUpdateResult"];
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteResult: IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeLinkFindByIdDeleteResult"];
+  IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyCreateResult"];
+  IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdUpdateResult"];
+  IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdKeyFindByIdDeleteResult"];
+  IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyCreateResult"];
+  IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdateResult"];
+  IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDeleteResult"];
+  IEcommerceModuleCatalogContextResult: IServerResult["IEcommerceModuleCatalogContextResult"];
+  IEcommerceModuleStoreFindByIdAttributeSetResult: IServerResult["IEcommerceModuleStoreFindByIdAttributeSetResult"];
+  IEcommerceModuleProductFindByIdAttributeSetResult: IServerResult["IEcommerceModuleProductFindByIdAttributeSetResult"];
+  IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetResult: IServerResult["IEcommerceModuleStoreFindByIdOfferFindByIdAttributeSetResult"];
   IBillingModuleWalletFindResult: IBillingModuleWalletFindResult;
   IBillingModuleWalletCreateResult: IBillingModuleWalletCreateResult;
   IEcommerceModuleStoreFindByIdBillingModuleWalletFindResult: IEcommerceModuleStoreFindByIdBillingModuleWalletFindResult;
@@ -1435,7 +1468,6 @@ export type IResult = {
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindByIdResult;
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindByIdResult;
   IEcommerceModuleStoreFindByIdEmployeeCreateResult: IEcommerceModuleStoreFindByIdEmployeeCreateResult;
-  IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdateResult;
   IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpenResult;
   IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateResult: IEcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreateResult;
   IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinResult: IEcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoinResult;
@@ -1557,7 +1589,7 @@ export type IResult = {
 };
 
 export const api = {
-  ...authorPublications,
+  ...authorArticles,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,
@@ -1624,7 +1656,6 @@ export const api = {
   ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById,
   ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById,
   ecommerceModuleStoreFindByIdEmployeeCreate,
-  ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
   ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen,
   ecommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate,
   ecommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin,
@@ -1731,7 +1762,9 @@ export const api = {
   ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdUpdate,
   ecommerceModuleStoreFindByIdAttributeFindByIdCurrencyFindByIdDelete,
   ecommerceModuleCatalogContext,
-  ecommerceModuleCatalogAttributeSet,
+  ecommerceModuleStoreFindByIdAttributeSet,
+  ecommerceModuleProductFindByIdAttributeSet,
+  ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet,
   createPublicReadPermission,
   permissionDefaults,
   diagnosticEvent,
@@ -1739,7 +1772,7 @@ export const api = {
   diagnosticSummary,
   hostCacheRevalidate,
   blogModuleArticleCreate,
-  blogArticleWidgetContent,
+  blogModuleArticleWidgetContent,
   blogModuleArticleFindByIdPrivateFileFind,
   blogModuleArticleFindByIdPrivateFileCreate,
   blogModuleArticleFindByIdPrivateFileFindByIdRoleCreate,

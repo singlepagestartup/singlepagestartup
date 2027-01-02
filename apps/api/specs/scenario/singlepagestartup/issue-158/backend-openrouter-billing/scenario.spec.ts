@@ -27,7 +27,10 @@ import {
   customerWorkForThread,
 } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/customer-work";
 import { createScenarioAssembly } from "../../../test-utils/assembly";
-import { workAccounts } from "../../../test-utils/work-accounts";
+import {
+  workAccounts,
+  employeePayoutWalletId,
+} from "../../../test-utils/work-accounts";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import {
   currencyPrecision,
@@ -165,7 +168,10 @@ it.each(["openrouter", "openai"] as const)(
             );
           if (employee.kind !== "create-employee")
             throw new Error("Expected a store employee");
-          const agentWallet = await open(employee.data.id);
+          const agentWallet = await employeePayoutWalletId(
+            rbac.subject,
+            employee.data.id,
+          );
           await ecommerce.storesToCrmModuleFunnels.save({
             storeId,
             name: "Product question",

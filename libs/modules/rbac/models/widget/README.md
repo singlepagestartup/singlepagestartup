@@ -24,6 +24,7 @@ RBAC widgets provide reusable content blocks for access and account flows.
 - `subject-me-ecommerce-module-product-overview-default`: one Product selected by `ecommerceModuleProductSlug`.
 - `subject-me-ecommerce-module-category-overview-default`: Category products and their Store-specific purchase actions, selected by `ecommerceModuleCategorySlug`.
 - `subject-me-ecommerce-module-store-overview-default` shows product, order and task totals on the store management home page. Each card links to its section even if the request fails. Retry reloads only the failed total. The task total covers all store funnels and excludes employee training.
+- `subject-me-ecommerce-module-store-employee-detail` shows the employee header, staff chat and tasks. Owners open the agent’s Social Profile editor and provider key form from the settings menu. The editor uses the owner’s private staff chat. Opening the key form loads the connection status. The page has no access to employee wallets.
 - `subject-me-ecommerce-module-store-settings` lets a catalog manager edit the store and its translations at `/settings`.
 - `subject-me-ecommerce-module-store-orders` lists orders linked to the selected store through `stores-to-orders`. The signed-in subject must have management access to that store.
 
@@ -31,6 +32,14 @@ The store pages share an Ecommerce Widget through their existing
 `widgets-to-ecommerce-module-widgets` links. The Widget renders the
 Store's `header-default` variant above each section, with the navigation
 available to the current subject.
+
+While authentication and store access resolve, the section shows its layout
+without private values or actions. List pages share the table skeleton. Detail
+pages and forms supply their own placeholders. After access resolves, each
+reader keeps its loading state local to the block it owns. Account queries
+use their own Subject permissions and can start before the navigation resolves.
+An empty list requires a completed read. Failed reads keep their error and retry
+controls.
 
 Product overview composes its category and public seller slots through Subject
 variants `ecommerce-module-product-category-default` and

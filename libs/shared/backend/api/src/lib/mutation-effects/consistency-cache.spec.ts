@@ -276,13 +276,13 @@ it("keeps personalized responses and session creation out of public caches after
   }
   expect(render).toHaveBeenCalledTimes(5);
 
-  // Neither a fresh nor a cached response may lose its explicit private policy.
+  // A private response must reach the controller again, even without no-store.
   for (let i = 0; i < 2; i++) {
     const response = await read("?private=1");
     expect(response.headers.get("Cache-Control")).toBe("private");
     expect(response.headers.has("X-SPS-Public-Cache")).toBe(false);
   }
-  expect(render).toHaveBeenCalledTimes(6);
+  expect(render).toHaveBeenCalledTimes(7);
   expect(await (await read()).json()).toEqual({ owner: "guest" });
 });
 
@@ -412,8 +412,12 @@ it("batches simultaneous response validations and tests each version independent
     store: store as any,
     verifyAuthorization: async () => {},
   });
-  const app = new Hono();
+  const app = new Hono<IAuthorizationEnv>();
   app.use(runtime.middleware());
+  app.use(async (c, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
+    await next();
+  });
   app.use(runtime.cache());
   app.get("/api/:field", (c) => {
     const field = c.req.param("field");
@@ -495,11 +499,12 @@ it("checks authorization and recomputes CORS for every cached response", async (
     store,
     verifyAuthorization: async () => {},
   });
-  const app = new Hono();
+  const app = new Hono<IAuthorizationEnv>();
   let permitted = true;
   app.use(cors({ origin: resolveCorsOrigin, credentials: true }));
   app.use(runtime.middleware());
   app.use(async (c, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, permitted);
     if (!permitted) {
       return c.json({ error: "Permission error. Forbidden" }, 403);
     }
@@ -561,7 +566,7 @@ it("clears only API response envelopes and pointers, preserving unrelated KV sta
 });
 
 it.each(["Authorization", "Cookie", "X-RBAC-SECRET-KEY"])(
-  "isolates cached responses by %s and refuses anonymous access after a private hit",
+  "never reuses responses with %s and checks each anonymous request",
   async (header) => {
     values.clear();
     const key = "public.fixture|id|record";
@@ -581,9 +586,10 @@ it.each(["Authorization", "Cookie", "X-RBAC-SECRET-KEY"])(
       store,
       verifyAuthorization: async () => {},
     });
-    const app = new Hono();
+    const app = new Hono<IAuthorizationEnv>();
     app.use(runtime.middleware());
     app.use(async (c, next) => {
+      c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
       if (!c.req.header(header)) {
         return c.json({ error: "Forbidden" }, 403);
       }
@@ -600,7 +606,7 @@ it.each(["Authorization", "Cookie", "X-RBAC-SECRET-KEY"])(
     const request = (actor: string) =>
       app.request("/api/fixture", { headers: { [header]: credential(actor) } });
     await request("actor-a");
-    expect((await request("actor-a")).headers.get("X-SPS-Cache")).toBe("hit");
+    expect((await request("actor-a")).headers.has("X-SPS-Cache")).toBe(false);
     const other = await request("actor-b");
     expect(await other.json()).toHaveProperty(
       "data.owner",
@@ -609,11 +615,12 @@ it.each(["Authorization", "Cookie", "X-RBAC-SECRET-KEY"])(
     const anonymous = await app.request("/api/fixture");
     expect(anonymous.status).toBe(403);
     expect(await anonymous.json()).toEqual({ error: "Forbidden" });
-    expect(read).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(values.size).toBe(0);
   },
 );
 
-it("never serves cached responses before a controller guard on excluded routes", async () => {
+it("rechecks the Permission before a warm hit and bypasses the cache without a public decision", async () => {
   values.clear();
   const key = "public.fixture|id|record";
   const store: any = {
@@ -637,42 +644,36 @@ it("never serves cached responses before a controller guard on excluded routes",
     store,
     verifyAuthorization: async () => {},
   });
-  let denied = false;
+  let granted: boolean | undefined = true;
+  let privateHeader = false;
+  const app = new Hono<IAuthorizationEnv>();
+  app.use(runtime.middleware());
+  app.use(async (c, next) => {
+    if (granted !== undefined) c.set(RBAC_PUBLIC_CONTEXT_KEY, granted);
+    if (privateHeader) c.header("Cache-Control", "private");
+    await next();
+  });
+  app.use(runtime.cache());
   const read = jest.fn((c) => {
     consistencyContext.getStore()!.dependencies.set(key, "0");
-    return c.json({ data: { id: "record" } });
+    return c.json({ data: granted ? "published" : "restricted" });
   });
-  const fixture = (exclude: boolean) => {
-    const app = new Hono();
-    app.use(runtime.middleware());
-    app.use(
-      runtime.cache({
-        excludedRoutes: exclude
-          ? [{ regexPath: /^\/api\/fixture$/, methods: ["GET"] }]
-          : [],
-      }),
-    );
-    app.get("/api/fixture", (c) =>
-      denied ? c.json({ error: "Forbidden" }, 403) : read(c),
-    );
-    return app;
-  };
-  const cached = fixture(false);
-  await cached.request("/api/fixture");
-  expect(
-    (await cached.request("/api/fixture")).headers.get("X-SPS-Cache"),
-  ).toBe("hit");
-  read.mockClear();
+  app.get("/api/fixture", read);
+  const request = () => app.request("/api/fixture");
+  await request();
+  expect((await request()).headers.get("X-SPS-Cache")).toBe("hit");
   store.status.mockClear();
-
-  const guarded = fixture(true);
-  expect(
-    (await guarded.request("/api/fixture")).headers.get("X-SPS-Cache"),
-  ).not.toBe("hit");
-  expect(read).toHaveBeenCalledTimes(1);
-  denied = true;
-  expect((await guarded.request("/api/fixture")).status).toBe(403);
-  expect(read).toHaveBeenCalledTimes(1);
+  for (granted of [false, undefined]) {
+    const response = await request();
+    expect(response.headers.has("X-SPS-Cache")).toBe(false);
+    expect(await response.json()).toEqual({ data: "restricted" });
+    if (granted === false)
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  }
+  granted = true;
+  privateHeader = true;
+  expect((await request()).headers.has("X-SPS-Cache")).toBe(false);
+  expect(read).toHaveBeenCalledTimes(4);
   expect(store.status).not.toHaveBeenCalled();
 });
 
@@ -702,8 +703,12 @@ it("keeps the deployed health probe independent of a stalled cache-version looku
     store,
     verifyAuthorization: async () => {},
   });
-  const app = new Hono();
+  const app = new Hono<IAuthorizationEnv>();
   app.use(runtime.middleware());
+  app.use(async (c, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
+    await next();
+  });
   app.use(runtime.cache());
   app.get(path, (c) => c.json({ data: null }));
 
@@ -883,7 +888,7 @@ describe("WebSocket lease renewal", () => {
   });
 });
 
-it("checks authorization and PostgreSQL versions before a private cache hit, including a late stale SET", async () => {
+it("checks authorization and PostgreSQL versions before a public cache hit, including a late stale SET", async () => {
   values.clear();
   let generation = "0",
     reads = 0,
@@ -910,12 +915,11 @@ it("checks authorization and PostgreSQL versions before a private cache hit, inc
     store,
     verifyAuthorization: async () => {},
   });
-  const app = new Hono();
+  const app = new Hono<IAuthorizationEnv>();
   app.use(runtime.middleware());
   app.use(async (c, next) => {
-    if (denied) {
-      return c.json({ error: "Forbidden" }, 403);
-    }
+    if (denied) return c.json({ error: "Forbidden" }, 403);
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
     return next();
   });
   app.use(runtime.cache());
@@ -927,27 +931,20 @@ it("checks authorization and PostgreSQL versions before a private cache hit, inc
     reads++;
     const observed = generation;
     consistencyContext.getStore()!.dependencies.set(key, observed);
-    const body = {
-      data: { owner: c.req.header("Authorization"), version: observed },
-    };
     if (wait) {
       wait = false;
       started();
       await gate;
     }
-    return c.json(body);
+    return c.json({ data: { version: observed } });
   });
-  const request = (token = "actor-a") =>
-    app.request("/api/fixture", { headers: { Authorization: token } });
+  const request = () => app.request("/api/fixture");
   expect((await request()).status).toBe(200);
   expect((await request()).headers.get("X-SPS-Cache")).toBe("hit");
   expect(reads).toBe(1);
-  const other = await request("actor-b");
-  expect(await other.json()).toHaveProperty("data.owner", "actor-b");
-  expect(reads).toBe(2);
   denied = true;
   expect((await request()).status).toBe(403);
-  expect(reads).toBe(2);
+  expect(reads).toBe(1);
   denied = false;
   values.clear();
   wait = true;
@@ -986,8 +983,12 @@ it("observe mode always reads fresh data and reports an untracked cached-body di
     store,
     verifyAuthorization: async () => {},
   });
-  const app = new Hono();
+  const app = new Hono<IAuthorizationEnv>();
   app.use(runtime.middleware({ metadata: false }));
+  app.use(async (c, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
+    await next();
+  });
   app.use(runtime.cache({ observe: true }));
   let reads = 0,
     value = "before";
@@ -1024,8 +1025,12 @@ it("preserves the delivery headers on repeated reads of a no-store JSON file", a
     store: store as any,
     verifyAuthorization: async () => {},
   });
-  const app = new Hono();
+  const app = new Hono<IAuthorizationEnv>();
   app.use(runtime.middleware());
+  app.use(async (c, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
+    await next();
+  });
   app.use(runtime.cache());
   app.get("/api/file-storage/files/test/content", (c) => {
     consistencyContext.getStore()!.dependencies.set(key, "0");

@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreRowsSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
 import { variant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -106,11 +107,7 @@ function StoresView({ language, stores }: IStoresViewProps) {
           {ru ? "Создать компанию" : "Create company"}
         </Link>
       </header>
-      {stores.isPending && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {ru ? "Загружаем компании…" : "Loading companies…"}
-        </p>
-      )}
+      {stores.isPending && <StoreRowsSkeleton language={language} />}
       {stores.isError && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
           <span>

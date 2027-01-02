@@ -84,6 +84,10 @@ export class Service {
     });
   }
 
+  current(channel: IWorkChannel) {
+    return this.readEntries(channel, { through: new Date() });
+  }
+
   async throughMessage(channel: IWorkChannel, messageId: string) {
     const entries = await this.readEntries(channel, { messageId });
     if (entries.at(-1)?.message.id !== messageId) {

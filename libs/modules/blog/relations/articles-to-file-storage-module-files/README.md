@@ -21,11 +21,14 @@ Links articles to uploaded files (images/documents) for media attachments.
 - `inline-image` and `inline-video` display public media at the specified position.
 - `inline-download` offers a public file for download regardless of its media type.
 - `private` places an existing standalone attachment after the protected content.
-- `publication-private` shows media only in the protected block that references it.
-- `publication-private-download` offers a download in a protected block.
+- `publication-private` shows media in the Widget that references it.
+- `publication-private-download` offers a download inside a Widget.
 
-All three private variants require access to the placement, file metadata
-and stream.
+The last two variants describe the file’s use. The Widget placement sets its
+audience. The reader needs permission for the File placement, metadata and
+stream. Publishing a public Widget opens its files through the
+[File SDK](../../../file-storage/models/file/README.md#reading-file-content-by-id).
+Upload separate copies when two Widgets need different audiences.
 
 The following variants support data access and administration.
 

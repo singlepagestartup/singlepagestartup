@@ -5,7 +5,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { Button, Input, Label } from "@sps/shared-ui-shadcn";
 import { Component as Role } from "@sps/rbac/models/role/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
+import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-module-article-private-files";
 import { labels } from "./labels";
 
 type TPrivateFile = IArticlePrivateFiles["files"][number];

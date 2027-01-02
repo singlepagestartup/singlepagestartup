@@ -72,9 +72,9 @@ import {
 import { Component as SubjectOverviewDefault } from "./subject/overview/default";
 import { Component as SubjectListDefault } from "./subject/list/default";
 
-import { Component as SubjectMeBlogModulePublicationWorkspace } from "./subject/me/blog-module/article/publication/workspace";
-import { Component as SubjectMeBlogModulePublicationEditor } from "./subject/me/blog-module/article/publication/editor";
-import { Component as SubjectMeBlogModulePublicationProducts } from "./subject/me/blog-module/article/publication/products";
+import { Component as SubjectMeBlogModuleArticleWorkspace } from "./subject/me/blog-module/article/author/workspace";
+import { Component as SubjectMeBlogModuleArticleEditor } from "./subject/me/blog-module/article/author/editor";
+import { Component as SubjectMeBlogModuleArticleAccessProducts } from "./subject/me/blog-module/article/author/products";
 
 export const variants = {
   "subject-me-wallet-accounts": SubjectMeWalletAccounts,
@@ -123,11 +123,10 @@ export const variants = {
   hidden: Hidden,
   "subject-me-blog-module-article-create": SubjectMeBlogModuleArticleCreate,
   "subject-me-blog-module-publication-workspace":
-    SubjectMeBlogModulePublicationWorkspace,
-  "subject-me-blog-module-publication-editor":
-    SubjectMeBlogModulePublicationEditor,
+    SubjectMeBlogModuleArticleWorkspace,
+  "subject-me-blog-module-publication-editor": SubjectMeBlogModuleArticleEditor,
   "subject-me-blog-module-publication-products":
-    SubjectMeBlogModulePublicationProducts,
+    SubjectMeBlogModuleArticleAccessProducts,
   "subject-me-crm-module-form-request-create":
     SubjectMeCrmModuleFormRequestCreate,
   "subject-me-social-module-profile-chat-overview-default":

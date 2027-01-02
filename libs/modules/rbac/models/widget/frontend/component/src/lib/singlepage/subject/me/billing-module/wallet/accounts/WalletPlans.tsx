@@ -1,4 +1,5 @@
 "use client";
+import { StoreRowsSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
 import { memo, useState } from "react";
 import { ArrowUpRight, CalendarPlus } from "lucide-react";
 import { Button } from "@sps/shared-ui-shadcn/button";
@@ -159,7 +160,7 @@ export function WalletPlans({
           </Button>
         </p>
       ) : plans.isPending ? (
-        <p role="status">{ru ? "Загружаем планы…" : "Loading plans…"}</p>
+        <StoreRowsSkeleton language={language} />
       ) : (
         !!plans.data?.items.length && (
           <ul className="divide-y">

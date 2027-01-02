@@ -95,31 +95,52 @@ export class Service {
   workFunding(offer: IModel): IOfferWorkFunding | undefined {
     const { catalog } = this.deps;
     const product = catalog.products.get(offer.productId);
-    const key = "work_request_reserve_usd";
-    const rows = (catalog.storeAttributes.get(offer.storeId) ?? []).filter(
-      (row) => row.key === key,
-    );
-    if (product?.kind !== "service" || !rows.length) {
-      return undefined;
-    }
+    if (product?.kind !== "service") return;
+    const attributes = catalog.storeAttributes.get(offer.storeId) ?? [];
+    if (!attributes.some((row) => row.key === "work_request_reserve_usd"))
+      return;
     const currencies = catalog.currencies.filter(({ slug }) => slug === "usd");
     const [currency] = currencies;
     if (currencies.length !== 1) {
       throw new Error("Work funding requires exactly one USD currency");
     }
-    const reserve = new Decimal(this.numberSetting(rows, key));
+    const reserveUsd = this.quoteClass.storeWorkReserveUsd(
+      attributes,
+      currency.id,
+      this.deps.precision(currency),
+    );
+    return { currencyId: currency.id, reserveUsd };
+  }
+
+  static storeWorkReserveUsd(
+    attributes: IOfferAttribute[],
+    currencyId: string,
+    precision: number,
+    fallback?: string,
+  ) {
+    const key = "work_request_reserve_usd";
+    const rows = attributes.filter((row) => row.key === key);
+    const value =
+      !rows.length && fallback !== undefined
+        ? fallback
+        : this.numberSetting(rows, key);
+    const reserve = decimalAmountPattern.test(value)
+      ? new Decimal(value)
+      : undefined;
+    const currencyIds = rows[0]?.currencyIds ?? [];
     if (
-      rows[0].currencyIds.some((id) => id !== currency.id) ||
-      rows[0].currencyIds.length > 1 ||
+      currencyIds.some((id) => id !== currencyId) ||
+      currencyIds.length > 1 ||
+      !reserve ||
       reserve.lte(0) ||
       reserve.gte("1e26") ||
-      reserve.decimalPlaces() > Math.min(8, this.deps.precision(currency))
+      reserve.decimalPlaces() > Math.min(8, precision)
     ) {
       throw new Error(
         "work_request_reserve_usd must be positive and fit the USD wallet precision (up to eight decimal places)",
       );
     }
-    return { currencyId: currency.id, reserveUsd: reserve.toFixed() };
+    return reserve.toFixed();
   }
 
   workPricing(offer: IModel): IOfferWorkPricing | undefined {
@@ -1116,7 +1137,7 @@ export class Service {
       throw new Error("Missing or ambiguous unit_price");
     }
     if (row.field === "number") {
-      return this.numberSetting(matches, "unit_price");
+      return this.quoteClass.numberSetting(matches, "unit_price");
     }
     if (row.field === "string") {
       const amount = localizedDecimalAmount(
@@ -1129,7 +1150,7 @@ export class Service {
     throw new Error("Missing or ambiguous unit_price");
   }
 
-  private numberSetting(rows: IOfferAttribute[], name: string): string {
+  private static numberSetting(rows: IOfferAttribute[], name: string): string {
     if (
       rows.length !== 1 ||
       rows[0].number === null ||
@@ -1142,7 +1163,7 @@ export class Service {
   }
 
   private priceFor(rows: IOfferAttribute[], currencyId: string) {
-    return this.numberSetting(
+    return this.quoteClass.numberSetting(
       rows.filter(
         (row) =>
           row.type === "price" &&
@@ -1180,9 +1201,9 @@ export class Service {
         row.currencyIds.length === 1 && row.currencyIds[0] === currencyId,
     );
     if (scoped.length || !name.endsWith("_percent")) {
-      return this.numberSetting(scoped, name);
+      return this.quoteClass.numberSetting(scoped, name);
     }
-    return this.numberSetting(
+    return this.quoteClass.numberSetting(
       candidates.filter((row) => !row.currencyIds.length),
       name,
     );

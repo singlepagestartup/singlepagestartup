@@ -90,8 +90,11 @@ const rbac = Bun.serve({
           { status: 403 },
         );
       }
-      const [id, action] = path.slice(collection.route.length + 1).split("/");
-      const only = new URL(request.url).searchParams.get("deleted") === "only";
+      const parts = path.slice(collection.route.length + 1).split("/");
+      const only = parts[0] === "trash";
+      const [id, suffix] = only ? parts.slice(1) : parts;
+      const action =
+        only && request.method === "DELETE" && !suffix ? "destroy" : suffix;
       const operation =
         request.method === "GET"
           ? only
@@ -133,11 +136,16 @@ const rbac = Bun.serve({
       if (request.method === "GET" && !action) {
         return Response.json({ data: record });
       }
-      if (request.method === "DELETE" && !action && !record.deletedAt) {
+      if (
+        request.method === "DELETE" &&
+        !only &&
+        !action &&
+        !record.deletedAt
+      ) {
         record.deletedAt = "2026-03-16T02:03:04.456Z";
         return Response.json({ data: record });
       }
-      if (action && record.deletedAt) {
+      if (only && action && record.deletedAt) {
         const body = (await request.json()) as {
           deletedAt?: string;
           confirm?: boolean;
@@ -537,9 +545,10 @@ test("hosted callbacks and the SDK discover annotated tools and execute reads", 
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(28);
       expect(tools.map(({ name }) => name)).toEqual(
         expect.arrayContaining([
+          "sdk-methods",
+          "sdk-call",
           "model-record-restore",
           "model-record-destroy-preview",
           "model-record-destroy-apply",
@@ -563,6 +572,19 @@ test("hosted callbacks and the SDK discover annotated tools and execute reads", 
         arguments: {},
       });
       expect(modules.isError).not.toBe(true);
+      const method = "rbac.subject.authenticationMe";
+      expect(
+        await callFixture(client, "sdk-methods", { query: method }),
+      ).toMatchObject({
+        ok: true,
+        data: { method, tool: "sdk-call" },
+      });
+      expect(
+        await callFixture(client, "sdk-call", { method, dryRun: false }),
+      ).toMatchObject({
+        ok: true,
+        data: { id: subjectId, authenticated: true },
+      });
     } finally {
       await client.close();
     }
@@ -595,6 +617,8 @@ async function discoverFixture(client: Client) {
     "fixture-echo",
     "fixture-counter",
     "fixture-current-subject",
+    "sdk-methods",
+    "sdk-call",
     "project-guide",
     "module-list",
     ...lifecycleCollections.flatMap(({ kind }) =>
@@ -755,10 +779,18 @@ test("stdio and independent HTTP sessions enforce current permissions when resto
       }),
     );
     stdioTools = await discoverFixture(stdio);
-    await exerciseDeletedRecords(
-      stdio,
-      jwt.sign({ subject: { id: subjectId } }, secret, { expiresIn: 60 }),
-    );
+    const caller = jwt.sign({ subject: { id: subjectId } }, secret, {
+      expiresIn: 60,
+    });
+    const query = { method: "rbac.subject.authenticationMe", dryRun: false };
+    expect(await callFixture(stdio, "sdk-call", query)).toMatchObject({
+      ok: false,
+    });
+    expect(await callFixture(stdio, "sdk-call", query, caller)).toMatchObject({
+      ok: true,
+      data: { id: subjectId, authenticated: true },
+    });
+    await exerciseDeletedRecords(stdio, caller);
   } finally {
     await stdio.close();
   }

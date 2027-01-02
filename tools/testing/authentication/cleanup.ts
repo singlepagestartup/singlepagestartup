@@ -20,7 +20,7 @@ import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-
 import { Table as PublishedBy } from "@sps/social/relations/profiles-to-blog-module-articles/backend/repository/database";
 import { Table as WidgetFile } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/backend/repository/database";
 import {
-  publicationDivider,
+  articleDivider,
   protectedFileContentPath,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
@@ -239,7 +239,7 @@ export async function cleanPrivateFiles(
 
 // A failed upload can leave the introduction published. A successful cascade
 // archives the file, so cleanup must find the original bytes in either state.
-export async function cleanPublication(
+export async function cleanArticle(
   subjectId: string,
   title: string,
   name?: string,
@@ -247,14 +247,14 @@ export async function cleanPublication(
 ) {
   const database = getDrizzle({});
   const subjects = configureSubjectRecordAccess(createAppAssembly());
-  const publications = subjects.authorPublications;
+  const publications = subjects.authorArticles;
   const names = name ? [name, "inline-" + name] : [];
   const { profiles } = await publications.workspace({ subjectId });
   for (const { id: profileId } of profiles) {
     const scope = { subjectId, profileId };
     const { articles } = await publications.workspace(scope);
     for (const article of articles) {
-      if (article.title.ru === title) {
+      if (article.title.ru === title || article.title.en === title) {
         await publications.delete({ ...scope, articleId: article.id });
       }
     }
@@ -333,8 +333,8 @@ export async function cleanPublication(
         // A replaced cover has no active placement. Limit this cleanup assembly
         // to the media owned by this test article, including detached uploads.
         const files = subjects.modules.fileStorage.file;
-        files.configurePublicationImageScope({
-          ...subjects.modules.blog.articlesToFileStorageModuleFiles.publicationImageScope(),
+        files.configureEditorImageScope({
+          ...subjects.modules.blog.articlesToFileStorageModuleFiles.editorImageScope(),
           condition: (id) =>
             inArray(
               id,
@@ -367,7 +367,7 @@ export async function cleanPublication(
         for (const widget of widgets) {
           if (
             (widget.file && names.includes(widget.file)) ||
-            widget.description?.ru === publicationDivider ||
+            widget.description?.ru === articleDivider ||
             sections.some((text) => widget.description?.ru?.includes(text))
           ) {
             await purgeFixtureRecord(

@@ -29,7 +29,7 @@ export function ChatNavigationSkeleton() {
   );
 }
 
-export function ChatThreadSkeleton() {
+export function ChatThreadSkeleton({ embedded }: { embedded?: boolean }) {
   return (
     <div aria-hidden="true" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-16 shrink-0 flex-col justify-center gap-2 border-b border-border px-4">
@@ -49,18 +49,20 @@ export function ChatThreadSkeleton() {
             </div>
           </div>
         </div>
-        <div className="hidden w-[360px] shrink-0 space-y-3 border-l border-border bg-muted p-4 xl:block">
-          {[0, 1].map((item) => (
-            <div
-              key={item}
-              className="space-y-3 rounded-xl border border-border bg-card p-4"
-            >
-              <Bar className="h-3 w-1/3" />
-              <Bar className="h-3 w-3/4" />
-              <Bar className="h-3 w-1/2" />
-            </div>
-          ))}
-        </div>
+        {!embedded && (
+          <div className="hidden w-[360px] shrink-0 space-y-3 border-l border-border bg-muted p-4 xl:block">
+            {[0, 1].map((item) => (
+              <div
+                key={item}
+                className="space-y-3 rounded-xl border border-border bg-card p-4"
+              >
+                <Bar className="h-3 w-1/3" />
+                <Bar className="h-3 w-3/4" />
+                <Bar className="h-3 w-1/2" />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -69,9 +71,11 @@ export function ChatThreadSkeleton() {
 export function ChatWorkspaceSkeleton({
   language,
   list = false,
+  embedded,
 }: {
   language: string;
   list?: boolean;
+  embedded?: boolean;
 }) {
   return (
     <div
@@ -81,13 +85,14 @@ export function ChatWorkspaceSkeleton({
     >
       <ChatWorkspace
         siteLayout
+        embedded={embedded}
         navigation={<ChatNavigationSkeleton />}
         navigationClassName={`${list ? "block w-full" : "hidden"} overflow-hidden border-border bg-card p-0 lg:block lg:w-80 lg:border-r`}
       >
         {list ? (
           <div className="hidden flex-1 lg:block" />
         ) : (
-          <ChatThreadSkeleton />
+          <ChatThreadSkeleton embedded={embedded} />
         )}
       </ChatWorkspace>
     </div>

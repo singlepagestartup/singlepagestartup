@@ -1,14 +1,15 @@
 "use client";
 
+import { getLocalizedProfilePlainText } from "@sps/social/models/profile/sdk/model";
+import { EmployeeSettings } from "./EmployeeSettings";
+import { EmployeeProfileSkeleton } from "./Skeleton";
+import { StoreRowsSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
 import { variant as widgetVariant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceTask,
-  IStoreEmployeeProfile,
   IModel as ISubject,
 } from "@sps/rbac/models/subject/sdk/model";
-import { Select } from "@sps/ui-adapter";
-import { Button } from "@sps/shared-ui-shadcn";
 import { Bot, ChevronRight, MessageSquare, UserRound } from "lucide-react";
 import Link from "next/link";
 import { memo, useRef, useState } from "react";
@@ -23,15 +24,12 @@ import {
   taskHref,
 } from "../../../../../../subject-me-crm-module-store-workspace/view-model";
 import { StoreSectionStatus } from "../../StoreSectionStatus";
-import {
-  Component as Subject,
-  SubjectProviderKey,
-} from "@sps/rbac/models/subject/frontend/component";
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { useSearchParams } from "next/navigation";
 
 interface IEmployeeProfileProps {
   actor: ISubject;
-  canManageProviderKey: boolean;
+  isStoreOwner: boolean;
   subjectId: string;
   storeId: string;
   storeSlug: string;
@@ -167,7 +165,7 @@ function EmployeeTasks({
           )}
         </>
       ) : tasks.isPending ? (
-        <p role="status">{ru ? "Загружаем задачи…" : "Loading tasks…"}</p>
+        <StoreRowsSkeleton language={language} />
       ) : (
         <div className="grid gap-2">
           <p role="alert">
@@ -188,122 +186,6 @@ function EmployeeTasks({
   );
 }
 
-interface IEmployeePayoutProps extends Pick<
-  IEmployeeProfileProps,
-  "actor" | "subjectId" | "storeId" | "language"
-> {
-  payout: NonNullable<IStoreEmployeeProfile["workPayout"]>;
-}
-
-function EmployeePayout({
-  actor,
-  subjectId,
-  storeId,
-  language,
-  payout,
-}: IEmployeePayoutProps) {
-  const ru = language === "ru";
-  const { wallets, selectedWalletId } = payout;
-  const [choice, setChoice] = useState("");
-  const [error, setError] = useState(false);
-  const workWallet =
-    subjectApi.ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate({});
-  const current = wallets.find(({ id }) => id === selectedWalletId);
-  const walletId =
-    wallets.find(({ id }) => id === choice)?.id ??
-    current?.id ??
-    (wallets.length === 1 ? wallets[0].id : undefined);
-
-  async function save() {
-    setError(false);
-    try {
-      await workWallet.mutateAsync({
-        id: actor.id,
-        data: {
-          storeId,
-          subjectId,
-          ...(walletId && { walletId }),
-        },
-      });
-      setChoice("");
-    } catch {
-      setError(true);
-    }
-  }
-
-  return (
-    <section
-      className={storeList.panel}
-      aria-labelledby="employee-payout-title"
-    >
-      <h2 id="employee-payout-title" className="text-xl font-semibold">
-        {ru ? "Выплаты исполнителю" : "Employee payouts"}
-      </h2>
-      <p className="text-sm text-muted-foreground">
-        {ru
-          ? "Магазин переводит стоимость выполненной работы на USD-счёт этого исполнителя."
-          : "The store pays this employee’s USD account for completed work."}
-      </p>
-      {wallets.length > 0 && (
-        <label className="grid max-w-md gap-1 text-sm">
-          {ru ? "Счёт исполнителя в USD" : "Employee USD account"}
-          <Select
-            ui="shadcn"
-            aria-label={ru ? "Счёт исполнителя в USD" : "Employee USD account"}
-            value={walletId ?? ""}
-            disabled={workWallet.isPending}
-            options={wallets.map(({ id, title }) => ({
-              value: id,
-              label: title,
-            }))}
-            placeholder={ru ? "Выберите счёт" : "Select an account"}
-            onValueChange={(value) => {
-              setChoice(value);
-              setError(false);
-            }}
-          />
-        </label>
-      )}
-      {current && (
-        <p
-          data-module="billing"
-          data-model="wallet"
-          data-id={current.id}
-          data-variant={widgetVariant}
-          className="text-sm"
-          role="status"
-        >
-          {ru ? "Счёт для выплат" : "Payout account"} — {current.title}
-        </p>
-      )}
-      <Button
-        type="button"
-        className="w-fit"
-        disabled={
-          workWallet.isPending ||
-          Boolean(wallets.length && (!walletId || walletId === current?.id))
-        }
-        onClick={() => void save()}
-      >
-        {!wallets.length
-          ? ru
-            ? "Создать USD-счёт исполнителя"
-            : "Create employee USD account"
-          : ru
-            ? "Сохранить счёт для выплат"
-            : "Save payout account"}
-      </Button>
-      {error && (
-        <p className="text-sm text-destructive" role="alert">
-          {ru
-            ? "Не удалось сохранить счёт. Повторите попытку."
-            : "Could not save the payout account. Try again."}
-        </p>
-      )}
-    </section>
-  );
-}
-
 export function EmployeeProfile(props: IEmployeeProfileProps) {
   const profile = subjectApi.ecommerceModuleStoreFindByIdEmployeeFindById({
     id: props.actor.id,
@@ -317,7 +199,7 @@ export function EmployeeProfile(props: IEmployeeProfileProps) {
       storeId={props.storeId}
       storeSlug={props.storeSlug}
       language={props.language}
-      canManageProviderKey={props.canManageProviderKey}
+      isStoreOwner={props.isStoreOwner}
       profile={profile}
     />
   );
@@ -345,6 +227,8 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
   const threadRequest = useRef<{ title: string; key: string } | null>(null);
   const unavailable = hasStatus(profile.error, 401, 403, 404, 422);
   const employee = unavailable ? undefined : profile.data;
+  if (!employee && profile.isPending)
+    return <EmployeeProfileSkeleton language={language} />;
   if (!employee) {
     return (
       <StoreSectionStatus
@@ -355,7 +239,6 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
             : "This employee is unavailable in this store."
         }
         session={{
-          pending: profile.isPending,
           retry:
             profile.isError && !unavailable
               ? () => void profile.refetch()
@@ -369,12 +252,14 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
     setError("");
     try {
       await chat.mutateAsync({ id: actor.id, data: { storeId, subjectId } });
+      return true;
     } catch {
       setError(
         ru
           ? "Не удалось открыть чат. Повторите попытку."
           : "Could not open the chat. Try again.",
       );
+      return false;
     }
   }
 
@@ -422,7 +307,7 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
         <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
           <Icon aria-hidden="true" className="size-6" />
         </span>
-        <div className="grid min-w-0 gap-1">
+        <div className="grid min-w-0 flex-1 gap-1">
           <p className="text-sm font-medium text-muted-foreground">
             {employee.kind === "ai"
               ? ru
@@ -433,30 +318,28 @@ function EmployeeProfileView(props: IEmployeeProfileViewProps) {
                 : "Store employee"}
           </p>
           <h1 className="min-w-0 wrap-anywhere text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">
-            {employee.name}
+            {getLocalizedProfilePlainText(employee.profile?.title, language) ||
+              employee.name}
           </h1>
         </div>
+        {employee.kind === "ai" && props.isStoreOwner && (
+          <EmployeeSettings
+            key={actor.id + ":" + storeId + ":" + subjectId}
+            actorId={actor.id}
+            subjectId={subjectId}
+            storeId={storeId}
+            language={language}
+            training={employee.canTrain ? training : undefined}
+            setupChat={employee.canTrain && !training ? openChat : undefined}
+            isOpeningChat={chat.isPending}
+          />
+        )}
       </header>
-      {employee.kind === "ai" && props.canManageProviderKey && (
-        <SubjectProviderKey
-          key={actor.id + ":" + storeId + ":" + subjectId}
-          actorId={actor.id}
-          subjectId={subjectId}
-          storeId={storeId}
-          language={language}
-        />
-      )}
-      {employee.workPayout && (
-        <EmployeePayout {...props} payout={employee.workPayout} />
-      )}
       {employee.canTrain && (
         <section
-          className={storeList.panel}
-          aria-labelledby="employee-chat-title"
+          className="min-w-0"
+          aria-label={ru ? "Служебный чат" : "Staff chat"}
         >
-          <h2 id="employee-chat-title" className="text-xl font-semibold">
-            {ru ? "Служебный чат" : "Staff chat"}
-          </h2>
           {training ? (
             <Subject
               key={training.chatId}

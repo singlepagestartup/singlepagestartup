@@ -1,4 +1,5 @@
 "use client";
+import { StoreRowsSkeleton } from "@sps/shared-frontend-components/singlepage/store-management-table/Skeleton";
 import { memo, useState } from "react";
 import {
   ArrowDownLeft,
@@ -194,9 +195,7 @@ export function WalletHistory({
               : "Could not load account history."}
         </p>
       ) : history.isPending ? (
-        <p role="status">
-          {ru ? "Загружаем транзакции…" : "Loading transactions…"}
-        </p>
+        <StoreRowsSkeleton language={language} />
       ) : transactionId ? (
         receipt ? (
           <WalletTransaction

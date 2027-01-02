@@ -115,13 +115,11 @@ export async function readEmptyCart(cart) {
 export async function openWallet(page, title, bank) {
   await visit(page, "/ru/rbac/subjects/billing-module/wallets");
   await button(page, "Создать счёт").waitFor();
-  await page.getByRole("link").filter({ hasText: title }).click();
-  await link(page, "Настройки счёта").click();
-  await choose(page, page, "Обслуживающий банк", bank);
-  await button(page, "Подключить банк").click();
-  await button(page, "Сменить банк").waitFor();
-  await link(page, "Личные счета").click();
-  await button(page, "Создать счёт").waitFor();
+  await page
+    .getByRole("link")
+    .filter({ hasText: title })
+    .filter({ hasText: bank })
+    .waitFor();
   return page
     .getByRole("main")
     .getByRole("link")
@@ -419,15 +417,18 @@ async function insertPublicCarousel(page) {
 export async function readIntroductionCarousel(page) {
   const gallery = page
     .getByRole("main")
-    .getByRole("region", { name: "Галерея", exact: true });
+    .getByRole("region", { name: "Карусель фото", exact: true });
   const read = async (n) => {
     const photo = gallery
-      .getByRole("group", { name: n + " из 2", exact: true })
+      .getByRole("group", { name: "Слайд " + n + " из 2", exact: true })
       .locator("img");
     await photo.scrollIntoViewIfNeeded();
     return photo.evaluate(async (img) => {
       await img.decode();
-      return { width: img.naturalWidth, src: img.currentSrc };
+      return {
+        width: img.naturalWidth,
+        id: img.closest('[data-model="file"]').getAttribute("data-id"),
+      };
     });
   };
   const first = await read(1);
@@ -467,7 +468,7 @@ async function addSection(page, type, upload) {
   await picker.setFiles(upload);
 }
 
-export async function openPublicationEditor(page, title) {
+export async function openArticleEditor(page, title) {
   await visit(page, "/ru/rbac/subjects/publications");
   await link(page, "Новая статья").click();
   await page
@@ -478,7 +479,7 @@ export async function openPublicationEditor(page, title) {
     .fill(title);
 }
 
-export async function selectPublicationStatus(page, name) {
+export async function selectArticleStatus(page, name) {
   const option = page
     .getByRole("radiogroup", { name: "Статус статьи" })
     .getByRole("radio", { name, exact: true });
@@ -493,7 +494,12 @@ async function saveAndReopen(page) {
 }
 
 export async function publishIllustratedArticle(page, title, slug, photo) {
-  await openPublicationEditor(page, title);
+  await openArticleEditor(page, title);
+  await writeSection(
+    page,
+    "Вступление для всех читателей",
+    "Открытое вступление",
+  );
   await writeSection(page, "Текст статьи", "Первый абзац");
   await addSection(page, "Фото", photo);
   await page
@@ -515,6 +521,79 @@ export async function publishIllustratedArticle(page, title, slug, photo) {
   await link(page, "Открыть статью").waitFor();
 }
 
+function articlePhoto(page, position) {
+  return page.getByRole("group", {
+    name: "Фотография " + position,
+    exact: true,
+  });
+}
+
+export async function appendArticlePhotos(page, photos) {
+  await articlePhoto(page, 1).waitFor();
+  const existing = await page
+    .getByRole("group", { name: /^Фотография [0-9]+$/ })
+    .count();
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    button(page, "Добавить фото").click(),
+  ]);
+  await picker.setFiles(photos.map(({ file }) => file));
+  for (const [index, { caption }] of photos.entries()) {
+    await articlePhoto(page, existing + index + 1)
+      .getByRole("textbox", { name: "Описание фото" })
+      .fill(caption);
+  }
+  await saveAndReopen(page);
+}
+
+export async function replaceArticlePhoto(page, position, file) {
+  const row = articlePhoto(page, position);
+  const image = row.locator("img");
+  await image.hover();
+  const replace = row.getByRole("button", { name: /Заменить файл/ });
+  await replace.waitFor();
+  const imageBounds = await image.boundingBox();
+  const actionBounds = await replace.boundingBox();
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    replace.click(),
+  ]);
+  await picker.setFiles(file);
+  await saveAndReopen(page);
+  return { imageBounds, actionBounds };
+}
+
+export async function removeArticlePhoto(page, position) {
+  const row = articlePhoto(page, position);
+  await button(row, "Удалить файл").click();
+  await saveAndReopen(page);
+}
+
+export async function readArticlePhotos(page) {
+  const figures = page.locator(
+    'main figure[data-relation="widgets-to-file-storage-module-files"]',
+  );
+  await figures.first().waitFor();
+  for (const figure of await figures.all()) {
+    const image = figure.locator("img");
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate((node) => node.decode());
+  }
+  // Measure every row after lazy loading, with a single scroll position.
+  return figures.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const { y, height } = node.getBoundingClientRect();
+      return {
+        caption: node.querySelector("figcaption")?.innerText,
+        width: node.querySelector("img").naturalWidth,
+        bounds: { y, height },
+        widgetId: node.closest('[data-model="widget"]')?.dataset.id,
+        relationId: node.dataset.id,
+      };
+    }),
+  );
+}
+
 export async function translateIllustratedArticle(page, title, slug) {
   const english = (name) =>
     page
@@ -525,6 +604,11 @@ export async function translateIllustratedArticle(page, title, slug) {
   await page
     .getByRole("textbox", { name: "Заголовок", exact: true })
     .fill(title);
+  await writeSection(
+    page,
+    "Вступление для всех читателей",
+    "Public introduction",
+  );
   await english("Язык блока 1");
   await writeSection(page, "Текст статьи", "First paragraph");
   await english("Язык блока 2");
@@ -550,7 +634,12 @@ export async function deleteFromEditor(page, title) {
 }
 
 export async function publishHeadings(page, title, headings, paragraphs) {
-  await openPublicationEditor(page, title);
+  await openArticleEditor(page, title);
+  await writeSection(
+    page,
+    "Вступление для всех читателей",
+    "Открытое вступление",
+  );
   const editor = page.getByRole("textbox", {
     name: "Текст статьи",
     exact: true,
@@ -592,7 +681,7 @@ export async function publishHeadings(page, title, headings, paragraphs) {
 }
 
 export async function previewCarousels(page) {
-  await openPublicationEditor(page, "Две карусели");
+  await openArticleEditor(page, "Две карусели");
   await writeSection(page, "Текст статьи", "Сравнение фотографий");
   await insertCarousel(page);
   await button(page, "Закрыть блок 2").waitFor();
@@ -625,7 +714,12 @@ export async function publish(
   page,
   { title, introduction, attachment, sections },
 ) {
-  await openPublicationEditor(page, title);
+  await openArticleEditor(page, title);
+  await writeSection(
+    page,
+    "Вступление для всех читателей",
+    "Открытое вступление",
+  );
   const editor = page.getByRole("textbox", {
     name: "Текст статьи",
     exact: true,
@@ -732,7 +826,7 @@ export async function readHeadingLink(heading) {
   });
 }
 
-export async function readPublicationMetadata(page) {
+export async function readArticleMetadata(page) {
   await page
     .locator('meta[property="og:title"]')
     .waitFor({ state: "attached" });
@@ -775,7 +869,7 @@ export async function saveChatAttachment(page, name) {
   return { preview, download: await downloadAttachment(page, dialog) };
 }
 
-export async function removePublication(page, title) {
+export async function removeWidget(page, title) {
   await visit(page, "/ru/rbac/subjects/publications");
   await button(page, "Удалить статью · " + title).click();
   await button(page.getByRole("alertdialog"), "Удалить статью").click();

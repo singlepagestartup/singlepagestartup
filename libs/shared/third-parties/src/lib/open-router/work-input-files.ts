@@ -1,3 +1,4 @@
+import { htmlArticleText } from "@sps/backend-utils";
 import { imageSize } from "image-size";
 import { CHAT_MESSAGE_ATTACHMENT_FORMATS } from "@sps/shared-utils";
 import type { IOpenRouterMessageContent } from "./index";
@@ -98,16 +99,37 @@ export function workInputFiles(request: IWorkRequest) {
       mime === "application/json" ||
       mime.endsWith("+json")
     ) {
+      let text: string;
       try {
-        const text = new TextDecoder("utf-8", {
+        text = new TextDecoder("utf-8", {
           fatal: true,
           ignoreBOM: true,
         }).decode(file.bytes);
-        if (!text.includes("\0")) {
-          return { ...input, kind: "text" as const, text };
-        }
       } catch {
         // Pass other encodings as the original file for the provider to read.
+        return { ...input, kind: "file" as const };
+      }
+      if (!text.includes("\0")) {
+        // Keep scripts and site navigation in large saved pages out of
+        // repeated tool calls even when the model offers a larger window.
+        if (
+          mime === "text/html" &&
+          request.capability === "text" &&
+          request.maxInputTokens &&
+          file.bytes.byteLength > Math.min(50_000, request.maxInputTokens)
+        ) {
+          const article = htmlArticleText(text);
+          if (article && Buffer.byteLength(article) < file.bytes.byteLength) {
+            return {
+              name: name.slice(0, 196) + ".txt",
+              mime: "text/plain",
+              bytes: Buffer.from(article),
+              kind: "text" as const,
+              text: article,
+            };
+          }
+        }
+        return { ...input, kind: "text" as const, text };
       }
     }
     return { ...input, kind: "file" as const };

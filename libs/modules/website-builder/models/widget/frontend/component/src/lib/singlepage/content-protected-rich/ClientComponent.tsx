@@ -6,13 +6,14 @@ import { PhotoCarousel } from "@sps/shared-ui-shadcn/tiptap";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { cn } from "@sps/shared-frontend-client-utils/cn";
 import {
-  isPublicationGallery,
-  type IPublicationMaterialItem,
+  isWidgetGallery,
+  type IWidgetMaterialItem,
 } from "@sps/website-builder/models/widget/sdk/model";
 import type { IMaterialViewProps } from "./interface";
 
 export function MaterialView({
   material,
+  subtitle,
   language,
   media,
   preview,
@@ -22,7 +23,7 @@ export function MaterialView({
   const ru = language === "ru";
   const active = Math.min(index, items.length - 1);
   if (!items.length) return null;
-  const text = (value: IPublicationMaterialItem["title"]) =>
+  const text = (value: IWidgetMaterialItem["title"]) =>
     value?.[ru ? "ru" : "en"] || value?.en || value?.ru;
   function file(id?: string) {
     if (!id) return null;
@@ -33,11 +34,7 @@ export function MaterialView({
       </span>
     );
   }
-  function link(
-    item: IPublicationMaterialItem,
-    label: string,
-    primary: boolean,
-  ) {
+  function link(item: IWidgetMaterialItem, label: string, primary: boolean) {
     const classes = cn(
       "inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4",
       primary
@@ -68,7 +65,7 @@ export function MaterialView({
       </a>
     );
   }
-  function buttons(links: IPublicationMaterialItem[]) {
+  function buttons(links: IWidgetMaterialItem[]) {
     return (
       <div className="flex flex-wrap items-start gap-3">
         {links.map((button, i) => (
@@ -87,7 +84,7 @@ export function MaterialView({
       </div>
     );
   }
-  function card(item: IPublicationMaterialItem) {
+  function card(item: IWidgetMaterialItem) {
     const title = text(item.title);
     const description = text(item.description);
     return (
@@ -107,8 +104,39 @@ export function MaterialView({
     );
   }
 
-  if (kind === "media")
-    return <figure>{file(items[0].fileStorageModuleFileId)}</figure>;
+  if (kind === "media") {
+    return (
+      <div className="grid min-w-0 gap-5">
+        {items.map((item, position) => {
+          const caption =
+            text(item.description) || (position === 0 ? subtitle : undefined);
+          const content = file(item.fileStorageModuleFileId);
+          if (!content) {
+            return null;
+          }
+          return (
+            <figure
+              key={item.relationId ?? item.fileStorageModuleFileId}
+              {...(item.relationId && {
+                "data-module": "website-builder",
+                "data-relation": "widgets-to-file-storage-module-files",
+                "data-id": item.relationId,
+                "data-variant": "publication-private",
+              })}
+              className="min-w-0 space-y-2"
+            >
+              {content}
+              {caption && (
+                <figcaption className="text-sm leading-5 text-muted-foreground">
+                  {caption}
+                </figcaption>
+              )}
+            </figure>
+          );
+        })}
+      </div>
+    );
+  }
   if (kind === "buttons") return buttons(items);
   if (kind === "logotype") {
     const item = items[0];
@@ -144,7 +172,7 @@ export function MaterialView({
         ))}
       </div>
     );
-  if (isPublicationGallery(material)) {
+  if (isWidgetGallery(material)) {
     return (
       <PhotoCarousel
         language={language}
@@ -154,6 +182,7 @@ export function MaterialView({
         renderPhoto={(id, label) => (
           <div
             className="size-full [&_img]:size-full [&_img]:object-contain [&_button]:size-full"
+            role="group"
             aria-label={label}
           >
             {file(id)}

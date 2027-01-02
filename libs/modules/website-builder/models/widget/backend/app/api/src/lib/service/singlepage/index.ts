@@ -5,10 +5,10 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService, withConsistencySnapshot } from "@sps/shared-backend-api";
 import { Table } from "@sps/website-builder/models/widget/backend/repository/database";
-import { type IPublicationMaterial } from "@sps/website-builder/models/widget/sdk/model";
+import { type IWidgetMaterial } from "@sps/website-builder/models/widget/sdk/model";
 import type { Repository } from "../../repository";
-import { PublicationSlider } from "../startup/publication-slider";
-import { PublicationMaterial } from "../startup/publication-material";
+import { WidgetSlider } from "../startup/widget-slider";
+import { WidgetMaterial } from "../startup/widget-material";
 
 @injectable()
 @injectFromBase()
@@ -22,70 +22,76 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.isExclusivePlacement(widgetId, owner);
   }
 
-  async lockForPublication(widgetId: string) {
+  async lockForEditing(widgetId: string) {
     const widget = await this.repository.lockById(widgetId);
     if (!widget) throw new Error("Not Found error. Widget not found");
     return widget;
   }
 
-  get publicationSlider() {
-    return new PublicationSlider(this.appAssembly.getOrCreate(createServices));
+  get widgetSlider() {
+    return new WidgetSlider(this.appAssembly.getOrCreate(createServices));
   }
 
-  protected get publicationComposition() {
-    return new PublicationMaterial(
+  protected get articleComposition() {
+    return new WidgetMaterial(
       this.modules.fileStorage.file,
       this.appAssembly.getOrCreate(createServices),
     );
   }
 
-  publicationMaterial(
-    widgetId: string,
-  ): Promise<IPublicationMaterial | undefined> {
+  widgetMaterial(widgetId: string): Promise<IWidgetMaterial | undefined> {
     return withConsistencySnapshot(async () => {
       const widget = await this.findById({ id: widgetId });
       if (!widget) {
         return undefined;
       }
-      return this.publicationComposition.find(widget.id);
+      return this.articleComposition.find(widget.id);
     });
   }
 
-  replacePublicationMaterial(
+  replaceWidgetMaterial(
     widgetId: string,
-    material: IPublicationMaterial | null,
+    material: IWidgetMaterial | null,
   ): Promise<void> {
     return this.repository.inTransaction(async () => {
-      const widget = await this.lockForPublication(widgetId);
-      await this.publicationComposition.replace(widget.id, material);
+      const widget = await this.lockForEditing(widgetId);
+      await this.articleComposition.replace(widget.id, material);
     });
   }
 
-  publicationRecordPaths(widgetId: string): Promise<string[]> {
+  widgetRecordPaths(widgetId: string): Promise<string[]> {
     return withConsistencySnapshot(() =>
-      this.publicationComposition.recordPaths(widgetId),
+      this.articleComposition.recordPaths(widgetId),
     );
   }
 
-  createPublicationWidget({
+  createArticleWidget({
+    visibility,
+    hasMaterial,
     title,
     subtitle,
     description,
-  }: Pick<typeof Table.$inferInsert, "title" | "subtitle" | "description">) {
+  }: Pick<typeof Table.$inferInsert, "title" | "subtitle" | "description"> & {
+    visibility?: "public" | "private";
+    hasMaterial?: boolean;
+  }) {
     return this.create({
       data: {
         title,
         ...(subtitle && { subtitle }),
         description,
         adminTitle: title?.ru || title?.en || undefined,
-        variant: "content-protected-rich",
+        variant:
+          visibility === "public" && !hasMaterial
+            ? "content-rich"
+            : "content-protected-rich",
       },
     });
   }
 
-  async removePublicationWidget(id: string) {
+  async removeArticleWidget(id: string) {
     return this.repository.inTransaction(async () => {
-      await this.publicationComposition.find(id);
+      await this.articleComposition.find(id);
       await this.delete({ id, cascade: true });
     });
   }

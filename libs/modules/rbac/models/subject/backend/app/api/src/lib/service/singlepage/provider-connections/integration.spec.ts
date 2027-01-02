@@ -84,6 +84,7 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
         expect(standaloneSettings.connections[0]).toMatchObject({
           id: standaloneKey.id,
           subjectId: standalone.id,
+          maskedKey: "sy••••••••et",
         });
         expect(
           JSON.stringify(standaloneSettings).includes(connect.secret),
@@ -209,6 +210,15 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
         expect(JSON.stringify(replacement)).not.toContain(
           "synthetic-replacement",
         );
+        const employeeKey = async () =>
+          (await providers.associations(owner.id, store.id, assistant.id))
+            .connections[0];
+        expect(await employeeKey()).toMatchObject({
+          maskedKey: "sy••••••••nt",
+        });
+        expect(
+          JSON.stringify(await providers.associations(owner.id, store.id)),
+        ).not.toContain("maskedKey");
         const rotated = await resolve(assistant.id);
         expect(rotated.version).not.toBe(pinned.version);
         await expect(dispatch(pinned)).rejects.toThrow("credential changed");
@@ -230,12 +240,17 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
           expectedVersion: rotated.version,
         });
         await expect(dispatch(rotated)).rejects.toThrow("credential changed");
+        expect(await employeeKey()).not.toHaveProperty("maskedKey");
         await expect(resolve(assistant.id)).rejects.toThrow("this agent");
         const other = await resolve(colleague.id);
         await expect(
           providers.credential(store.id, colleague.id, other),
         ).resolves.toBe(connect.secret);
-        const reissued = await providers.connect(owner.id, connect);
+        const reissued = await providers.connect(owner.id, {
+          ...connect,
+          secret: "short-key",
+        });
+        expect(await employeeKey()).not.toHaveProperty("maskedKey");
         expect(reissued.id).not.toBe(created.id);
         await expect(dispatch(rotated)).rejects.toThrow("credential changed");
         await expect(
@@ -249,6 +264,74 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
           .from(Identity)
           .where(eq(Identity.id, connection.identityId));
         expect(revoked.cleared).toBe(true);
+        const initial = await employeeKey();
+        const switchProvider = {
+          subjectId: assistant.id,
+          storeId: store.id,
+          connectionId: reissued.id,
+          expectedVersion: initial.version,
+          secret: "new-provider-credential",
+          label: "New team",
+          externalAccount: "New account",
+          provider: "openrouter" as const,
+        };
+        await expect(
+          providers.rotate(owner.id, switchProvider),
+        ).rejects.toThrow("OpenRouter");
+        expect(await employeeKey()).toEqual(initial);
+        const binding = await resolve(assistant.id);
+        await expect(dispatch(binding)).resolves.toBe("short-key");
+        const models = [
+          {
+            capability: "text" as const,
+            model: "test/small",
+            terms: {
+              maxInputTokens: 1000,
+              maxOutputTokens: 250,
+              maxCostUsd: "1",
+              inputUsdPerMillion: "2",
+              outputUsdPerMillion: "3",
+              settlementCurrency: "usd" as const,
+              workMultiplier: "1",
+              version: "v1",
+            },
+          },
+        ];
+        await providers.rotate(owner.id, { ...switchProvider, models });
+        const changed = await employeeKey();
+        expect(changed).toMatchObject({
+          provider: "openrouter",
+          label: "New team",
+          externalAccount: "New account",
+          models,
+        });
+        await expect(dispatch(binding)).rejects.toThrow("credential changed");
+        const next = await providers.resolve(store.id, assistant.id, "text");
+        expect(next).toMatchObject({
+          provider: "openrouter",
+          model: "test/small",
+          externalAccount: "New account",
+        });
+        await expect(
+          providers.credential(store.id, assistant.id, next),
+        ).resolves.toBe(switchProvider.secret);
+        await providers.rotate(owner.id, {
+          ...switchProvider,
+          expectedVersion: changed.version,
+          secret: "rotated-provider-credential",
+        });
+        const sameProvider = await employeeKey();
+        expect(sameProvider.models).toEqual(models);
+        await providers.rotate(owner.id, {
+          ...switchProvider,
+          expectedVersion: sameProvider.version,
+          provider: "openai",
+          secret: "restored-credential",
+        });
+        expect(await employeeKey()).toMatchObject({
+          provider: "openai",
+          models: [],
+        });
         const shared = await links.providerConnection(assistant.id);
         if (!shared) throw Error("Missing shared provider assignment");
         const otherStore = await subject.modules.ecommerce.store.create({

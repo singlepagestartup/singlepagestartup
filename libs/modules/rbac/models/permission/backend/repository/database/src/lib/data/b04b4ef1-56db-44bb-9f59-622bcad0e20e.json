@@ -1,10 +1,10 @@
 {
   "id": "b04b4ef1-56db-44bb-9f59-622bcad0e20e",
   "createdAt": "2026-12-27T23:51:23.855Z",
-  "updatedAt": "2026-12-27T23:51:23.855Z",
+  "updatedAt": "2027-01-01T18:21:01.078Z",
   "variant": "default",
   "type": "HTTP",
   "method": "PATCH",
-  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/publications/[blog.articles.id]/widgets/[blog.articles-to-website-builder-module-widgets.id]",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/blog-module/articles/[blog.articles.id]/widgets/[blog.articles-to-website-builder-module-widgets.id]",
   "deletedAt": null
 }

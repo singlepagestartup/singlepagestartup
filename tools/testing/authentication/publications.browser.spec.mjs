@@ -6,7 +6,9 @@
  */
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { cleanPublication } from "./cleanup";
+import { readFileSync } from "node:fs";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { cleanArticle } from "./cleanup";
 import { register } from "./registration.mjs";
 import { session, visit } from "./session.mjs";
 import { browserVisitors } from "./visitors.mjs";
@@ -39,7 +41,7 @@ test("subscription.cart · Читатель видит в корзине выб�
 /**
  * Given an unfinished article with a custom address,
  * when its author saves a draft, reopens it, publishes it and withdraws it,
- * then readers can see it only while published, including with a cached URL.
+ * then the author and guest see it in the public feed and total only while published.
  */
 test("publication.draft · Автор возвращается к черновику, публикует статью и снимает её с публикации", async () => {
   const author = await visitors.arrive();
@@ -51,7 +53,32 @@ test("publication.draft · Автор возвращается к чернови
   const open = page.getByRole("link", { name: "Открыть статью", exact: true });
   const button = (name) => page.getByRole("button", { name, exact: true });
   const guest = await visitors.arrive();
+  const checkFeed = async (reader, visible) => {
+    const feed = await reader.context().newPage();
+    try {
+      await visit(feed, "/ru/blog");
+      const pages = feed.getByRole("navigation", { name: "Страницы статей" });
+      await pages.waitFor();
+      const card = feed.getByRole("link", { name: title, exact: true });
+      if (visible) await card.waitFor();
+      expect(await card.count()).toBe(visible ? 1 : 0);
+      const total = Number(
+        (await pages.innerText()).split("·").at(-1).trim().split(/\s/)[0],
+      );
+      expect(Number.isInteger(total)).toBe(true);
+      return total;
+    } finally {
+      await feed.close();
+    }
+  };
+  const initial = await checkFeed(page, false);
+  const checkBothFeeds = async (visible) => {
+    for (const reader of [page, guest.page]) {
+      expect(await checkFeed(reader, visible)).toBe(initial + Number(visible));
+    }
+  };
   const checkHidden = async (id) => {
+    await checkBothFeeds(false);
     const response = await guest.page.goto(path, {
       waitUntil: "domcontentloaded",
     });
@@ -64,9 +91,9 @@ test("publication.draft · Автор возвращается к чернови
     expect(await record.text()).not.toContain(title);
   };
   try {
-    await steps.openPublicationEditor(page, title);
+    await steps.openArticleEditor(page, title);
     await page.getByRole("textbox", { name: "Адрес статьи" }).fill(slug);
-    await steps.selectPublicationStatus(page, "Черновик");
+    await steps.selectArticleStatus(page, "Черновик");
     await button("Сохранить черновик").click();
     await page.waitForURL("**/edit/*");
     const id = new URL(page.url()).pathname.split("/").at(-1);
@@ -85,20 +112,43 @@ test("publication.draft · Автор возвращается к чернови
       name: "Текст статьи",
       exact: true,
     });
+    await page
+      .getByRole("textbox", { name: "Вступление для всех читателей" })
+      .click();
+    await page.keyboard.insertText("Вступление к готовой статье");
     await body.click();
     await page.keyboard.insertText("Готовая версия статьи");
     await page
       .getByRole("radiogroup", { name: "Статус статьи" })
       .getByText("Опубликована", { exact: true })
       .click();
+    const articleWrites = [];
+    const collect = (request) => {
+      if (
+        request.method() === "PATCH" &&
+        new URL(request.url()).pathname.endsWith("/blog-module/articles/" + id)
+      )
+        articleWrites.push(request.postDataJSON().data);
+    };
+    page.on("request", collect);
     await button("Опубликовать статью").click();
     await open.waitFor();
+    page.off("request", collect);
+    expect(articleWrites).toEqual([
+      expect.objectContaining({
+        status: "published",
+        description: expect.objectContaining({
+          ru: expect.stringContaining("Вступление к готовой статье"),
+        }),
+      }),
+    ]);
     expect(await open.getAttribute("href")).toBe(path);
+    await checkBothFeeds(true);
     await visit(guest.page, path);
     await guest.page
       .getByText("Готовая версия статьи", { exact: true })
       .waitFor();
-    await steps.selectPublicationStatus(page, "Черновик");
+    await steps.selectArticleStatus(page, "Черновик");
     await button("Сохранить черновик").click();
     await open.waitFor({ state: "detached" });
     await checkHidden(id);
@@ -120,7 +170,141 @@ test("publication.draft · Автор возвращается к чернови
     expect(Math.min(green, blue)).toBeGreaterThan(190);
     await steps.deleteFromEditor(page, title);
   } finally {
-    await cleanPublication(author.id, title);
+    await cleanArticle(author.id, title);
+  }
+}, 150000);
+
+/**
+ * BDD Scenario: Share a published English article from the Russian storefront.
+ * Given an author with an AVIF in a public section, and a guest who has already opened the link,
+ * when the author sets search fields and uses the same photo for the cover,
+ * then both locale URLs expose the new metadata, and the original photo stays in its section.
+ */
+test("publication.seo · Гость видит SEO английской статьи и обложку из её виджета на обоих языках", async () => {
+  const author = await visitors.arrive();
+  await register(author.page, visitors.servers, visitors.account());
+  const cookie = (await author.page.context().cookies()).find(
+    ({ name }) => name === "rbac.subject.jwt",
+  );
+  if (!cookie) throw new Error("Missing registered author session");
+  const owner = {
+    host: visitors.servers.api,
+    id: author.id,
+    options: { headers: { Authorization: "Bearer " + cookie.value } },
+  };
+  const { profiles } = await rbacModuleSubjectApi.articleWorkspace(owner);
+  const scope = { ...owner, socialModuleProfileId: profiles[0].id };
+  const requestId = randomUUID();
+  const heading = "Article " + requestId;
+  const name = requestId + ".avif";
+  const bytes = readFileSync(
+    new URL(
+      "../store-service/fixtures/request-insights-slow-request.avif",
+      import.meta.url,
+    ),
+  );
+  const description = {
+    en: JSON.stringify({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Build times" }] },
+      ],
+    }),
+  };
+  try {
+    const article = await rbacModuleSubjectApi.createArticle({
+      ...scope,
+      data: { requestId, title: { en: heading }, description },
+    });
+    const target = { ...scope, articleId: article.id };
+    const uploaded = await rbacModuleSubjectApi.uploadArticleFile({
+      ...target,
+      data: {
+        orderIndex: 0,
+        purpose: "material",
+        file: new File([bytes], name, { type: "image/avif" }),
+      },
+    });
+    const fileStorageModuleFileId = uploaded.privateFiles[0].id;
+    const source = { fileStorageModuleFileId };
+    const { widgets } = await rbacModuleSubjectApi.createArticleWidget({
+      ...target,
+      data: {
+        visibility: "public",
+        orderIndex: 0,
+        title: { en: "Faster builds" },
+        description,
+        material: { kind: "media", items: [source] },
+      },
+    });
+    const setCover = () =>
+      rbacModuleSubjectApi.updateArticleCover({ ...target, data: source });
+    await expect(setCover()).rejects.toMatchObject({ status: 404 });
+    await rbacModuleSubjectApi.updateArticle({
+      ...target,
+      data: { status: "published" },
+    });
+    const guest = await visitors.arrive();
+    const path = "/blog/articles/" + article.slug;
+    await visit(guest.page, "/ru" + path);
+    expect((await steps.readArticleMetadata(guest.page)).title).toContain(
+      heading,
+    );
+    const title = "Search title " + requestId.slice(0, 8);
+    const summary = "Learn how to migrate from webpack to Turbopack.";
+    await rbacModuleSubjectApi.updateArticle({
+      ...target,
+      data: { seo: { title: { en: title }, description: { en: summary } } },
+    });
+    const result = await setCover();
+    expect(result.cover).toContain("/publication-images/");
+    expect((await setCover()).cover).toBe(result.cover);
+    expect(
+      (await rbacModuleSubjectApi.articleWorkspace(target)).article.widgets,
+    ).toEqual(widgets);
+    for (const locale of ["ru", "en"]) {
+      await visit(guest.page, "/" + locale + path);
+      const meta = await steps.readArticleMetadata(guest.page);
+      expect(meta.title).toContain(title);
+      expect(meta.descriptions).toEqual([summary, summary, summary]);
+      for (const selector of [
+        'meta[property="og:title"]',
+        'meta[name="twitter:title"]',
+      ])
+        expect(
+          await guest.page.locator(selector).getAttribute("content"),
+        ).toContain(title);
+      for (const selector of [
+        'meta[property="og:image"]',
+        'meta[name="twitter:image"]',
+      ]) {
+        const url = new URL(
+          await guest.page.locator(selector).getAttribute("content"),
+        );
+        expect(url.pathname).toBe(result.cover);
+      }
+      const picture = guest.page
+        .locator('main img[src*="' + result.cover + '"]')
+        .first();
+      await picture.scrollIntoViewIfNeeded();
+      expect(
+        await picture.evaluate(async (image) => {
+          await image.decode();
+          return image.naturalWidth;
+        }),
+      ).toBe(1954);
+    }
+    await rbacModuleSubjectApi.updateArticleWidgetVisibility({
+      ...target,
+      placementId: widgets[0].placementId,
+      data: { visibility: "private" },
+    });
+    await expect(setCover()).rejects.toMatchObject({ status: 404 });
+    expect(
+      (await guest.page.request.get(visitors.servers.api + result.cover)).ok(),
+    ).toBe(true);
+  } finally {
+    await cleanArticle(author.id, heading, name);
   }
 }, 150000);
 
@@ -138,6 +322,84 @@ async function articleLayout(first) {
     };
   });
 }
+
+/**
+ * BDD Scenario: несколько фотографий в одном блоке.
+ * Given: в опубликованной статье уже есть фотография с подписью.
+ * When: автор добавляет ещё две за один раз, заменяет среднюю и затем удаляет её.
+ * Then: гость видит снимки в колонку, каждый со своей подписью и в заданном порядке.
+ */
+test("publication.photos · Автор управляет отдельными фотографиями одного блока", async () => {
+  const author = await visitors.arrive();
+  const { page } = author;
+  await register(page, visitors.servers, visitors.account());
+  const slug = "photos-" + randomUUID();
+  const title = "SPS " + slug;
+  const { default: sharp } = await import("sharp");
+  const photo = async (width, background) => ({
+    name: width + ".png",
+    mimeType: "image/png",
+    buffer: await sharp({
+      create: { width, height: 90, channels: 3, background },
+    })
+      .png()
+      .toBuffer(),
+  });
+  const guest = await visitors.arrive();
+  const read = async () => {
+    await visit(guest.page, "/ru/blog/articles/" + slug);
+    const photos = await steps.readArticlePhotos(guest.page);
+    expect(photos[0].widgetId).toBeTruthy();
+    expect(
+      photos.every(({ widgetId }) => widgetId === photos[0].widgetId),
+    ).toBe(true);
+    const ids = photos.map(({ relationId }) => relationId);
+    expect(ids.every(Boolean)).toBe(true);
+    expect(new Set(ids).size).toBe(photos.length);
+    for (const [index, { bounds }] of photos.entries()) {
+      if (index === 0) continue;
+      const previous = photos[index - 1].bounds;
+      expect(bounds.y).toBeGreaterThanOrEqual(previous.y + previous.height);
+    }
+    return photos.map(({ caption, width }) => [caption, width]);
+  };
+  try {
+    await steps.publishIllustratedArticle(
+      page,
+      title,
+      slug,
+      await photo(180, "coral"),
+    );
+    await steps.appendArticlePhotos(page, [
+      { file: await photo(240, "teal"), caption: "Полдень" },
+      { file: await photo(300, "navy"), caption: "Вечер" },
+    ]);
+    const first = ["Летнее утро", 180];
+    const last = ["Вечер", 300];
+    expect(await read()).toEqual([first, ["Полдень", 240], last]);
+    const { imageBounds, actionBounds } = await steps.replaceArticlePhoto(
+      page,
+      2,
+      await photo(260, "gold"),
+    );
+    expect(actionBounds.x).toBeGreaterThan(
+      imageBounds.x + imageBounds.width / 2,
+    );
+    expect(actionBounds.x + actionBounds.width).toBeLessThanOrEqual(
+      imageBounds.x + imageBounds.width,
+    );
+    expect(actionBounds.y).toBeGreaterThanOrEqual(imageBounds.y);
+    expect(actionBounds.y + actionBounds.height).toBeLessThan(
+      imageBounds.y + imageBounds.height / 2,
+    );
+    expect(await read()).toEqual([first, ["Полдень", 260], last]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await steps.removeArticlePhoto(page, 2);
+    expect(await read()).toEqual([first, last]);
+  } finally {
+    await cleanArticle(author.id, title);
+  }
+}, 150000);
 
 /**
  * BDD Scenario: two translations share the article and its media.
@@ -171,8 +433,16 @@ test("publication.translations · Автор переводит блоки и п
   const readCaption = async (reader, caption) => {
     const figure = reader.locator("figure").filter({ hasText: caption });
     await figure.locator("figcaption").waitFor();
+    await figure.scrollIntoViewIfNeeded();
     expect(await figure.locator("figcaption").innerText()).toBe(caption);
-    return figure.locator("img").getAttribute("src");
+    return figure.locator("img").evaluate(async (image) => {
+      await image.decode();
+      return {
+        fileId: image.closest('[data-model="file"]').getAttribute("data-id"),
+        width: image.naturalWidth,
+        height: image.naturalHeight,
+      };
+    });
   };
   try {
     await steps.publishIllustratedArticle(page, title, slug, photo);
@@ -355,7 +625,7 @@ test("publication.translations · Автор переводит блоки и п
       (await controls.boundingBox()).x,
     );
     await language("Язык предпросмотра", "Английский").click();
-    expect(await readCaption(page, "Summer morning")).toBe(src);
+    expect(await readCaption(page, "Summer morning")).toEqual(src);
     await page
       .getByRole("button", { name: "К редактированию", exact: true })
       .click();
@@ -378,10 +648,10 @@ test("publication.translations · Автор переводит блоки и п
       if (locale === "en")
         await guest.page.setViewportSize({ width: 390, height: 844 });
       await visit(guest.page, path);
-      expect(await readCaption(guest.page, caption)).toBe(src);
+      expect(await readCaption(guest.page, caption)).toEqual(src);
       await guest.page.getByText(first, { exact: true }).waitFor();
       await guest.page.getByText(last, { exact: true }).waitFor();
-      const meta = await steps.readPublicationMetadata(guest.page);
+      const meta = await steps.readArticleMetadata(guest.page);
       expect(meta.descriptions).toEqual([
         description,
         description,
@@ -394,7 +664,7 @@ test("publication.translations · Автор переводит блоки и п
       expect(new URL(cover).pathname).toBe(
         new URL(savedCover, page.url()).pathname,
       );
-      expect(cover).not.toBe(src);
+      expect(cover).not.toContain(src.fileId);
       const publishedCover = guest.page
         .locator('main img[src*="' + new URL(cover).pathname + '"]')
         .first();
@@ -421,7 +691,7 @@ test("publication.translations · Автор переводит блоки и п
     }
     await steps.deleteFromEditor(page, title);
   } finally {
-    await cleanPublication(author.id, title);
+    await cleanArticle(author.id, title);
   }
 }, 150000);
 
@@ -594,7 +864,7 @@ test("publication.headings · Заголовки H2–H5 и абзацы сох�
       await guest.page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
   } finally {
-    await cleanPublication(author.id, title, undefined, ["Закрытая глава"]);
+    await cleanArticle(author.id, title, undefined, ["Закрытая глава"]);
   }
 }, 150000);
 
@@ -729,7 +999,13 @@ test("publication.private-file · Автор скачивает вложение
     expect((await fragment.body()).length).toBe(16);
     const locks = guest.page.getByText("Закрытые материалы", { exact: true });
     await locks.nth(5).waitFor();
-    await guest.page.getByText("Послесловие", { exact: true }).waitFor();
+    const afterword = guest.page.getByText("Послесловие", { exact: true });
+    await afterword.waitFor();
+    expect(await locks.count()).toBe(6);
+    const lastLock = await locks.last().boundingBox();
+    expect((await afterword.boundingBox()).y).toBeGreaterThan(
+      lastLock.y + lastLock.height,
+    );
     const shared = await steps.saveAttachment(guest.page, "public.avif");
     expect(shared.suggestedFilename()).toBe("public.avif");
     expect(await Bun.file(await shared.path()).bytes()).toEqual(
@@ -739,7 +1015,7 @@ test("publication.private-file · Автор скачивает вложение
     const guestText = await guest.page.locator("body").innerText();
     expect(guestText).not.toContain("Закрытая подпись");
     for (const section of sections) expect(guestText).not.toContain(section);
-    const metadata = await steps.readPublicationMetadata(guest.page);
+    const metadata = await steps.readArticleMetadata(guest.page);
     expect(metadata.title).toContain(title);
     expect(metadata.descriptions).toEqual([]);
     expect(
@@ -764,9 +1040,9 @@ test("publication.private-file · Автор скачивает вложение
       page.waitForResponse(
         (response) =>
           response.request().method() === "DELETE" &&
-          response.url().includes("/publications/"),
+          response.url().includes("/blog-module/articles/"),
       ),
-      steps.removePublication(page, title),
+      steps.removeWidget(page, title),
     ]);
     const removal = new URL(removed.url());
     expect(removal.origin).toBe(visitors.servers.api);
@@ -782,15 +1058,24 @@ test("publication.private-file · Автор скачивает вложение
     const removedVideo = await guest.page.request.get(video.src, {
       headers: { Range: "bytes=0-15" },
     });
-    expect(removedVideo.status()).toBe(404);
+    expect([403, 404]).toContain(removedVideo.status());
     for (const slide of slides)
-      expect((await guest.page.request.get(slide.src)).status()).toBe(404);
+      expect([403, 404]).toContain(
+        (
+          await guest.page.request.get(
+            visitors.servers.api +
+              "/api/file-storage/files/" +
+              slide.id +
+              "/content",
+          )
+        ).status(),
+      );
     const denied = await readFile(page);
     expect([403, 404]).toContain(denied.status);
     expect(denied.bytes).toBe(0);
     expect(denied.filename).toBeNull();
   } finally {
-    await cleanPublication(author.id, title, attachment.name, [
+    await cleanArticle(author.id, title, attachment.name, [
       ...sections,
       "Послесловие",
     ]);

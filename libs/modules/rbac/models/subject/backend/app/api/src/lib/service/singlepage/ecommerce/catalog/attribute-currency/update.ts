@@ -24,18 +24,16 @@ export class Service {
     );
     if (!Object.keys(data).length)
       throw new Error("Validation error. Supply at least one change");
-    return this.subject.ecommerceCatalog.updateRecord(
-      "attributes-to-billing-module-currencies",
-      {
-        subjectId: input.subjectId,
-        scope: {
-          storeId: input.storeId,
-          attributeId: input.attributeId,
-          parentColumn: "attributeId",
-        },
-        id: input.linkId,
-        data: { ...data, attributeId: input.attributeId },
+    const catalog = this.subject.ecommerceCatalog;
+    return catalog.updateRecord(catalog.attributeCurrencyAccess, {
+      subjectId: input.subjectId,
+      scope: {
+        storeId: input.storeId,
+        attributeId: input.attributeId,
+        parentColumn: "attributeId",
       },
-    );
+      id: input.linkId,
+      data: { ...data, attributeId: input.attributeId },
+    });
   }
 }

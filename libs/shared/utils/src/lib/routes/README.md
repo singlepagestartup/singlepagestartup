@@ -87,13 +87,8 @@ Leave `authentication/is-authorized` exempt to prevent recursion.
 
 ```ts
 // apps/api/app.ts
-consistencyRuntime.cache({
-  excludedRoutes: [{ regexPath: /^\/api\/crm\/boards\/[0-9a-f-]+\/burndown$/i }],
-});
 new IsAuthorizedMiddleware({
-  allowedRoutes: [
-    { regexPath: /^\/favicon\.ico$/, methods: ["GET"], deny: true },
-  ],
+  allowedRoutes: [{ regexPath: /^\/favicon\.ico$/, methods: ["GET"], deny: true }],
 });
 ```
 

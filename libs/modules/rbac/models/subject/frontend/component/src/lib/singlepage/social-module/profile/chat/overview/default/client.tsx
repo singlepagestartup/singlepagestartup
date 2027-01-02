@@ -27,7 +27,15 @@ export default function Component(props: IComponentProps) {
     });
 
   const ru = props.language === "ru";
-  if (isPending) return <Skeleton language={props.language} />;
+  if (isPending)
+    return (
+      <Skeleton
+        language={props.language}
+        embedded={Boolean(
+          props.getThreadHref || props.socialModuleEmployeeProfileId,
+        )}
+      />
+    );
   const denied = isChatAccessError(error);
   if (denied || !data) {
     if (denied) {

@@ -1,4 +1,7 @@
-import { serverHost, route } from "@sps/file-storage/models/file/sdk/model";
+import {
+  serverHost,
+  fileContentPath,
+} from "@sps/file-storage/models/file/sdk/model";
 import { type NextRequestOptions, responsePipe } from "@sps/shared-utils";
 export interface IProps {
   id: string;
@@ -18,11 +21,9 @@ export async function action(props: IProps): Promise<IResult> {
     headers: { ...props.options?.headers, "Cache-Control": "no-store" },
   };
   const res = await fetch(
-    `${props.host || serverHost}${route}/${props.id}/content`,
+    `${props.host || serverHost}${fileContentPath(props.id)}`,
     requestOptions,
   );
   if (!res.ok) await responsePipe({ res });
-  const blob = await res.blob();
-
-  return blob as unknown as IResult;
+  return res.blob();
 }

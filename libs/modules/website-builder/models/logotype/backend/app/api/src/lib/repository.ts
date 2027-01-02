@@ -1,8 +1,8 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { PublicationRepository } from "@sps/website-builder/backend/app/api/src/lib/publication-repository";
+import { WidgetRepository } from "@sps/website-builder/backend/app/api/src/lib/widget-repository";
 import { Table } from "@sps/website-builder/models/logotype/backend/repository/database";
 
 @injectable()
 @injectFromBase()
-export class Repository extends PublicationRepository<typeof Table> {}
+export class Repository extends WidgetRepository<typeof Table> {}

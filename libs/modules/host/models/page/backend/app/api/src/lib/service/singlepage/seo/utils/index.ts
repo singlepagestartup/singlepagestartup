@@ -1,3 +1,5 @@
+import { metadataPathValue } from "@sps/shared-utils";
+
 /** These transformations describe the Metadata generation flow only. */
 interface IRichTextNode {
   type?: string;
@@ -97,4 +99,25 @@ export function decodeRouteValue(value: string): string {
 /** Missing public content uses the API error contract; Next adapts HTTP 404. */
 export function notFound(): never {
   throw new Error("Not Found error. Public page not found");
+}
+
+/** Match the article reader without appending an English teaser to a translated heading. */
+export function articleSeoText(
+  article: Record<string, unknown>,
+  field: "title" | "subtitle",
+  language: string,
+) {
+  function text(path: string[], locale: string) {
+    const value = metadataPathValue(article, path, locale);
+    return typeof value === "string" ? plainText(value) : undefined;
+  }
+  const seoPath = [
+    "metadata",
+    "seo",
+    field === "title" ? "title" : "description",
+  ];
+  const local = text(seoPath, language) || text([field], language);
+  if (local || language === "en" || text(["title"], language)) return local;
+  if (!text(["title"], "en")) return undefined;
+  return text(seoPath, "en") || text([field], "en");
 }

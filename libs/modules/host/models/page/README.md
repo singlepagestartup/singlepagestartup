@@ -174,9 +174,13 @@ from the linked template, the localized Page SEO field, the corresponding
 Page detail, the primary Metadata and the environment. The masks
 `[host.pages.metadata.seo.title]` and `[host.pages.metadata.seo.description]`
 explicitly read the current language's Page SEO fields. A valid mask such as
-`[blog.articles.title]` keeps precedence over the Page fields. If the selected
-language has no text or a linked record is absent, its token contributes an
-empty string. A description consisting only of that token stays empty in
+`[blog.articles.title]` keeps precedence over the Page fields. Article title and
+subtitle masks prefer the article’s search title and description in the
+requested language. When a translation has no heading, the reader displays
+the English article. Its English search fields then supply missing values.
+A translated article with an empty subtitle keeps its description empty
+unless the author supplied a search description in that language.
+Other missing localized fields or absent linked records contribute an empty string. A description consisting only of that token stays empty in
 search and social metadata. Pagination adds a page number. Hidden and draft
 Pages return 404.
 

@@ -4,7 +4,7 @@ import { MaterialView } from "./ClientComponent";
 import {
   variant,
   type IComponentPropsExtended,
-  type IPublicationSectionProps,
+  type IWidgetSectionProps,
 } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
@@ -16,7 +16,7 @@ export function Component(props: IComponentPropsExtended) {
     [language, "en", "ru"].find((code) => data.title?.[code]) ??
     language;
   return (
-    <PublicationSection
+    <WidgetSection
       language={language}
       id={preview ? undefined : props.data.id}
       preview={preview}
@@ -31,9 +31,18 @@ export function Component(props: IComponentPropsExtended) {
 }
 
 /** The live reader and an unpublished draft share layout, typography and controls. */
-export function PublicationSection(props: IPublicationSectionProps) {
+export function WidgetSection(props: IWidgetSectionProps) {
   if (!props.title && !props.description && !props.material && !props.subtitle)
     return null;
+  const material = props.material ? (
+    <MaterialView
+      language={props.language}
+      material={props.material}
+      subtitle={props.subtitle}
+      media={props.media}
+      preview={props.preview}
+    />
+  ) : null;
   return (
     <section
       {...(props.id && {
@@ -60,21 +69,11 @@ export function PublicationSection(props: IPublicationSectionProps) {
         />
       )}
       {props.description && (
-        <TipTap value={props.description} typography="article" />
+        <div className="min-w-0 rounded-3xl border border-border bg-card p-5 break-words sm:p-8 [&>div>:first-child]:mt-0 [&>div>:last-child]:mb-0 [&_pre]:max-w-full [&_pre]:overflow-x-auto">
+          <TipTap value={props.description} typography="article" />
+        </div>
       )}
-      {props.material && (
-        <MaterialView
-          language={props.language}
-          material={props.material}
-          media={props.media}
-          preview={props.preview}
-        />
-      )}
-      {props.material?.kind === "media" && props.subtitle && (
-        <p className="text-sm leading-5 text-muted-foreground">
-          {props.subtitle}
-        </p>
-      )}
+      {material}
     </section>
   );
 }

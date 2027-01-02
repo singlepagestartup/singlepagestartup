@@ -1,3 +1,10 @@
+import { Handler as BlogModuleArticleDeleteWidget } from "../startup/blog-module/article/author/delete-widget";
+import { Handler as BlogModuleArticleUpdateWidgetVisibility } from "../startup/blog-module/article/author/update-widget-visibility";
+import { Handler as BlogModuleArticleReorderWidgets } from "../startup/blog-module/article/author/reorder-widgets";
+import { Handler as BlogModuleArticleFindWidget } from "../startup/blog-module/article/author/find-widget";
+import { Handler as BlogModuleArticleFindWidgets } from "../startup/blog-module/article/author/find-widgets";
+import { Handler as BlogModuleArticleUpdateAccessProducts } from "../startup/blog-module/article/author/update-products";
+import { Handler as BlogModuleArticleUpdateCover } from "../startup/blog-module/article/author/update-cover";
 import { Handler as EcommerceModuleStoreFindByIdProductFind } from "../startup/ecommerce-module/store/id/product/find";
 import { Handler as EcommerceModuleStoreFindByIdProductFindById } from "../startup/ecommerce-module/store/id/product/find-by-id";
 import { Handler as EcommerceModuleStoreFindByIdProductCreate } from "../startup/ecommerce-module/store/id/product/create";
@@ -31,7 +38,6 @@ import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModul
 import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdMessageFindByIdAttachmentFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/message/id/attachment/find-by-id";
 import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatFindByIdThreadFindByIdArtifactFindById } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/id/thread/id/artifact/find-by-id";
 import { Handler as EcommerceModuleStoreFindByIdEmployeeCreate } from "../startup/ecommerce-module/store/id/employee/create";
-import { Handler as EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate } from "../startup/ecommerce-module/store/id/employee/id/work-wallet/update";
 import { Handler as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleChatOpen } from "../startup/ecommerce-module/store/id/employee/id/social-module/chat/open";
 import { Handler as EcommerceModuleStoreFindByIdEmployeeFindByIdSocialModuleThreadCreate } from "../startup/ecommerce-module/store/id/employee/id/social-module/thread/create";
 import { Handler as EcommerceModuleStoreFindByIdCrmModuleTaskFindByIdSocialModuleChatJoin } from "../startup/ecommerce-module/store/id/crm-module/task/id/social-module/chat/join";
@@ -64,22 +70,22 @@ import { Handler as BuyerRememberCustomerWork } from "../startup/ecommerce-modul
 import { Handler as BuyerForgetCustomerWork } from "../startup/ecommerce-module/customer-work/forget-customer-work";
 import { Handler as BuyerUpdateCustomerWorkNote } from "../startup/ecommerce-module/customer-work/update-customer-work-note";
 import {
-  RequestPublicationProfile,
-  RequestPublicationArticle,
-  RequestPublicationWidget,
+  RequestSocialModuleProfileAuthor,
+  RequestBlogModuleArticleOwner,
+  RequestBlogModuleArticleWidgetPlacement,
 } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { Handler as PublicationWorkspace } from "../startup/blog/article/publications/workspace";
-import { Handler as PublicationCreate } from "../startup/blog/article/publications/create";
-import { Handler as PublicationUpdate } from "../startup/blog/article/publications/update";
-import { Handler as PublicationDelete } from "../startup/blog/article/publications/delete";
-import { Handler as PublicationCreateWidget } from "../startup/blog/article/publications/create-widget";
-import { Handler as PublicationUpdateWidget } from "../startup/blog/article/publications/update-widget";
-import { Handler as PublicationFile } from "../startup/blog/article/publications/file";
-import { Handler as AuthorPublicationProducts } from "../startup/ecommerce-module/publication-products";
-import { Handler as BlogModuleArticleFindByIdPrivateFileFind } from "../startup/blog/article/private-files/find";
-import { Handler as BlogModuleArticleFindByIdPrivateFileCreate } from "../startup/blog/article/private-files/create";
-import { Handler as BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate } from "../startup/blog/article/private-files/find-by-id/role/create";
-import { Handler as BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete } from "../startup/blog/article/private-files/find-by-id/role/find-by-id/delete";
+import { Handler as BlogModuleArticleWorkspace } from "../startup/blog-module/article/author/workspace";
+import { Handler as BlogModuleArticleCreateForAuthor } from "../startup/blog-module/article/author/create";
+import { Handler as BlogModuleArticleUpdate } from "../startup/blog-module/article/author/update";
+import { Handler as BlogModuleArticleDelete } from "../startup/blog-module/article/author/delete";
+import { Handler as BlogModuleArticleCreateWidget } from "../startup/blog-module/article/author/create-widget";
+import { Handler as BlogModuleArticleUpdateWidget } from "../startup/blog-module/article/author/update-widget";
+import { Handler as BlogModuleArticleUploadFile } from "../startup/blog-module/article/author/file";
+import { Handler as ArticleAccessProducts } from "../startup/ecommerce-module/article-access-products";
+import { Handler as BlogModuleArticleFindByIdPrivateFileFind } from "../startup/blog-module/article/private-files/find";
+import { Handler as BlogModuleArticleFindByIdPrivateFileCreate } from "../startup/blog-module/article/private-files/create";
+import { Handler as BlogModuleArticleFindByIdPrivateFileFindByIdRoleCreate } from "../startup/blog-module/article/private-files/find-by-id/role/create";
+import { Handler as BlogModuleArticleFindByIdPrivateFileFindByIdRoleFindByIdDelete } from "../startup/blog-module/article/private-files/find-by-id/role/find-by-id/delete";
 
 import { RequestBodyFitsUploadLimit } from "@sps/file-storage/models/file/backend/app/middlewares";
 import { Handler as ProtectedFile } from "../startup/protected-file";
@@ -135,9 +141,11 @@ import { Handler as StorefrontOrderRecommendation } from "../startup/ecommerce-m
 import { Handler as StorefrontDialogOrder } from "../startup/ecommerce-module/storefront/order-reply";
 import { Handler as StorefrontResume } from "../startup/ecommerce-module/storefront/resume";
 import { Handler as StorefrontExit } from "../startup/ecommerce-module/storefront/exit";
-import { Handler as CatalogAttributeSet } from "../startup/ecommerce-module/catalog/attribute/set";
+import { Handler as CatalogStoreAttributeSet } from "../startup/ecommerce-module/catalog/store-attribute/set";
+import { Handler as CatalogProductAttributeSet } from "../startup/ecommerce-module/catalog/product-attribute/set";
+import { Handler as CatalogOfferAttributeSet } from "../startup/ecommerce-module/catalog/offer-attribute/set";
 import { Handler as CatalogContext } from "../startup/ecommerce-module/catalog/context";
-import { Handler as BlogArticleCreate } from "../startup/blog/article/create";
+import { Handler as BlogModuleArticleCreate } from "../startup/blog-module/article/create";
 import { Handler as FreezeSubscriptionPeriod } from "../startup/ecommerce-module/order/freeze-subscription-period";
 import { Handler as SubjectProfileAvatarUpdate } from "../startup/social-module/profile/find-by-id/avatar/update";
 import { Handler as SubjectBalance } from "../startup/billing-module/balance";
@@ -155,7 +163,7 @@ import {
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
 import { customerWorkTelegramCheckoutPath } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
-import { publicationInlineImageLimits } from "@sps/rbac/models/subject/sdk/model";
+import { articleInlineImageLimits } from "@sps/rbac/models/subject/sdk/model";
 import { Service } from "../../service";
 import { Context } from "hono";
 import {
@@ -457,27 +465,25 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       "orderId",
     );
     const profilePath = "/:id/social-module/profiles/:profileId";
-    const publications = profilePath + "/publications";
-    const publicationsService = this.service.authorPublications;
-    const publicationProfile = new RequestPublicationProfile().init((scope) =>
-      publicationsService.assertProfile(scope),
+    const authorArticles = profilePath + "/blog-module/articles";
+    const authorArticleService = this.service.authorArticles;
+    const articleProfile = new RequestSocialModuleProfileAuthor().init(
+      (scope) => authorArticleService.assertProfile(scope),
     );
-    const publicationArticle = new RequestPublicationArticle().init((scope) =>
-      publicationsService.managedArticle(scope),
+    const articleOwner = new RequestBlogModuleArticleOwner().init((scope) =>
+      authorArticleService.managedArticle(scope),
     );
-    const publicationWidget = new RequestPublicationWidget().init((scope) =>
-      publicationsService.assertPlacement(scope),
-    );
-    const publicationAccess = [
-      signedInSubject,
-      publicationProfile,
-      publicationArticle,
-    ];
-    const publicationBodyLimit = new RequestBodyFitsLimitMiddleware({
-      maxBytes: publicationInlineImageLimits.maxMediaBytes + 1024 * 1024,
-      limitName: "publication upload limit",
+    const articleWidgetPlacement =
+      new RequestBlogModuleArticleWidgetPlacement().init((scope) =>
+        authorArticleService.assertPlacement(scope),
+      );
+    const articleAccess = [signedInSubject, articleProfile, articleOwner];
+    const articleBodyLimit = new RequestBodyFitsLimitMiddleware({
+      maxBytes: articleInlineImageLimits.maxMediaBytes + 1024 * 1024,
+      limitName: "article upload limit",
     }).init();
-    const publicationProducts = profilePath + "/publication-products";
+    const articleAccessProducts =
+      profilePath + "/blog-module/article-access-products";
     const storeAccess = this.service.storeAccess;
     const resource = new RequestStoreResource();
 
@@ -1773,16 +1779,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           ).execute(c),
       },
       {
-        method: "PATCH",
-        path: "/:id/ecommerce-module/stores/:storeId/employees/:subjectId/work-wallet",
-        middlewares: [signedInSubject, storeOwner, storeEmployee],
-        handler: (c: Context) =>
-          new EcommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate(
-            this.service
-              .ecommerceModuleStoreFindByIdEmployeeFindByIdWorkWalletUpdate,
-          ).execute(c),
-      },
-      {
         method: "POST",
         path: "/:id/ecommerce-module/stores/:storeId/employees/:subjectId/social-module/chat",
         middlewares: [signedInSubject, storeOwner, storeEmployee],
@@ -2418,89 +2414,168 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
-        path: "/:id/ecommerce-module/catalogue-attributes",
+        path: "/:id/ecommerce-module/stores/:storeId/attributes",
+        middlewares: [signedInSubject, catalogStoreOwner],
         handler: (c: Context) =>
-          new CatalogAttributeSet(
-            this.service.ecommerceModuleCatalogAttributeSet,
+          new CatalogStoreAttributeSet(
+            this.service.ecommerceModuleStoreFindByIdAttributeSet,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/products/:productId/attributes",
+        middlewares: [signedInSubject, catalogProductOwner],
+        handler: (c: Context) =>
+          new CatalogProductAttributeSet(
+            this.service.ecommerceModuleProductFindByIdAttributeSet,
+          ).execute(c),
+      },
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/stores/:storeId/offers/:offerId/attributes",
+        middlewares: [signedInSubject, catalogStoreOwner, catalogStoreOffer],
+        handler: (c: Context) =>
+          new CatalogOfferAttributeSet(
+            this.service.ecommerceModuleStoreFindByIdOfferFindByIdAttributeSet,
+          ).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/:id/blog-module/articles/workspace",
+        handler: (c) =>
+          new BlogModuleArticleWorkspace(
+            authorArticleService.workspace,
           ).execute(c),
         middlewares: [signedInSubject],
       },
       {
-        method: "GET",
-        path: "/:id/blog-module/publications",
-        handler: (c) =>
-          new PublicationWorkspace(publicationsService.workspace).execute(c),
-        middlewares: [signedInSubject],
-      },
-      {
         method: "POST",
-        path: publications,
+        path: authorArticles,
         handler: (c) =>
-          new PublicationCreate(publicationsService.create).execute(c),
-        middlewares: [
-          signedInSubject,
-          publicationProfile,
-          publicationBodyLimit,
-        ],
+          new BlogModuleArticleCreateForAuthor(
+            authorArticleService.create,
+          ).execute(c),
+        middlewares: [signedInSubject, articleProfile, articleBodyLimit],
       },
       {
         method: "PATCH",
-        path: publications + "/:articleId",
+        path: authorArticles + "/:articleId",
         handler: (c) =>
-          new PublicationUpdate(publicationsService.update).execute(c),
-        middlewares: [...publicationAccess, publicationBodyLimit],
+          new BlogModuleArticleUpdate(authorArticleService.update).execute(c),
+        middlewares: [...articleAccess, articleBodyLimit],
       },
       {
         method: "DELETE",
-        path: publications + "/:articleId",
+        path: authorArticles + "/:articleId",
         handler: (c) =>
-          new PublicationDelete(publicationsService.delete).execute(c),
-        middlewares: publicationAccess,
-      },
-      {
-        method: "POST",
-        path: publications + "/:articleId/widgets",
-        handler: (c) =>
-          new PublicationCreateWidget(publicationsService.createWidget).execute(
-            c,
-          ),
-        middlewares: publicationAccess,
+          new BlogModuleArticleDelete(authorArticleService.delete).execute(c),
+        middlewares: articleAccess,
       },
       {
         method: "PATCH",
-        path: publications + "/:articleId/widgets/:placementId",
+        path: authorArticles + "/:articleId/cover",
         handler: (c) =>
-          new PublicationUpdateWidget(publicationsService.updateWidget).execute(
-            c,
-          ),
-        middlewares: [...publicationAccess, publicationWidget],
+          new BlogModuleArticleUpdateCover(
+            authorArticleService.updateCover,
+          ).execute(c),
+        middlewares: [...articleAccess, articleBodyLimit],
+      },
+      {
+        method: "PATCH",
+        path: authorArticles + "/:articleId/access-products",
+        handler: (c) =>
+          new BlogModuleArticleUpdateAccessProducts(
+            authorArticleService.updateProducts,
+          ).execute(c),
+        middlewares: articleAccess,
+      },
+      {
+        method: "GET",
+        path: authorArticles + "/:articleId/widgets",
+        handler: (c) =>
+          new BlogModuleArticleFindWidgets(
+            authorArticleService.findWidgets,
+          ).execute(c),
+        middlewares: articleAccess,
+      },
+      {
+        method: "GET",
+        path: authorArticles + "/:articleId/widgets/:placementId",
+        handler: (c) =>
+          new BlogModuleArticleFindWidget(
+            authorArticleService.findWidget,
+          ).execute(c),
+        middlewares: [...articleAccess, articleWidgetPlacement],
+      },
+      {
+        method: "PATCH",
+        path: authorArticles + "/:articleId/widget-order",
+        handler: (c) =>
+          new BlogModuleArticleReorderWidgets(
+            authorArticleService.reorderWidgets,
+          ).execute(c),
+        middlewares: articleAccess,
+      },
+      {
+        method: "PATCH",
+        path: authorArticles + "/:articleId/widgets/:placementId/visibility",
+        handler: (c) =>
+          new BlogModuleArticleUpdateWidgetVisibility(
+            authorArticleService.updateWidgetVisibility,
+          ).execute(c),
+        middlewares: [...articleAccess, articleWidgetPlacement],
+      },
+      {
+        method: "DELETE",
+        path: authorArticles + "/:articleId/widgets/:placementId",
+        handler: (c) =>
+          new BlogModuleArticleDeleteWidget(
+            authorArticleService.deleteWidget,
+          ).execute(c),
+        middlewares: [...articleAccess, articleWidgetPlacement],
       },
       {
         method: "POST",
-        path: publications + "/:articleId/files",
+        path: authorArticles + "/:articleId/widgets",
         handler: (c) =>
-          new PublicationFile(publicationsService.file).execute(c),
+          new BlogModuleArticleCreateWidget(
+            authorArticleService.createWidget,
+          ).execute(c),
+        middlewares: articleAccess,
+      },
+      {
+        method: "PATCH",
+        path: authorArticles + "/:articleId/widgets/:placementId",
+        handler: (c) =>
+          new BlogModuleArticleUpdateWidget(
+            authorArticleService.updateWidget,
+          ).execute(c),
+        middlewares: [...articleAccess, articleWidgetPlacement],
+      },
+      {
+        method: "POST",
+        path: authorArticles + "/:articleId/files",
+        handler: (c) =>
+          new BlogModuleArticleUploadFile(authorArticleService.file).execute(c),
         middlewares: [
-          ...publicationAccess,
+          ...articleAccess,
           new RequestBodyFitsUploadLimit().init(),
         ],
       },
       {
         method: "GET",
-        path: publicationProducts,
+        path: articleAccessProducts,
         handler: (c) =>
-          new AuthorPublicationProducts(
-            this.service.authorPublicationProducts,
-          ).list(c),
+          new ArticleAccessProducts(this.service.articleAccessProducts).list(c),
         middlewares: [signedInSubject],
       },
       {
         method: "POST",
-        path: publicationProducts,
+        path: articleAccessProducts,
         handler: (c) =>
-          new AuthorPublicationProducts(
-            this.service.authorPublicationProducts,
-          ).create(c),
+          new ArticleAccessProducts(this.service.articleAccessProducts).create(
+            c,
+          ),
         middlewares: [signedInSubject],
       },
       {
@@ -2588,7 +2663,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "POST",
         path: "/:id/blog-module/articles",
-        handler: (c) => new BlogArticleCreate(this.service).execute(c),
+        handler: (c) => new BlogModuleArticleCreate(this.service).execute(c),
         middlewares: [new RequestSubjectIdOwner().init({ requireJwt: true })],
       },
       {
